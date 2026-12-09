@@ -1,0 +1,349 @@
+/* =========================================================================
+   샤온잉글리쉬 (ShaOn English) — 사이트 설정 파일
+   -------------------------------------------------------------------------
+   가격·시간·계좌·연락처 등 운영 정보는 이 파일에서만 고치면 됩니다.
+   (index.html / app.js 는 건드리지 않아도 됩니다.)
+
+   영어(EN) 화면에 쓰이는 문구는 같은 항목의 ...En 값입니다.
+   예) brand.ko + brand.en / subjects[].name + subjects[].nameEn
+   ========================================================================= */
+window.TALKTALK = {
+  brand: {
+    ko: '샤온잉글리쉬',
+    en: 'ShaOn English',
+    sub: 'Shalom & On',
+    teacher: '클라라 선생님',
+    teacherEn: 'Clara',
+    tagline: '마음이 평안해야 영어가 켜집니다',
+    taglineEn: 'A calm mind opens the door to language',
+    slogan: '영어울렁증? 샤온에서 해결하세요',
+    sloganEn: 'English or Korean, 1:1 — 30 or 50 minutes online',
+    channel: '화상영어 전문채널 샤.온.잉글리쉬',
+    channelEn: 'ShaOn English · 1:1 online classes',
+    logo: 'assets/logo-shaon-mark.png',        // 헤더·푸터 심볼
+    logoLockup: 'assets/logo-shaon-lockup.jpg', // 이름까지 들어간 로고 (소개·인쇄용)
+    phone: '',                        // 표시하지 않습니다 (문의는 이메일)
+    email: '4tutors@kakao.com',
+    kakao: '' // 카카오 채널 주소가 생기면 넣어 주세요.
+  },
+
+  /* 온라인서점 — 도서출판 마음토닥 서점 연결 */
+  bookstore: {
+    nameKo: '도서출판 마음토닥',
+    nameEn: 'Maeumtodak Press',
+    url: 'https://maeumtodak.netlify.app',
+    gumroadUrl: 'https://koreanwithclara.gumroad.com'
+  },
+
+  /* 사업자 정보 (푸터·신청서에 그대로 표시됩니다) */
+  business: {
+    company: '스토어1900',
+    owner: '김은영',
+    bizNo: '188-35-00812',
+    mailOrderNo: '2020-서울중랑-0752',
+    address: '서울특별시 중랑구',
+    addressEn: 'Jungnang-gu, Seoul, Korea',
+    email: '4tutors@kakao.com',
+    phone: ''                         // 표시하지 않습니다 (문의는 이메일)
+  },
+
+  /* 당분간 계좌이체로만 접수합니다. */
+  bank: {
+    bank: '신한은행',
+    bankEn: 'Shinhan Bank',
+    account: '110-516-687712',
+    holder: '김은영',
+    holderEn: 'Eunyeong Kim',
+    biz: '스토어1900',
+    bizEn: 'Store1900'
+  },
+
+  /* 수업 규칙 — 숫자만 바꾸면 화면 안내와 계산이 함께 바뀝니다. */
+  rules: {
+    /* 수업 시간은 30분·50분 두 종류만 운영합니다. */
+    lessonMinutes: 30,            // 기본으로 보여 줄 수업 시간
+    lessonLengths: [
+      { minutes: 30, label: '30분', labelEn: '30 min', note: '짧고 자주, 부담 없이', noteEn: 'Short and often — easy to keep up' },
+      { minutes: 50, label: '50분', labelEn: '50 min', note: '충분히 말하고 쓰기', noteEn: 'Enough time to speak and write' }
+    ],
+    slotStepMinutes: 30,          // 예약 시간표는 30분 간격으로 만듭니다
+    changeDeadlineHours: 24,      // 수업 하루 전(24시간 전)까지 변경·연기·취소 가능 (당일은 불가·환불 불가)
+    deferralLimitPerMonth: 2,     // 한 달에 연기 가능한 횟수
+    openHour: 10,                 // 예약 가능한 첫 시간
+    closeHour: 21,                // 예약 가능한 마지막 시작 시간
+    bookingWindowDays: 14,        // 며칠 앞까지 예약할 수 있는지
+    monthlyWeeks: 4               // 1개월 수업권 = 주 n회 × 4주
+  },
+
+  /* 화상 수업 연결 — 수업은 담당 강사의 카카오톡 페이스톡(화상통화)으로 진행합니다.
+     강사별 카카오톡 ID는 아래 teachers[].kakaoId 에 적어 두면 수업 입장 안내 창에 함께 표시됩니다.
+     (외부 회의 링크를 쓰게 되면 method 를 'link' 로 바꾸고 linkUrl 을 넣으면 됩니다.) */
+  media: {
+    method: 'builtin',          // 'builtin' (사이트 내장 화상 수업방) | 'kakaotalk' | 'link'
+    provider: 'jitsi',
+    domain: 'jitsi.riot.im',    // Jitsi 서버. meet.jit.si·meet.ffmuc.net 은 방을 처음 여는 사람의 로그인/모더레이터가 필요합니다.
+    roomPrefix: 'shaon',
+    roomSecret: 'shaon-room-1900', // 방 이름에 섞이는 값 — 예측하기 어렵게 합니다. 바꾸면 새 방이 됩니다.
+    roomUrlTemplate: '',        // 'link' 방식: 'https://whereby.com/shaon-{room}' 처럼 {room} 사용
+    label: '사이트 내장 화상 수업방',
+    labelEn: 'Built-in video classroom',
+    guide: '수업은 이 사이트에 내장된 화상 수업방에서 바로 진행됩니다. 별도 앱 설치나 로그인이 필요 없고, 카메라·마이크·화면 공유·채팅을 그대로 쓸 수 있습니다.',
+    guideEn: 'Classes run right here in the video classroom built into this site — no app to install and no login. Camera, microphone, screen sharing and chat all work as usual.',
+    joinNote: '수업 시작 5분 전에 ‘수업방 입장’을 누르면 선생님과 같은 방으로 들어갑니다.',
+    joinNoteEn: 'Press “Join classroom” five minutes before class to enter the same room as your teacher.',
+    backupNote: '수업방이 열리지 않으면 ‘새 창에서 열기’를 눌러 주세요. 그래도 안 되면 담당 강사가 카카오톡 페이스톡으로 연결합니다.',
+    backupNoteEn: 'If the room does not open, press “Open in a new window”. If that also fails, your teacher will call you on KakaoTalk FaceTalk.',
+    noIdNote: '카카오톡 ID는 수업 확정 후 담당 강사가 안내합니다.',
+    noIdNoteEn: 'Your teacher will share their KakaoTalk ID once the class is confirmed.',
+    linkUrl: ''   // 외부 회의 링크를 쓰는 경우에만 입력
+  },
+
+  /* 관리자(원장님) 화면 비밀번호 — 운영 전에 반드시 바꿔 주세요. */
+  adminPin: '1900',
+
+  /* 기간 할인 (months 개월 / discount 비율) */
+  termOptions: [
+    { months: 1, label: '1개월', labelEn: '1 month', discount: 0 },
+    { months: 3, label: '3개월', labelEn: '3 months', discount: 0.05 },
+    { months: 6, label: '6개월', labelEn: '6 months', discount: 0.10 }
+  ],
+
+  /* 주당 수업 횟수 */
+  weeklyOptions: [2, 3, 5],
+
+  /* 강사 유형 — 메인 요금표·수강 신청·레벨테스트·관리자 화면에서 같은 목록을 씁니다.
+     rate 는 1회(1수업)당 단가입니다. 1개월 금액 = rate × 주 횟수 × 4주 (rules.monthlyWeeks).
+     예) 필리핀 현지 원어민 30분 = 8,000원 → 주 2회 1개월 64,000원 / 주 3회 96,000원 / 주 5회 160,000원 */
+  teacherTypes: [
+    {
+      id: 'ph',
+      name: '필리핀 현지 원어민',
+      nameEn: 'Filipino native teacher',
+      short: '필리핀 현지',
+      shortEn: 'Filipino teacher',
+      emoji: '🌏',
+      summary: '필리핀 현지에 거주하는 원어민 강사',
+      summaryEn: 'Native English teacher living in the Philippines',
+      detail: '현지 원어민 강사가 1:1로 수업합니다. 회당 단가가 가장 낮아 자주 말하기 연습에 좋습니다.',
+      detailEn: 'A native English teacher in Cebu. The lowest rate per class, best for frequent speaking practice.',
+      rate: { 30: 8000, 50: 10000 },
+      korean: false
+    },
+    {
+      id: 'kr',
+      name: '국내 거주 원어민',
+      nameEn: 'Teacher based in Korea',
+      short: '국내 거주',
+      shortEn: 'Teacher in Korea',
+      emoji: '🏠',
+      summary: '국내에 거주하는 원어민 강사',
+      summaryEn: 'Native-level teacher living in Korea',
+      detail: '국내에 거주하는 원어민 강사와 시차 없이 수업합니다. 발음·표현 교정을 촘촘히 받고 싶을 때 좋습니다.',
+      detailEn: 'No time difference. Teachers based in Korea, including Korean-language classes. Good for close correction of pronunciation and grammar.',
+      rate: { 30: 13000, 50: 25000 },
+      korean: true      // 한국어 수업을 맡을 수 있는 유형
+    }
+  ],
+  defaultTeacherType: 'ph',   // 처음 화면에 보여 줄 강사 유형 id
+
+  /* 강사 계정 — 강사 포털 로그인·가능 시간·정산서에 쓰입니다.
+     login + pin 으로 들어가며, type 은 위 teacherTypes 의 id 입니다.
+     pay 는 1회 수업당 강사 기준 페이(정산 기준)입니다. 회차 수강료와는 별개입니다.
+     availabilityTemplate 은 처음 상태의 가능 시간(요일 value 1=월 … 6=토, 30분 간격).
+
+     강사 1회 페이 (2026-12-02 확정 · 수업 완료 기준)
+     ┌───────────────┬──────┬──────────┬──────────┬──────────┬────────┐
+     │ 구분          │ 시간 │ 수강료   │ 강사 페이│ 차익     │ 강사비 │
+     ├───────────────┼──────┼──────────┼──────────┼──────────┼────────┤
+     │ 필리핀 현지   │ 30분 │  8,000원 │  4,000원 │ +4,000원 │ 50.0%  │
+     │ 필리핀 현지   │ 50분 │ 10,000원 │  6,000원 │ +4,000원 │ 60.0%  │
+     │ 국내 거주     │ 30분 │ 13,000원 │  9,000원 │ +4,000원 │ 69.2%  │
+     │ 국내 거주     │ 50분 │ 25,000원 │ 20,000원 │ +5,000원 │ 80.0%  │
+     └───────────────┴──────┴──────────┴──────────┴──────────┴────────┘
+     3·6개월 할인을 받은 수강생도 강사 페이는 위 기본 1회 페이 그대로 지급합니다.
+     이 표를 고치면 저장된 브라우저 데이터의 강사 페이와 ‘정상 수업’ 정산 금액도 함께 다시 계산됩니다(app.js syncPayTable). */
+  teachers: [
+    {
+      id: 't_maria',
+      login: 'maria',
+      pin: '1900',
+      name: { ko: '마리아', en: 'Maria' },
+      type: 'ph',
+      place: { ko: '필리핀 세부', en: 'Cebu, Philippines' },
+      since: '2024-03',
+      pay: { 30: 4000, 50: 6000 },
+      kakaoId: '',            // 카카오톡 ID (수업은 카카오톡 페이스톡으로 연결 · 비워 두면 ‘강사가 안내’로 표시)
+      bio: {
+        ko: '필리핀 현지에서 8년째 어린이·성인 회화를 가르치고 있습니다. 천천히, 끝까지 말할 수 있게 기다려 주는 수업을 합니다.',
+        en: 'Teaching kids and adults in Cebu for 8 years. I wait until you finish your sentence — slowly and kindly.'
+      },
+      availabilityTemplate: { weekdays: [1, 2, 3, 4, 5, 6], from: '10:00', to: '21:00' }
+    },
+    {
+      id: 't_david',
+      login: 'david',
+      pin: '1900',
+      name: { ko: '데이비드', en: 'David' },
+      type: 'kr',
+      place: { ko: '서울', en: 'Seoul' },
+      since: '2023-09',
+      pay: { 30: 9000, 50: 20000 },
+      kakaoId: '',            // 카카오톡 ID (수업은 카카오톡 페이스톡으로 연결 · 비워 두면 ‘강사가 안내’로 표시)
+      bio: {
+        ko: '서울에 거주하며 국내 학습자에게 회화·발음 교정을 가르칩니다. 시차 없이 저녁 시간에 수업합니다.',
+        en: 'Based in Seoul, teaching conversation and pronunciation. Evening classes, no time difference.'
+      },
+      availabilityTemplate: { weekdays: [1, 2, 3, 4, 5, 6], from: '10:00', to: '21:00' }
+    }
+  ],
+
+  /* 강사 정산 규칙 — 강사 포털 정산서와 관리자 정산 집계에 함께 쓰입니다.
+     · 정상 수업       : 강사 기준 페이의 100% 지급 (teachers 의 pay 배열 금액)
+     · 학생 당일취소   : 회차 수강료(기간 할인 전 기본 1회 수강료)의 50%를 강사에게 지급,
+                         나머지 50%는 회사 수익 — 강사 페이의 50%가 아닙니다.
+     · 강사 당일취소   : 해당 회차 페이 미지급 + 1,000원 공제, 학생에게 1,000원 할인 쿠폰 발행 */
+  payroll: {
+    normalPayRate: 1.0,
+    studentLateCancelPayRate: 0.5,
+    teacherLateCancelDeduction: 1000,
+    lateCancelCoupon: 1000,
+    payoutDay: 10,
+    contact: '정산 문의 4tutors@kakao.com'
+  },
+
+  /* 수업 분야 — 신청서·레벨테스트·메인 커리큘럼에서 같은 목록을 씁니다.
+     custom: true 인 분야를 고르면 신청자가 분야를 직접 적습니다.
+     korean: true 는 한국어 수업(외국 학생용)이며, 국내 거주 유형(korean: true 인 강사 유형)으로만 신청됩니다. */
+  subjects: [
+    {
+      id: 'conv',
+      name: '일상회화',
+      nameEn: 'Daily conversation',
+      emoji: '💬',
+      target: '성인 · 초등 고학년',
+      targetEn: 'Adults · upper elementary',
+      summary: '하고 싶은 말을 끝까지 말하는 연습. 인사·취미·여행·일상 대화를 다룹니다.',
+      summaryEn: 'Practise finishing the sentence you wanted to say — greetings, hobbies, travel, everyday talk.',
+      points: ['매 수업 주제 토킹', '여행·일상 상황 표현', '말하기 자신감 만들기'],
+      pointsEn: ['A topic to talk about every class', 'Situational expressions for travel and daily life', 'Building confidence in speaking']
+    },
+    {
+      id: 'reading',
+      name: '독해',
+      nameEn: 'Reading',
+      emoji: '📖',
+      target: '초등 ~ 성인',
+      targetEn: 'Elementary to adults',
+      summary: '짧은 글을 소리 내어 읽고, 무슨 뜻인지 자기 말로 정리합니다.',
+      summaryEn: 'Read a short passage aloud, then summarise its meaning in your own words.',
+      points: ['문장 단위 끊어 읽기', '모르는 단어 뜻 짐작하기', '읽은 내용 요약해 말하기'],
+      pointsEn: ['Reading sentence by sentence', 'Guessing the meaning of new words', 'Summarising what you read out loud']
+    },
+    {
+      id: 'grammar',
+      name: '문법',
+      nameEn: 'Grammar',
+      emoji: '📐',
+      target: '초등 5학년 ~ 성인',
+      targetEn: 'Grade 5 to adults',
+      summary: '교과서 문법을 표로 정리하고, 배운 문법으로 직접 문장을 씁니다.',
+      summaryEn: 'Grammar laid out in tables, then used at once in sentences you write yourself.',
+      points: ['시제·조동사·관계대명사 정리', '서술형·영작 첨삭', '시험 대비 어휘 정리'],
+      pointsEn: ['Tenses, modals and relative pronouns', 'Correction of written answers', 'Vocabulary for exams']
+    },
+    {
+      id: 'phonics',
+      name: '파닉스',
+      nameEn: 'Phonics',
+      emoji: '🔤',
+      target: '초등 1~4학년',
+      targetEn: 'Grades 1–4',
+      summary: '알파벳 소리부터 사이트워드, 첫 문장 읽기까지 차근차근 시작합니다.',
+      summaryEn: 'From letter sounds and sight words to reading a first sentence, one step at a time.',
+      points: ['단모음·장모음·이중모음 소리 훈련', '사이트워드와 리딩 첫걸음', '배운 단어로 짧은 문장 읽기'],
+      pointsEn: ['Short, long and double vowel sounds', 'Sight words and first reading', 'Short sentences with words you know']
+    },
+    {
+      id: 'ko-hangul',
+      name: '한국어 · 한글 기초',
+      nameEn: 'Korean – Hangul basics',
+      emoji: '🇰🇷',
+      target: '한국어 첫걸음',
+      targetEn: 'Complete beginners',
+      summary: '한글 자모의 소리와 모양부터. 읽고 쓰고 첫 문장을 말하는 데까지 함께 갑니다.',
+      summaryEn: 'Start from the letters themselves — read, write, and say your first Korean sentence.',
+      points: ['자음·모음 소리와 모양', '받침 읽고 쓰기', '자기소개 첫 문장 말하기'],
+      pointsEn: ['Consonants, vowels and their shapes', 'Reading and writing final consonants', 'Your first self-introduction'],
+      korean: true
+    },
+    {
+      id: 'ko-conv',
+      name: '한국어 · 회화',
+      nameEn: 'Korean – Conversation',
+      emoji: '🗣️',
+      target: '한글을 읽을 수 있는 분',
+      targetEn: 'Can read Hangul',
+      summary: '카페 주문, 길 묻기, 병원·관공서처럼 실제로 쓰는 상황을 중심으로 말하기를 늘립니다.',
+      summaryEn: 'Ordering, directions, clinics and offices — the situations you actually meet, practised out loud.',
+      points: ['상황별 필수 표현', '존댓말과 반말 구분', '듣고 대답하기 연습'],
+      pointsEn: ['Key expressions for real situations', 'Polite and casual speech', 'Listening and replying'],
+      korean: true
+    },
+    {
+      id: 'ko-grammar',
+      name: '한국어 · 문법·읽기',
+      nameEn: 'Korean – Grammar & reading',
+      emoji: '📗',
+      target: '중급으로 가는 단계',
+      targetEn: 'Moving up to intermediate',
+      summary: '문장 구조와 연결어미를 정리하고, 짧은 글을 읽으며 뜻을 확인합니다.',
+      summaryEn: 'Sentence patterns and connecting endings, checked against short reading passages.',
+      points: ['문장 구조와 조사', '연결어미로 문장 잇기', '짧은 글 읽고 요약하기'],
+      pointsEn: ['Sentence structure and particles', 'Joining sentences with endings', 'Reading short texts and summarising'],
+      korean: true
+    },
+    {
+      id: 'etc',
+      name: '기타',
+      nameEn: 'Other',
+      emoji: '✏️',
+      target: '직접 작성',
+      targetEn: 'Tell us what you need',
+      summary: '위 분야에 없으면 원하는 수업을 직접 적어 주세요. 상담 후 커리큘럼을 맞춥니다.',
+      summaryEn: 'If your goal is not listed, describe it. We build the curriculum after a short consultation.',
+      points: ['원하는 분야 직접 작성', '레벨테스트에서 목표 확인', '교재·자료 맞춤 준비'],
+      pointsEn: ['Describe your own goal', 'Goals checked in the free level test', 'Materials prepared for you'],
+      custom: true,
+      customLabel: '수업 분야 (직접 작성)',
+      customLabelEn: 'Subject (write your own)'
+    }
+  ],
+
+  /* 요일 (0=일 … 6=토) — 수업은 월~토 운영 */
+  weekdays: [
+    { value: 1, label: '월', labelEn: 'Mon', fullEn: 'Monday' },
+    { value: 2, label: '화', labelEn: 'Tue', fullEn: 'Tuesday' },
+    { value: 3, label: '수', labelEn: 'Wed', fullEn: 'Wednesday' },
+    { value: 4, label: '목', labelEn: 'Thu', fullEn: 'Thursday' },
+    { value: 5, label: '금', labelEn: 'Fri', fullEn: 'Friday' },
+    { value: 6, label: '토', labelEn: 'Sat', fullEn: 'Saturday' }
+  ],
+
+  /* 안내 문구 */
+  notes: {
+    changePolicy: '당일 취소는 불가(환불 불가)하오니, 반드시 수업 하루 전까지 ‘내 강의실’에서 강사 가능 시간을 확인한 뒤 다른 요일·시간을 클릭하여 변경해 주세요.',
+    changePolicyEn: 'Same-day cancellation is not possible and is not refunded. Please change your class at least one day before, in My Classroom: check the teacher’s available times and click another day and time.',
+    lateCancelStudent: '당일 취소는 수업 진행으로 간주되며 환불되지 않습니다. 수업 1회가 차감되고, 강사 수업료 50%는 강사에게, 나머지 50%는 회사 수익으로 정산됩니다.',
+    lateCancelStudentEn: 'A same-day cancellation counts as a class delivered and is not refunded. One class is deducted; 50% of the lesson fee goes to the teacher and 50% is kept by the school.',
+    lateCancelTeacher: '강사 사정으로 당일 수업이 취소되면 수강생에게 1,000원 할인 쿠폰이 발행되고, 강사 페이에서는 해당 회차 수업료 미지급과 1,000원 공제가 함께 적용됩니다.',
+    lateCancelTeacherEn: 'If a class is cancelled by the teacher on the day, the student receives a ₩1,000 discount coupon and ₩1,000 is deducted from the teacher’s pay for that class.',
+    price: '표시 금액은 실제 수강료입니다. 1개월은 주 4주(주 2회 8회 · 주 3회 12회 · 주 5회 20회) 기준이며, 3·6개월은 기간 할인이 적용됩니다.',
+    priceEn: 'Prices shown are the actual tuition. One month counts four weeks (2×/week = 8 classes, 3×/week = 12, 5×/week = 20); 3- and 6-month plans include a term discount.',
+    payment: '계좌이체 후 관리자가 입금을 확인하면 수업권이 활성화됩니다. (보통 24시간 이내)',
+    paymentEn: 'After your bank transfer is confirmed, your class credits are activated — usually within 24 hours.',
+    refund: '수강 시작 전에는 결제일로부터 7일 이내 전액 환불됩니다. 수강 시작 후에는 진행한 수업과 할인 반영분을 공제한 잔여 금액을 환불합니다. 당일 취소·불참(노쇼) 수업은 환불되지 않습니다.',
+    refundEn: 'Before classes begin, a full refund is available within 7 days of payment. After they begin, the remaining amount is refunded minus classes already taken and the term discount. Same-day cancellations and no-shows are not refunded.',
+    koreanClass: '한국어 수업은 국내에 거주하는 선생님이 맡으며, 수강료는 ‘국내 거주’ 유형과 같습니다.',
+    koreanClassEn: 'Korean classes are taught by a teacher based in Korea; the tuition follows the “Teacher based in Korea” rate.'
+  }
+};

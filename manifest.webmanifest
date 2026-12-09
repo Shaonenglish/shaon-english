@@ -1,0 +1,62 @@
+{
+  "name": "ShaOn English — 샤온잉글리쉬",
+  "short_name": "ShaOn English",
+  "description": "1:1 online Korean & English classes with Clara — 30 or 50 minutes, in the video classroom built into the site. 샤온잉글리쉬 1:1 화상 수업.",
+  "lang": "ko",
+  "dir": "ltr",
+  "id": "/",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui", "browser"],
+  "orientation": "portrait-primary",
+  "theme_color": "#0d1730",
+  "background_color": "#fff7f1",
+  "categories": ["education", "productivity"],
+  "icons": [
+    {
+      "src": "assets/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icons/icon-192-maskable.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "assets/icons/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "내 강의실 / My Classroom",
+      "short_name": "Classroom",
+      "url": "./#/mypage",
+      "icons": [{ "src": "assets/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "수강 신청 / Enrol",
+      "short_name": "Enrol",
+      "url": "./#/apply",
+      "icons": [{ "src": "assets/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "무료 레벨테스트 / Free level test",
+      "short_name": "Level test",
+      "url": "./?lang=en#/home",
+      "icons": [{ "src": "assets/icons/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}
