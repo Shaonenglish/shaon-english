@@ -31,7 +31,7 @@ window.TALKTALK = {
   bookstore: {
     nameKo: '도서출판 마음토닥',
     nameEn: 'Maeumtodak Press',
-    url: 'https://maeumtodak.netlify.app',
+    url: 'https://shaonenglish.github.io/maeumtodak/',
     gumroadUrl: 'https://koreanwithclara.gumroad.com'
   },
 

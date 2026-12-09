@@ -5,7 +5,7 @@
    · 같은 사이트의 정적 파일은 캐시 우선(백그라운드 갱신).
    · Jitsi 등 외부 도메인 요청은 건드리지 않습니다.
    ========================================================================= */
-const CACHE = 'shaon-english-v2';
+const CACHE = 'shaon-english-v3';
 const SHELL = [
   './',
   './index.html',
