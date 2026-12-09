@@ -978,3 +978,63 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px;min-width:720px}
 .book-card p{font-size:13.5px;color:var(--muted);line-height:1.65}
 .book-cta{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:20px}
 @media (max-width:880px){ .book-grid{grid-template-columns:1fr} }
+
+/* 헤더 폭: 언어 버튼이 추가되어 1200~1560px 구간을 조정 */
+@media (max-width:1560px){
+  .nav{margin-left:0;gap:0}
+  .nav-link{padding:8px 9px;font-size:13.5px}
+  .hdr-inner{gap:12px}
+  .hdr-actions .hide-md{display:none}
+  .hdr-lang button{padding:5px 9px}
+}
+@media (max-width:1360px){
+  .nav-link{padding:8px 7px;font-size:13px}
+  .logo-txt em{display:none}
+}
+
+/* ---------------- 헤더 폭 정리 (언어 버튼 추가 후) ---------------- */
+.hdr-inner.wrap{width:min(1320px,calc(100% - 40px))}
+@media (max-width:1560px){
+  .nav-link{padding:8px 8px;font-size:13.5px}
+  .hdr-actions .hide-md{display:none}
+  .logo-txt em{display:none}
+}
+@media (max-width:1400px){
+  .logo-txt em{display:none}
+  .hdr-teacher-mini{display:inline-flex}
+  .hdr-actions #hdr-teacher{display:none}
+  .nav-link{padding:8px 6px;font-size:13px}
+}
+@media (max-width:1120px){
+  .nav{position:absolute;top:72px;left:0;right:0;background:#fff;border-bottom:1px solid var(--line);flex-direction:column;align-items:stretch;padding:10px 20px 18px;gap:2px;display:none;box-shadow:0 20px 30px -26px rgba(15,27,51,.6);margin-left:0}
+  .nav.open{display:flex}
+  .nav-link{text-align:left;padding:12px 10px;font-size:15px}
+  .hdr-burger{display:block}
+  .hdr-inner{width:calc(100% - 32px)}
+}
+
+/* 최종 헤더 폭: 헤더의 '무료 레벨테스트' 버튼은 히어로·모바일바에만 두고, 폭을 고정 */
+.hdr-actions .hide-md{display:none!important}
+.nav-link{padding:8px 8px;font-size:13.5px}
+.hdr-inner.wrap{width:min(1340px,calc(100% - 40px))}
+@media (max-width:600px){
+  .hdr-teacher-mini{display:none!important}
+  .hdr-inner.wrap{width:calc(100% - 24px)}
+}
+@media (max-width:1250px){
+  .nav{position:absolute;top:72px;left:0;right:0;background:#fff;border-bottom:1px solid var(--line);flex-direction:column;align-items:stretch;padding:10px 20px 18px;gap:2px;display:none;box-shadow:0 20px 30px -26px rgba(15,27,51,.6);margin-left:0}
+  .nav.open{display:flex}
+  .nav-link{text-align:left;padding:12px 10px;font-size:15px}
+  .hdr-burger{display:block;margin-left:0}
+  .hdr-actions{margin-left:auto}
+}
+@media (max-width:420px){
+  .hdr-actions #hdr-apply{display:none}   /* 모바일 하단 바에 수강 신청이 있습니다 */
+  .hdr-inner{gap:8px}
+}
+@media (max-width:600px){
+  .plan-help{flex-direction:column;align-items:flex-start;gap:12px}
+  .plan-help .btn{white-space:normal;max-width:100%}
+  .tb-cover strong,.tb-cover span{overflow-wrap:anywhere}
+  .tb-cover div{min-width:0}
+}
