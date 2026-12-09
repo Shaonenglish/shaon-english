@@ -79,7 +79,6 @@
     const b = isEn() ? CFG.brand.en : CFG.brand.ko;
     if (route === 'apply') return L('수강 신청', 'Enrol') + ' | ' + b;
     if (route === 'mypage') return L('내 강의실', 'My Classroom') + ' | ' + b;
-    if (route === 'library') return L('교재 자료실', 'Textbook Library') + ' | ' + b;
     if (route === 'admin') return L('관리자', 'Admin') + ' | ' + b;
     if (route === 'teacher') return L('강사 포털', 'Teacher Portal') + ' | ' + b;
     return isEn()
@@ -88,8 +87,6 @@
   }
   const STORE_KEY = 'talktalk.state.v1';
   const SESSION_KEY = 'talktalk.session.v1';
-  const LEVELS = ['입문', '초등', '중등', '성인'];
-  const CATEGORIES = ['파닉스', '영작', '회화', '문법', '기타'];
 
   /* ------------------------------------------------------------------ */
   /* 유틸                                                               */
@@ -552,54 +549,65 @@
     setTimeout(() => t.remove(), 3000);
   }
 
+
   /* ------------------------------------------------------------------ */
-  /* 기본 교재 (샘플 PDF)                                                */
+  /* 맛보기 교재 — 와우파닉스 1~5권 Unit 1 (표지 + 본문)                  */
   /* ------------------------------------------------------------------ */
-  const DEFAULT_TEXTBOOKS = [
+  const PREVIEW_BOOKS = [
     {
-      id: 'tb-yj1', title: '[나도 영작 천재] 1', titleEn: '[Writing Genius] 1', level: '입문', category: '영작',
-      desc: '배운 단어로 한 문장씩. be동사부터 좋아하는 것 말하기까지, 처음 영작을 시작하는 워크북.',
-      descEn: 'One sentence at a time with words you already know — from “be” verbs to telling someone what you like.',
-      pages: 3, file: 'assets/textbooks/나도-영작-천재-1-입문.pdf', fileName: '나도-영작-천재-1-입문.pdf', size: '288KB'
+      id: 'tb-wp1', title: 'Wow! Phonics 1 · Unit 1 맛보기', titleEn: 'Wow! Phonics 1 · Unit 1 sample',
+      level: '입문', category: '파닉스',
+      desc: '알파벳 음가 Aa Bb Cc — Unit 1 본문과 연습 문제를 그대로 담았습니다.',
+      descEn: 'Alphabet sounds Aa Bb Cc — Unit 1 with its practice pages.',
+      pages: 6, size: '703KB',
+      file: 'assets/textbooks/wow-phonics-1-unit1.pdf', fileName: 'wow-phonics-1-unit1.pdf',
+      cover: 'assets/textbooks/wow-phonics-1-cover.jpg'
     },
     {
-      id: 'tb-yj2', title: '[나도 영작 천재] 2', titleEn: '[Writing Genius] 2', level: '초등', category: '영작',
-      desc: '접속사로 문장 잇기, 과거형, 짧은 편지 쓰기까지. 문장에서 문단으로 넘어가는 단계.',
-      descEn: 'Joining sentences with conjunctions, the past tense and short letters — moving from sentences to paragraphs.',
-      pages: 3, file: 'assets/textbooks/나도-영작-천재-2-초등.pdf', fileName: '나도-영작-천재-2-초등.pdf', size: '285KB'
+      id: 'tb-wp2', title: 'Wow! Phonics 2 · Unit 1 맛보기', titleEn: 'Wow! Phonics 2 · Unit 1 sample',
+      level: '입문', category: '파닉스',
+      desc: '단모음 Short a(-at, -an) — cat·bat·man을 소리로 읽는 Unit 1.',
+      descEn: 'Short a (-at, -an) — reading cat, bat and man by sound.',
+      pages: 6, size: '714KB',
+      file: 'assets/textbooks/wow-phonics-2-unit1.pdf', fileName: 'wow-phonics-2-unit1.pdf',
+      cover: 'assets/textbooks/wow-phonics-2-cover.jpg'
     },
     {
-      id: 'tb-md1', title: '마음토닥 파닉스 1', titleEn: 'Phonics 1', level: '입문', category: '파닉스',
-      desc: '단모음 a·i와 사이트워드로 첫 소리를 익히는 교재. 읽기를 시작하는 단계에 맞춥니다.',
-      descEn: 'Short vowels a and i with sight words — the first sounds, for the stage where reading begins.',
-      pages: 3, file: 'assets/textbooks/마음토닥-파닉스-1.pdf', fileName: '마음토닥-파닉스-1.pdf', size: '258KB'
+      id: 'tb-wp3', title: 'Wow! Phonics 3 · Unit 1 맛보기', titleEn: 'Wow! Phonics 3 · Unit 1 sample',
+      level: '초등', category: '파닉스',
+      desc: '장모음 Long a(a_e) — cake·lake처럼 e가 붙어 소리가 바뀌는 Unit 1.',
+      descEn: 'Long a (a_e) — cake, lake: how a silent e changes the sound.',
+      pages: 6, size: '746KB',
+      file: 'assets/textbooks/wow-phonics-3-unit1.pdf', fileName: 'wow-phonics-3-unit1.pdf',
+      cover: 'assets/textbooks/wow-phonics-3-cover.jpg'
     },
     {
-      id: 'tb-adult1', title: '성인 회화 첫걸음', titleEn: 'Adult Conversation Starter', level: '성인', category: '회화',
-      desc: '자기소개, 카페 주문, 업무 전화까지. 하고 싶은 말부터 시작하는 12주 회화 교재.',
-      descEn: 'Introducing yourself, ordering at a café, work calls — a 12-week conversation book that starts from what you want to say.',
-      pages: 3, file: 'assets/textbooks/성인-회화-첫걸음.pdf', fileName: '성인-회화-첫걸음.pdf', size: '276KB'
+      id: 'tb-wp4', title: 'Wow! Phonics 4 · Unit 1 맛보기', titleEn: 'Wow! Phonics 4 · Unit 1 sample',
+      level: '초등', category: '파닉스',
+      desc: '이중자음 bl · cl · fl — 두 자음을 이어 읽는 Unit 1.',
+      descEn: 'Blends bl · cl · fl — two consonants read as one.',
+      pages: 6, size: '708KB',
+      file: 'assets/textbooks/wow-phonics-4-unit1.pdf', fileName: 'wow-phonics-4-unit1.pdf',
+      cover: 'assets/textbooks/wow-phonics-4-cover.jpg'
     },
     {
-      id: 'tb-gr1', title: '중등 문법 정리 노트', titleEn: 'Grammar Notes', level: '중등', category: '문법',
-      desc: '시제·조동사·관계대명사를 표로 정리하고, 서술형 문장으로 확인하는 중등 문법 노트.',
-      descEn: 'Tenses, modals and relative pronouns in tables, checked with sentences you write yourself.',
-      pages: 3, file: 'assets/textbooks/중등-문법-정리-노트.pdf', fileName: '중등-문법-정리-노트.pdf', size: '250KB'
-    },
-    {
-      id: 'tb-kidconv', title: '초등 회화 첫문장', titleEn: 'First Sentences', level: '초등', category: '회화',
-      desc: '“Hello”부터 하루 일과 말하기까지, 짧은 문장으로 대화를 시작하는 초등 회화 교재.',
-      descEn: 'From “Hello” to describing your day — starting conversation with short sentences.',
-      pages: 3, file: 'assets/textbooks/초등-회화-첫문장.pdf', fileName: '초등-회화-첫문장.pdf', size: '250KB'
+      id: 'tb-wp5', title: 'Wow! Phonics 5 (속성) · Unit 1 맛보기', titleEn: 'Wow! Phonics 5 (Speed) · Unit 1 sample',
+      level: '성인', category: '파닉스',
+      desc: '속성 파닉스 — Aa~Ff 음가를 한 번에 정리하는 Unit 1.',
+      descEn: 'Speed phonics — Aa to Ff sounds in one unit.',
+      pages: 4, size: '713KB',
+      file: 'assets/textbooks/wow-phonics-5-unit1.pdf', fileName: 'wow-phonics-5-unit1.pdf',
+      cover: 'assets/textbooks/wow-phonics-5-cover.jpg'
     }
   ];
-  /* 교재 레벨·과목 표기 (저장값은 한국어 그대로 두고 화면에서만 번역) */
+  /* 교재 레벨·과목 표기 (화면에서만 번역) */
   const LEVEL_EN = { '입문': 'Beginner', '초등': 'Elementary', '중등': 'Middle school', '성인': 'Adult', '전체': 'All' };
   const CAT_EN = { '파닉스': 'Phonics', '영작': 'Writing', '회화': 'Conversation', '문법': 'Grammar', '기타': 'Other', '전체': 'All' };
   const levelLabel = v => isEn() ? (LEVEL_EN[v] || v) : v;
   const catLabel = v => isEn() ? (CAT_EN[v] || v) : v;
   const tbTitle = t => (isEn() && t.titleEn) ? t.titleEn : t.title;
   const tbDesc = t => (isEn() && t.descEn) ? t.descEn : t.desc;
+  const bookById = id => PREVIEW_BOOKS.find(b => b.id === id) || null;
 
   /* ------------------------------------------------------------------ */
   /* 상태                                                               */
@@ -648,7 +656,6 @@
   let teacherLang = 'ko';
   /* 전역 언어를 그대로 따릅니다 (setLang 참고) */
   let teacherMonth = '';
-  const libFilter = { level: '전체', category: '전체', q: '' };
   let lastApply = null;
 
   function defaultState() {
@@ -666,7 +673,7 @@
       totalPrice: priceFor(2, 1, 30, 'ph'), status: 'active',
       createdAt: now, paidAt: now,
       credits: { total: 8, used: 4 }, deferrals: { used: 0, limit: CFG.rules.deferralLimitPerMonth },
-      coupons: 1, assignedTextbooks: ['tb-yj1', 'tb-md1'], memo: ''
+      coupons: 1, assignedTextbooks: PREVIEW_BOOKS.map(b => b.id), memo: ''
     };
     const e2 = {
       id: 'en_demo2', code: 'TT-2612-002',
@@ -681,7 +688,7 @@
       totalPrice: priceFor(2, 3, 50, 'kr'), status: 'active',
       createdAt: now, paidAt: now,
       credits: { total: 24, used: 3 }, deferrals: { used: 1, limit: CFG.rules.deferralLimitPerMonth },
-      coupons: 0, assignedTextbooks: ['tb-adult1'], memo: ''
+      coupons: 0, memo: ''
     };
     const p1 = {
       id: 'en_demo3', code: 'TT-2612-003',
@@ -696,7 +703,7 @@
       totalPrice: priceFor(3, 1, 30, 'ph'), status: 'pending',
       createdAt: addDays(new Date(), -1).toISOString(), paidAt: null,
       credits: { total: 12, used: 0 }, deferrals: { used: 0, limit: CFG.rules.deferralLimitPerMonth },
-      coupons: 0, assignedTextbooks: [], memo: ''
+      coupons: 0, memo: ''
     };
     const p2 = {
       id: 'en_demo4', code: 'TT-2612-004',
@@ -711,7 +718,7 @@
       totalPrice: priceFor(2, 6, 50, 'kr'), status: 'pending',
       createdAt: addDays(new Date(), -2).toISOString(), paidAt: null,
       credits: { total: 48, used: 0 }, deferrals: { used: 0, limit: CFG.rules.deferralLimitPerMonth },
-      coupons: 0, assignedTextbooks: [], memo: ''
+      coupons: 0, memo: ''
     };
 
     const bookings = [
@@ -793,7 +800,7 @@
     }
 
     return {
-      version: 6,
+      version: 7,
       teachers: CFG.teachers.map(t => ({ ...t, availability: buildAvailability(t.availabilityTemplate), policyAgreedAt: t.id === 't_maria' ? now : null })),
       coupons: [],
       settlements: [],
@@ -831,7 +838,6 @@
           createdAt: addDays(new Date(), -6).toISOString()
         }
       ],
-      textbooks: DEFAULT_TEXTBOOKS.map(t => ({ ...t, addedAt: now })),
       logs: [{ at: now, text: '데모 데이터가 준비되었습니다.' }]
     };
   }
@@ -842,7 +848,7 @@
       const raw = localStorage.getItem(STORE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed && parsed.version === 6 && Array.isArray(parsed.enrollments) && Array.isArray(parsed.teachers)) s = parsed;
+        if (parsed && parsed.version === 7 && Array.isArray(parsed.enrollments) && Array.isArray(parsed.teachers)) s = parsed;
       }
     } catch (e) { console.warn('state load failed', e); }
     if (!s) {
@@ -850,12 +856,22 @@
       try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) { console.warn(e); }
       return s;
     }
+    /* 2026-12-10 교재를 와우파닉스 맛보기로 바꾸며, 예전 버전에 저장된 더미 교재 흔적을 정리합니다. */
+    let cleaned = false;
+    if ('textbooks' in s) { delete s.textbooks; cleaned = true; }
+    (s.enrollments || []).forEach(e => {
+      if (e && 'assignedTextbooks' in e) {
+        const keep = (e.assignedTextbooks || []).filter(id => bookById(id));
+        if (keep.length !== (e.assignedTextbooks || []).length) { e.assignedTextbooks = keep; cleaned = true; }
+      }
+    });
+    if (cleaned) { try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) { console.warn(e); } }
     if (syncPayTable(s)) { try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) { console.warn(e); } }
     return s;
   }
   function save() {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); return true; }
-    catch (e) { console.warn('save failed', e); toast('저장 공간이 부족합니다. 큰 파일은 URL로 등록해 주세요.', 'err'); return false; }
+    catch (e) { console.warn('save failed', e); toast('저장 공간이 부족합니다. 잠시 후 다시 시도해 주세요.', 'err'); return false; }
   }
   function log(text) {
     state.logs.unshift({ at: new Date().toISOString(), text });
@@ -942,9 +958,6 @@
     } else if (route === 'mypage') {
       $('#view-mypage').hidden = false;
       renderMyPage();
-    } else if (route === 'library') {
-      $('#view-library').hidden = false;
-      renderLibrary();
     } else if (route === 'admin') {
       $('#view-admin').hidden = false;
       renderAdmin();
@@ -968,7 +981,6 @@
     renderTeacherSwitch();
     renderTermSwitch();
     renderPlans();
-    renderHomeTextbooks();
     const bankLine = $('#plan-bank-line');
     if (bankLine) bankLine.textContent = isEn()
       ? `${CFG.bank.bankEn} ${CFG.bank.account} (holder: ${CFG.bank.holderEn}${CFG.bank.biz ? ` · ${CFG.bank.bizEn || CFG.bank.biz}` : ''}) · Please write the sender name and your preferred start date in the form.`
@@ -1068,48 +1080,6 @@
       location.hash = '#/apply';
     }));
   }
-
-  function renderHomeTextbooks() {
-    const el = $('#home-textbooks');
-    if (!el) return;
-    el.innerHTML = state.textbooks.slice(0, 3).map(t => tbCoverCard(t)).join('');
-    $$('#home-textbooks [data-download]').forEach(a => a.addEventListener('click', () => {}));
-  }
-
-  function coverGradient(cat) {
-    const map = {
-      '파닉스': 'linear-gradient(150deg,#3b6df6,#2447b8)',
-      '영작': 'linear-gradient(150deg,#ff8a63,#ef4f31)',
-      '회화': 'linear-gradient(150deg,#0fbfa0,#0a8d78)',
-      '문법': 'linear-gradient(150deg,#7c5cf6,#5636c9)',
-      '기타': 'linear-gradient(150deg,#506180,#2c3a55)'
-    };
-    return map[cat] || map['기타'];
-  }
-
-
-  function tbCoverCard(t) {
-    return `
-      <article class="tb-mini">
-        <div class="tb-cover" style="background:${coverGradient(t.category)}">
-          <span class="tb-lv">${esc(levelLabel(t.level))} · ${esc(catLabel(t.category))}</span>
-          <div>
-            <strong>${esc(tbTitle(t))}</strong>
-            <span>${esc(isEn() ? `${CFG.brand.en} library` : `${CFG.brand.ko} 교재 자료실`)}</span>
-          </div>
-        </div>
-        <div class="tb-body">
-          <span class="tb-cat">${esc(catLabel(t.category))}</span>
-          <p>${esc(tbDesc(t))}</p>
-          <div class="tb-foot">
-            <a class="btn btn-line btn-sm" href="${tbSrc(t)}" target="_blank" rel="noopener">${L('미리보기', 'Preview')}</a>
-            <a class="btn btn-primary btn-sm" href="${tbSrc(t)}" download="${esc(t.fileName)}">${L('다운로드', 'Download')}</a>
-          </div>
-        </div>
-      </article>`;
-  }
-
-  function tbSrc(t) { return t.dataUrl || t.url || t.file || '#'; }
 
   /* ------------------------------------------------------------------ */
   /* 수강 신청                                                           */
@@ -1575,7 +1545,7 @@
             </div>` : ''}
             <div class="done-actions">
               <a class="btn btn-primary" href="#/mypage" id="done-mypage">${L('내 강의실에서 확인', 'Open My Classroom')}</a>
-              <a class="btn btn-line" href="#/library">${L('교재 자료실 보기', 'Browse the library')}</a>
+              <a class="btn btn-line" href="#/home" data-scroll="#bookstore">${L('온라인서점 보기', 'See the bookstore')}</a>
             </div>
             <p class="note-line" style="margin-top:18px">${L('입금자명이 달라 확인이 어려운 경우', 'If the sender name on your transfer differs, write to')} <a href="mailto:${esc(CFG.business.email)}">${esc(CFG.business.email)}</a>${L('으로 연락 주세요.', '.')}</p>
           </div>
@@ -1911,6 +1881,14 @@
 
     wireLessonActions(e);
     if (myTab === 'booking') wireBooking(e);
+    if (myTab === 'books') wireBookOpen();
+  }
+
+  function wireBookOpen() {
+    $$('[data-open-book]').forEach(b => b.addEventListener('click', () => {
+      const book = bookById(b.dataset.openBook);
+      if (book) openBook(book);
+    }));
   }
 
   function menuBtn(tab, icon, label, count) {
@@ -1926,9 +1904,6 @@
     return state.bookings
       .filter(b => b.enrollmentId === e.id && (b.status === 'completed' || (b.status === 'booked' && lessonAt(b) < new Date())))
       .sort((a, b) => lessonAt(b) - lessonAt(a));
-  }
-  function assignedBooks(e) {
-    return (e.assignedTextbooks || []).map(id => state.textbooks.find(t => t.id === id)).filter(Boolean);
   }
 
   function pendingCard(e) {
@@ -1967,7 +1942,6 @@
           <p>${esc(subjectText(e))} · ${esc(teacherNameOf(e))} · ${isEn() ? `${minutesOf(e)} min · ${e.weekly}×/week` : `${minutesOf(e)}분 · 주 ${e.weekly}회`}${e.fixed ? ` · ${L('고정', 'fixed')} ${weekdayLabel(e.fixed.weekday)} ${fmtTime(e.fixed.time)}` : ''}<br />${next ? L(`다음 수업은 ${fmtDate(next.date)} ${fmtTime(next.time)}입니다.`, `Your next class is ${fmtDate(next.date)} at ${fmtTime(next.time)}.`) : L('아직 잡힌 수업이 없습니다. 아래에서 예약해 보세요.', 'No class booked yet — book one below.')}</p>
           <div class="hello-cta">
             <button class="btn btn-white btn-sm" data-tab-jump="booking">${L('수업 예약하기', 'Book a class')}</button>
-            <a class="btn btn-ghost-light btn-sm" href="#/library">${L('교재 받기', 'Get textbooks')}</a>
           </div>
         </div>
         <div class="credit-ring" style="--p:${pct}">
@@ -2330,25 +2304,41 @@
       </div>`;
   }
 
-  /* ---------------- 교재 탭 ---------------- */
+
+  /* ---------------- 내 교재 탭 (와우파닉스 맛보기) ---------------- */
+  function assignedBooks(e) {
+    return (e.assignedTextbooks || []).map(bookById).filter(Boolean);
+  }
+
   function renderBooksTab(e) {
     const books = assignedBooks(e);
     return `
       <div class="panel panel-pad">
-        <div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap">
-          <div><h2 style="font-size:17px">${L('배정된 교재', 'Assigned textbooks')}</h2><p style="font-size:13px;color:var(--muted);margin-top:4px">${L('수업 전에 미리 보고, 필요하면 내려받으세요.', 'Look through them before class and download what you need.')}</p></div>
-          <a class="btn btn-line btn-sm" href="#/library">${L('교재 자료실 전체 보기', 'See the whole library')}</a>
+        <div class="book-hd">
+          <div>
+            <h2 style="font-size:17px">${L('내 교재', 'My textbooks')}</h2>
+            <p style="font-size:13px;color:#6b7891;margin-top:4px">${L('표지를 누르면 내려받지 않고 사이트 안에서 바로 펼쳐집니다. 지금은 각 권 Unit 1 맛보기만 열려 있습니다.', 'Tap a cover to open the book right here — no download. Each volume shows Unit 1 as a sample.')}</p>
+          </div>
         </div>
-        <div class="assigned-box" style="margin-top:16px">
-          ${books.length ? `<div class="assigned-list">${books.map(t => `
-            <div class="assigned-item">
-              <span class="ai-emoji">${t.category === '파닉스' ? '🔤' : t.category === '회화' ? '💬' : t.category === '문법' ? '📐' : '📝'}</span>
-              <div class="ai-main"><strong>${esc(tbTitle(t))}</strong><span>${esc(levelLabel(t.level))} · ${esc(catLabel(t.category))} · ${t.pages}${L('쪽', ' pages')}</span></div>
-              <a class="btn btn-line btn-sm" href="${tbSrc(t)}" target="_blank" rel="noopener">${L('열기', 'Open')}</a>
-              <a class="btn btn-primary btn-sm" href="${tbSrc(t)}" download="${esc(t.fileName)}">${L('다운로드', 'Download')}</a>
-            </div>`).join('')}</div>`
-            : `<div class="empty" style="padding:26px"><span class="empty-ico">📚</span>${L('아직 배정된 교재가 없습니다. 레벨테스트 후 선생님이 배정해 드립니다.', 'No textbook assigned yet. Your teacher assigns one after the level test.')}</div>`}
-        </div>
+        ${books.length ? `
+        <div class="book-grid-mp" style="margin-top:16px">
+          ${books.map(t => `
+            <article class="mp-book">
+              <button type="button" class="mp-book-cover" data-open-book="${t.id}" aria-label="${esc(tbTitle(t))} ${L('펼쳐 보기', 'Open')}">
+                <img src="${t.cover}" alt="${esc(tbTitle(t))} ${L('표지', 'cover image')}" loading="lazy" width="546" height="772" />
+                <span class="mp-book-open">${L('펼쳐 보기', 'Open')}</span>
+              </button>
+              <div class="mp-book-body">
+                <strong>${esc(tbTitle(t))}</strong>
+                <span>${esc(levelLabel(t.level))} · ${esc(catLabel(t.category))} · ${t.pages}${L('쪽', ' pages')} · ${esc(t.size)}</span>
+                <div class="mp-book-btns">
+                  <button type="button" class="btn btn-primary btn-sm" data-open-book="${t.id}">${L('열기', 'Open')}</button>
+                  <a class="btn btn-line btn-sm" href="${t.file}" download="${esc(t.fileName)}">${L('다운로드', 'Download')}</a>
+                </div>
+              </div>
+            </article>`).join('')}
+        </div>`
+        : `<div class="empty" style="padding:26px"><span class="empty-ico">📚</span>${L('아직 배정된 교재가 없습니다. 레벨테스트 후 선생님이 배정해 드립니다.', 'No textbook assigned yet. Your teacher assigns one after the level test.')}</div>`}
       </div>
       <div class="panel panel-pad">
         <h3 style="font-size:15px;margin-bottom:10px">${L('이번 주 수업 준비', 'Getting ready for class')}</h3>
@@ -2360,7 +2350,81 @@
       </div>`;
   }
 
-  /* ---------------- 내 정보 탭 ---------------- */
+  /* PDF.js 내장 뷰어 — 모바일에서도 다운로드 없이 바로 펼침 */
+  let pdfjsLoading = null;
+  function loadPdfJs() {
+    if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+    if (pdfjsLoading) return pdfjsLoading;
+    const sources = ['assets/vendor/pdf.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'];
+    const loadOne = src => new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = src;
+      s.onload = () => window.pdfjsLib ? resolve(window.pdfjsLib) : reject(new Error('pdfjs globals missing'));
+      s.onerror = () => reject(new Error(`pdfjs load failed: ${src}`));
+      document.head.appendChild(s);
+    });
+    pdfjsLoading = sources.reduce((p, src) => p.catch(() => loadOne(src)), Promise.reject())
+      .then(lib => {
+        lib.GlobalWorkerOptions.workerSrc = 'assets/vendor/pdf.worker.min.js';
+        return lib;
+      })
+      .catch(err => { pdfjsLoading = null; throw err; });
+    return pdfjsLoading;
+  }
+
+  async function openBook(book) {
+    const root = openModal(`
+      <button class="modal-x" data-close aria-label="${L('닫기', 'Close')}">✕</button>
+      <div class="bookv-head">
+        <h2>${esc(tbTitle(book))}</h2>
+        <p>${esc(tbDesc(book))}</p>
+      </div>
+      <div class="bookv-bar">
+        <span id="bookv-status">${L('PDF를 불러오는 중…', 'Loading the PDF…')}</span>
+        <a class="btn btn-line btn-sm" href="${book.file}" download="${esc(book.fileName)}">${L('다운로드', 'Download')}</a>
+      </div>
+      <div class="bookv-scroll" id="bookv-pages"><div class="bookv-loading">${L('잠시만 기다려 주세요.', 'One moment, please.')}</div></div>`, { center: true, cls: 'bookv' });
+
+    const wrap = $('#bookv-pages', root);
+    const status = $('#bookv-status', root);
+    const fail = err => {
+      console.warn('book viewer failed', err);
+      if (!wrap || !wrap.isConnected) return;
+      wrap.innerHTML = `<div class="bookv-fail">
+        <strong>${L('책을 화면에 펼치지 못했습니다.', 'The book could not be opened here.')}</strong>
+        <span>${L('다운로드해서 열어 주세요.', 'Please download it to read.')}</span>
+        <a class="btn btn-primary btn-sm" href="${book.file}" download="${esc(book.fileName)}">${L('다운로드', 'Download')}</a>
+      </div>`;
+      if (status) status.textContent = '';
+    };
+    try {
+      const pdfjs = await loadPdfJs();
+      const doc = await pdfjs.getDocument({ url: book.file, isEvalSupported: false }).promise;
+      if (!wrap.isConnected) return;
+      wrap.innerHTML = '';
+      const avail = Math.max(240, (wrap.clientWidth || 320) - 28);
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      for (let n = 1; n <= doc.numPages; n++) {
+        if (!wrap.isConnected) return;
+        const page = await doc.getPage(n);
+        const base = page.getViewport({ scale: 1 });
+        const vp = page.getViewport({ scale: (avail / base.width) * dpr });
+        const canvas = document.createElement('canvas');
+        canvas.className = 'bookv-page';
+        canvas.dataset.page = String(n);
+        canvas.width = Math.floor(vp.width);
+        canvas.height = Math.floor(vp.height);
+        wrap.appendChild(canvas);
+        await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+        if (status) status.textContent = isEn() ? `Page ${n} of ${doc.numPages}` : `${n} / ${doc.numPages}쪽`;
+        await new Promise(r => setTimeout(r, 0));
+      }
+      if (status && wrap.isConnected) status.textContent = L(`전체 ${doc.numPages}쪽 · 넘겨 보실 수 있습니다.`, `All ${doc.numPages} pages — scroll to read.`);
+    } catch (err) {
+      fail(err);
+    }
+  }
+
   function renderProfileTab(e) {
     return `
       <div class="panel panel-pad">
@@ -2518,104 +2582,6 @@
     save();
     toast(L('당일 취소로 처리했습니다. 수업권 1회가 차감되고 정산에 반영되었습니다.', 'Cancelled as a same-day cancellation. One class was deducted and the settlement updated.'), 'ok');
     renderMyPage();
-  }
-
-  /* ------------------------------------------------------------------ */
-  /* 교재 자료실                                                         */
-  /* ------------------------------------------------------------------ */
-
-  function renderLibrary() {
-    const view = $('#view-library');
-    const levels = ['전체', ...LEVELS];
-    const cats = ['전체', ...CATEGORIES];
-    const list = filteredTextbooks();
-
-    view.innerHTML = `
-      <section class="lib-hero">
-        <div class="wrap">
-          <div class="breadcrumb" style="color:#8fa0bf"><a href="#/home" style="color:#ffc2b3">${L('홈', 'Home')}</a> · ${L('교재 자료실', 'Textbook Library')}</div>
-          <h1>${L('교재 자료실', 'Textbook Library')}</h1>
-          <p>${L('레벨과 과목으로 찾아 바로 내려받으세요. 수강생은 내 강의실에서 배정된 교재를 열 수 있습니다.', 'Find a book by level and subject, and download it right away. Students can also open assigned textbooks in My Classroom.')}</p>
-        </div>
-      </section>
-      <div class="page lib-body" style="padding-top:0">
-        <div class="wrap">
-          <div class="filter-bar">
-            <div class="search-row">
-              <div class="search-box">
-                <span class="ico">🔍</span>
-                <input type="search" id="lib-q" placeholder="${L('교재 이름이나 단어로 찾기 (예: 영작, 파닉스, 중등)', 'Search by title or keyword (e.g. writing, phonics, middle school)')}" value="${esc(libFilter.q)}" />
-              </div>
-              <button class="btn btn-primary" id="lib-search">${L('찾기', 'Search')}</button>
-            </div>
-            <div class="filter-row">
-              <span class="filter-label">${L('레벨', 'Level')}</span>
-              ${levels.map(l => `<button class="chip ${libFilter.level === l ? 'on' : ''}" data-lv="${l}">${esc(levelLabel(l))}</button>`).join('')}
-            </div>
-            <div class="filter-row">
-              <span class="filter-label">${L('과목', 'Subject')}</span>
-              ${cats.map(c => `<button class="chip ${libFilter.category === c ? 'on' : ''}" data-cat="${c}">${esc(catLabel(c))}</button>`).join('')}
-            </div>
-          </div>
-
-          <div class="lib-count">${isEn()
-            ? `Showing <b>${list.length}</b> of ${state.textbooks.length} books${libFilter.q ? ` · results for “${esc(libFilter.q)}”` : ''}`
-            : `전체 ${state.textbooks.length}권 중 <b>${list.length}권</b>${libFilter.q ? ` · ‘${esc(libFilter.q)}’ 검색 결과` : ''}`}</div>
-          <div class="lib-grid" id="lib-grid">
-            ${list.length ? list.map(t => tbCard(t)).join('') : `<div class="empty" style="grid-column:1/-1"><span class="empty-ico">🔍</span>${L('조건에 맞는 교재가 없습니다. 다른 레벨이나 과목을 골라 보세요.', 'No book matches these filters. Try another level or subject.')}</div>`}
-          </div>
-
-          <div class="panel panel-pad" style="margin-top:28px;display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap">
-            <div>
-              <strong style="font-size:15px">${L('수강생이라면 배정 교재를 바로', 'Students: your assigned books are here')}</strong>
-              <p style="font-size:13px;color:var(--muted);margin-top:4px">${L('내 강의실 → 내 교재에서 선생님이 배정한 교재를 열고 내려받을 수 있습니다.', 'Open My Classroom → My textbooks to read and download the books your teacher assigned.')}</p>
-            </div>
-            <a class="btn btn-line" href="#/mypage">${L('내 강의실로', 'Go to My Classroom')}</a>
-          </div>
-        </div>
-      </div>`;
-
-    $$('[data-lv]').forEach(b => b.addEventListener('click', () => { libFilter.level = b.dataset.lv; renderLibrary(); }));
-    $$('[data-cat]').forEach(b => b.addEventListener('click', () => { libFilter.category = b.dataset.cat; renderLibrary(); }));
-    const q = $('#lib-q');
-    const doSearch = () => { libFilter.q = q.value.trim(); renderLibrary(); setTimeout(() => { const el = $('#lib-q'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 0); };
-    $('#lib-search').addEventListener('click', doSearch);
-    q.addEventListener('keydown', ev => { if (ev.key === 'Enter') doSearch(); });
-  }
-
-  function filteredTextbooks() {
-    const q = libFilter.q.toLowerCase();
-    return state.textbooks.filter(t => {
-      if (libFilter.level !== '전체' && t.level !== libFilter.level) return false;
-      if (libFilter.category !== '전체' && t.category !== libFilter.category) return false;
-      if (q && !(`${t.title} ${t.desc} ${t.category} ${t.level}`.toLowerCase().includes(q))) return false;
-      return true;
-    });
-  }
-
-
-  function tbCard(t) {
-    return `
-      <article class="tb-card">
-        <div class="tb-cover" style="background:${coverGradient(t.category)}">
-          <span class="tb-lv">${esc(levelLabel(t.level))}</span>
-          <div><strong>${esc(tbTitle(t))}</strong><span>${esc(catLabel(t.category))} · ${t.pages}${L('쪽', ' pages')}</span></div>
-        </div>
-        <div class="tb-info">
-          <div class="tb-tags">
-            <span class="badge badge-blue">${esc(levelLabel(t.level))}</span>
-            <span class="badge badge-gray">${esc(catLabel(t.category))}</span>
-            ${t.dataUrl ? `<span class="badge badge-mint">${L('업로드됨', 'Uploaded')}</span>` : ''}
-          </div>
-          <h3>${esc(tbTitle(t))}</h3>
-          <p class="tb-desc">${esc(tbDesc(t))}</p>
-          <div class="tb-meta"><span>${esc(t.size || '')}</span><span>PDF</span></div>
-          <div class="tb-btns">
-            <a class="btn btn-line btn-sm" href="${tbSrc(t)}" target="_blank" rel="noopener">${L('미리보기', 'Preview')}</a>
-            <a class="btn btn-primary btn-sm" href="${tbSrc(t)}" download="${esc(t.fileName)}">${L('다운로드', 'Download')}</a>
-          </div>
-        </div>
-      </article>`;
   }
 
   /* ------------------------------------------------------------------ */
@@ -3066,7 +3032,6 @@
             ${adminTabBtn('schedule', '📅 수업 현황')}
             ${adminTabBtn('students', '👥 수강생 · 피드백', noFb.length)}
             ${adminTabBtn('settlements', '💳 강사 정산')}
-            ${adminTabBtn('textbooks', '📚 교재 업로드')}
           </div>
 
           <div class="kpi-grid">
@@ -3086,7 +3051,6 @@
     else if (adminTab === 'schedule') body.innerHTML = adminSchedule();
     else if (adminTab === 'students') body.innerHTML = adminStudents();
     else if (adminTab === 'settlements') body.innerHTML = adminSettlements();
-    else if (adminTab === 'textbooks') body.innerHTML = adminTextbooks();
     else body.innerHTML = adminPayments();
 
     wireAdmin();
@@ -3277,10 +3241,6 @@
                     </div>`).join('')}
                 </div>` : ''}
               <div class="sc-lessons" style="margin-top:10px">
-                <div class="sc-lesson">
-                  <span class="grow">배정 교재 ${assignedBooks(e).length}권</span>
-                  <button class="btn btn-line btn-sm" data-assign="${e.id}">교재 배정/변경</button>
-                </div>
                 ${up.slice(0, 2).map(b => `<div class="sc-lesson"><span class="grow">다음 수업 ${fmtDate(b.date)} ${fmtTime(b.time)}</span><span class="badge badge-gray">${b.kind === 'makeup' ? '보강' : '정규'}</span></div>`).join('')}
               </div>
             </div>`;
@@ -3399,73 +3359,6 @@
       </div>`;
   }
 
-  function adminTextbooks() {
-    return `
-      <div class="panel">
-        <div class="panel-head"><div><h2>교재 업로드</h2><p>올린 교재는 교재 자료실에 바로 나타나고, 수강생이 내려받을 수 있습니다.</p></div></div>
-        <div class="panel-pad">
-          <form id="tb-form" class="form-grid">
-            <div class="field"><label>교재명 <span class="req">*</span></label><input id="tbf-title" type="text" placeholder="예) [나도 영작 천재] 3" /></div>
-            <div class="field"><label>레벨 <span class="req">*</span></label>
-              <select id="tbf-level">${LEVELS.map(l => `<option>${l}</option>`).join('')}</select>
-            </div>
-            <div class="field"><label>과목 <span class="req">*</span></label>
-              <select id="tbf-cat">${CATEGORIES.map(c => `<option>${c}</option>`).join('')}</select>
-            </div>
-            <div class="field"><label>쪽수 (선택)</label><input id="tbf-pages" type="number" min="1" placeholder="예) 12" /></div>
-            <div class="field full"><label>설명</label><textarea id="tbf-desc" placeholder="어떤 학생에게 맞는 교재인지 적어 주세요."></textarea></div>
-            <div class="field full">
-              <label>파일 등록 방법</label>
-              <div class="opt-row" style="margin-top:2px">
-                <label class="opt" style="display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer">
-                  <input type="radio" name="tbsrc" value="file" checked /> 파일 업로드
-                </label>
-                <label class="opt" style="display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer">
-                  <input type="radio" name="tbsrc" value="url" /> URL로 등록
-                </label>
-              </div>
-            </div>
-            <div class="field full" id="tbf-file-wrap">
-              <label>PDF 파일 (1.5MB 이하 권장)</label>
-              <input id="tbf-file" type="file" accept="application/pdf,image/*" />
-              <span class="hint">브라우저에 저장되는 데모 방식입니다. 실제 배포에서는 파일을 호스팅하고 URL로 등록하는 방식을 권합니다.</span>
-            </div>
-            <div class="field full" id="tbf-url-wrap" style="display:none">
-              <label>파일 주소(URL)</label>
-              <input id="tbf-url" type="url" placeholder="https://example.com/textbook.pdf" />
-            </div>
-            <div class="field full">
-              <button class="btn btn-primary" type="submit" id="tbf-submit">교재 올리기</button>
-            </div>
-          </form>
-        </div>
-      </div>
-
-      <div class="panel" style="margin-top:18px">
-        <div class="panel-head"><div><h2>등록된 교재 ${state.textbooks.length}권</h2><p>삭제하면 자료실과 수강생 교재 목록에서 함께 사라집니다.</p></div></div>
-        <div class="table-wrap">
-          <table class="tbl">
-            <thead><tr><th>교재</th><th>레벨</th><th>과목</th><th>형식</th><th>등록일</th><th></th></tr></thead>
-            <tbody>
-              ${state.textbooks.map(t => `
-                <tr>
-                  <td><strong>${esc(t.title)}</strong><span class="sub">${esc(t.desc).slice(0, 50)}${t.desc.length > 50 ? '…' : ''}</span></td>
-                  <td>${esc(t.level)}</td>
-                  <td>${esc(t.category)}</td>
-                  <td>${t.dataUrl ? '업로드 파일' : t.url ? 'URL' : '샘플 PDF'}</td>
-                  <td>${t.addedAt ? fmtDate(dateOfIso(t.addedAt)) : '-'}</td>
-                  <td>
-                    <div class="actions">
-                      <a class="btn btn-line btn-sm" href="${tbSrc(t)}" target="_blank" rel="noopener">열기</a>
-                      <button class="btn btn-danger btn-sm" data-tb-delete="${t.id}">삭제</button>
-                    </div>
-                  </td>
-                </tr>`).join('')}
-            </tbody>
-          </table>
-        </div>
-      </div>`;
-  }
 
   function wireAdmin() {
     $$('[data-approve]').forEach(b => b.addEventListener('click', () => approveApplication(b.dataset.approve)));
@@ -3490,20 +3383,8 @@
     $$('[data-admin-cancel]').forEach(b => b.addEventListener('click', () => adminCancel(b.dataset.adminCancel)));
     $$('[data-credit]').forEach(b => b.addEventListener('click', () => adjustCredit(b.dataset.credit, Number(b.dataset.delta))));
     $$('[data-coupon]').forEach(b => b.addEventListener('click', () => adjustCoupon(b.dataset.coupon, Number(b.dataset.delta))));
-    $$('[data-assign]').forEach(b => b.addEventListener('click', () => openAssign(b.dataset.assign)));
     const mSel = $('#admin-month');
     if (mSel) mSel.addEventListener('change', () => { adminSettleMonth = mSel.value; renderAdmin(); });
-
-    const form = $('#tb-form');
-    if (form) {
-      $$('input[name="tbsrc"]').forEach(r => r.addEventListener('change', () => {
-        const isFile = $('input[name="tbsrc"]:checked').value === 'file';
-        $('#tbf-file-wrap').style.display = isFile ? '' : 'none';
-        $('#tbf-url-wrap').style.display = isFile ? 'none' : '';
-      }));
-      form.addEventListener('submit', uploadTextbook);
-    }
-    $$('[data-tb-delete]').forEach(b => b.addEventListener('click', () => deleteTextbook(b.dataset.tbDelete)));
   }
 
   async function confirmLevelTest(id, idx) {
@@ -3673,98 +3554,6 @@
       toast('피드백을 저장했습니다. 수강생 화면에 바로 보입니다.', 'ok');
       renderAdmin();
     });
-  }
-
-  function openAssign(id) {
-    const e = state.enrollments.find(x => x.id === id);
-    if (!e) return;
-    const root = openModal(`
-      <button class="modal-x" data-close>✕</button>
-      <h2>교재 배정</h2>
-      <p class="modal-sub">${esc(e.student.name)} 님의 내 강의실에 표시할 교재를 골라 주세요.</p>
-      <div style="display:grid;gap:8px;max-height:46vh;overflow:auto">
-        ${state.textbooks.map(t => `
-          <label class="assigned-item" style="cursor:pointer">
-            <input type="checkbox" data-assign-tb="${t.id}" ${(e.assignedTextbooks || []).includes(t.id) ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--brand)" />
-            <div class="ai-main"><strong>${esc(t.title)}</strong><span>${esc(t.level)} · ${esc(t.category)}</span></div>
-          </label>`).join('')}
-      </div>
-      <div class="modal-foot">
-        <button class="btn btn-line" data-close>취소</button>
-        <button class="btn btn-primary" id="assign-save">저장</button>
-      </div>`, { center: true });
-    $('#assign-save', root).addEventListener('click', () => {
-      e.assignedTextbooks = $$('[data-assign-tb]', root).filter(c => c.checked).map(c => c.dataset.assignTb);
-      save();
-      closeModal();
-      toast('교재를 배정했습니다.', 'ok');
-      renderAdmin();
-    });
-  }
-
-  function uploadTextbook(ev) {
-    ev.preventDefault();
-    const title = $('#tbf-title').value.trim();
-    const level = $('#tbf-level').value;
-    const category = $('#tbf-cat').value;
-    const pages = Number($('#tbf-pages').value) || 0;
-    const desc = $('#tbf-desc').value.trim() || '설명이 아직 없습니다.';
-    const srcMode = $('input[name="tbsrc"]:checked').value;
-
-    if (!title) { toast('교재명을 입력해 주세요.', 'err'); return; }
-
-    const finish = (extra) => {
-      const prev = JSON.stringify(state);
-      state.textbooks.unshift({
-        id: uid('tb'), title, level, category, desc, pages: pages || '-',
-        addedAt: new Date().toISOString(), size: extra.size || '직접 등록', ...extra
-      });
-      const ok = save();
-      if (!ok) { state = JSON.parse(prev); renderAdmin(); return; }
-      log(`교재 등록: ${title} (${level}·${category})`);
-      toast('교재를 올렸습니다. 자료실에 바로 반영됩니다.', 'ok');
-      renderAdmin();
-    };
-
-    if (srcMode === 'url') {
-      const url = $('#tbf-url').value.trim();
-      if (!/^https?:\/\//.test(url)) { toast('http로 시작하는 파일 주소를 넣어 주세요.', 'err'); return; }
-      finish({ url, fileName: decodeURIComponent(url.split('/').pop() || 'textbook.pdf'), size: 'URL' });
-      return;
-    }
-
-    const file = $('#tbf-file').files[0];
-    if (!file) { toast('파일을 선택해 주세요.', 'err'); return; }
-    if (file.size > 1.5 * 1024 * 1024) {
-      toast('1.5MB가 넘는 파일입니다. 파일을 호스팅한 뒤 URL로 등록해 주세요.', 'err');
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const sizeKb = Math.round(file.size / 1024);
-      finish({ dataUrl: reader.result, fileName: file.name, size: `${sizeKb}KB`, pages: pages || '-' });
-    };
-    reader.onerror = () => toast('파일을 읽지 못했습니다.', 'err');
-    reader.readAsDataURL(file);
-  }
-
-  async function deleteTextbook(id) {
-    const t = state.textbooks.find(x => x.id === id);
-    if (!t) return;
-    const ok = await confirmDialog({
-      title: '교재를 삭제할까요?',
-      message: `<b>${esc(t.title)}</b> 교재를 자료실에서 삭제합니다. 수강생 교재 목록에서도 사라집니다.`,
-      okText: '삭제', tone: 'danger'
-    });
-    if (!ok) return;
-    state.textbooks = state.textbooks.filter(x => x.id !== id);
-    state.enrollments.forEach(e => {
-      if (e.assignedTextbooks) e.assignedTextbooks = e.assignedTextbooks.filter(x => x !== id);
-    });
-    log(`교재 삭제: ${t.title}`);
-    save();
-    toast('교재를 삭제했습니다.', 'ok');
-    renderAdmin();
   }
 
   /* ------------------------------------------------------------------ */
@@ -4069,7 +3858,7 @@
     $('#reset-demo').addEventListener('click', async () => {
       const ok = await confirmDialog({
         title: L('데모 데이터를 초기화할까요?', 'Reset the demo data?'),
-        message: L('지금까지 만든 신청·예약·교재가 모두 지워지고 처음 상태로 돌아갑니다.', 'Every application, booking and textbook you added is removed and the demo returns to its first state.'),
+        message: L('지금까지 만든 신청·예약이 모두 지워지고 처음 상태로 돌아갑니다.', 'Every application and booking you added is removed and the demo returns to its first state.'),
         okText: L('초기화', 'Reset'), tone: 'danger'
       });
       if (!ok) return;

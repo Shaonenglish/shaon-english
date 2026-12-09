@@ -36,7 +36,6 @@
         <button class="nav-link" data-scroll="#intro" data-en="Classes">수업 소개</button>
         <button class="nav-link" data-scroll="#curriculum" data-en="Curriculum">커리큘럼</button>
         <button class="nav-link" data-scroll="#plans" data-en="Plans &amp; pricing">수강권·요금</button>
-        <a class="nav-link" href="#/library" data-en="Textbooks">교재 자료실</a>
         <button class="nav-link" data-scroll="#bookstore" data-en="Bookstore">온라인서점</button>
         <button class="nav-link" data-scroll="#process" data-en="How it works">수업 진행</button>
         <button class="nav-link" data-scroll="#faq" data-en="FAQ">FAQ</button>
@@ -163,9 +162,9 @@
           <div class="curr-note card">
             <div>
               <h3 data-en="How one class runs">수업은 이렇게 진행돼요</h3>
-              <p data-en="Every class is 30 or 50 minutes · greeting and warm-up → today’s goal → speaking and writing practice → wrap-up and homework. Open your textbook in the library before class.">매 수업 30분 또는 50분 · 인사와 워밍업 → 오늘의 목표 → 말하기·쓰기 연습 → 정리와 다음 과제. 교재는 자료실에서 내려받아 수업 전에 미리 봅니다.</p>
+              <p data-en="Every class is 30 or 50 minutes · greeting and warm-up → today’s goal → speaking and writing practice → wrap-up and homework.">매 수업 30분 또는 50분 · 인사와 워밍업 → 오늘의 목표 → 말하기·쓰기 연습 → 정리와 다음 과제.</p>
             </div>
-            <a class="btn btn-line" href="#/library" data-en="Browse the library">교재 자료실 보기</a>
+            <button class="btn btn-line" data-scroll="#bookstore" data-en="See the bookstore">온라인서점 보기</button>
           </div>
         </div>
       </section>
@@ -238,19 +237,6 @@
             </article>
           </div>
           <p class="note-line" data-en-html="※ From 24 hours before a class, changes and postponements are closed, and <b>a same-day cancellation is not possible and is not refunded</b> — that class is counted as taken.">※ 수업 하루 전(24시간 전)부터는 변경·연기가 어렵고, <b>당일 취소는 불가(환불 불가)</b>하며 해당 수업은 정상 차감됩니다.</p>
-        </div>
-      </section>
-
-      <!-- 교재 자료실 미리보기 -->
-      <section class="section section-cream" id="textbooks">
-        <div class="wrap">
-          <div class="sec-head">
-            <span class="sec-tag" data-en="Textbook library">교재 자료실</span>
-            <h2 data-en="Look through the book before class">수업 전에 교재를 미리 봅니다</h2>
-            <p data-en="Find a book by level and subject and download it right away. Students also open their assigned books in My Classroom.">레벨별·과목별로 찾아 바로 내려받을 수 있습니다. 수강생은 배정된 교재를 내 강의실에서도 엽니다.</p>
-          </div>
-          <div class="textbook-preview" id="home-textbooks"></div>
-          <div class="center"><a class="btn btn-line btn-lg" href="#/library" data-en="Find a textbook · see all">교재 찾기 · 전체 보기</a></div>
         </div>
       </section>
 
@@ -328,10 +314,6 @@
               <p data-en="Up to 24 hours before the class, change it or postpone it in My Classroom using your teacher’s available times. A same-day cancellation is not possible and is not refunded. A postponed class becomes a make-up ticket you can book at any free time.">수업 하루 전(24시간 전)까지 내 강의실의 강사 가능 시간표에서 시간 변경 또는 연기가 가능합니다. 당일 취소는 불가(환불 불가)입니다. 연기한 수업은 보강 쿠폰으로 바뀌어 원하는 시간에 다시 잡을 수 있습니다.</p>
             </details>
             <details>
-              <summary data-en="Do I have to buy a textbook?">교재는 따로 사야 하나요?</summary>
-              <p data-en="The basic textbooks are free to download in the library. Anything extra your class needs, your teacher will tell you about.">기본 교재는 자료실에서 무료로 내려받아 사용합니다. 수업에서 필요한 추가 자료는 선생님이 안내합니다.</p>
-            </details>
-            <details>
               <summary data-en="How do refunds work?">환불은 어떻게 되나요?</summary>
               <p data-en="Before classes begin you can be refunded in full within 7 days of payment. After they begin, the remaining amount is refunded minus classes taken and the term discount. Same-day cancellations and no-shows are not refunded.">수강 시작 전에는 결제일로부터 7일 이내 전액 환불됩니다. 수강 시작 후에는 진행한 수업과 할인 반영분을 공제한 잔여 금액을 환불합니다. 당일 취소·불참(노쇼) 수업은 환불되지 않습니다.</p>
             </details>
@@ -360,9 +342,6 @@
     <!-- ===================== 내 강의실 ===================== -->
     <section class="view" id="view-mypage" hidden></section>
 
-    <!-- ===================== 교재 자료실 ===================== -->
-    <section class="view" id="view-library" hidden></section>
-
     <!-- ===================== 관리자 ===================== -->
     <section class="view" id="view-admin" hidden></section>
 
@@ -387,7 +366,6 @@
         <h4 data-en="Classes">수업</h4>
         <button data-scroll="#plans" data-en="Plans &amp; pricing">수강권·요금</button>
         <button data-scroll="#process" data-en="How it works">수업 진행</button>
-        <a href="#/library" data-en="Textbooks">교재 자료실</a>
         <button data-scroll="#bookstore" data-en="Bookstore">온라인서점</button>
         <a href="#/mypage" data-en="My Classroom">내 강의실</a>
       </div>
@@ -422,7 +400,6 @@
   <div class="mobile-bar" aria-label="빠른 메뉴" data-en-aria="Quick menu">
     <button class="mb-item" data-action="leveltest"><span>🎓</span><em data-en="Level test">레벨테스트</em></button>
     <a class="mb-item" href="#/mypage"><span>🏫</span><em data-en="Classroom">내 강의실</em></a>
-    <a class="mb-item" href="#/library"><span>📚</span><em data-en="Books">교재</em></a>
     <a class="mb-item mb-cta" href="#/apply" data-en="Enrol">수강 신청</a>
   </div>
 
