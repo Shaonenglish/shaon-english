@@ -1074,3 +1074,70 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px;min-width:720px}
   .tb-cover strong,.tb-cover span{overflow-wrap:anywhere}
   .tb-cover div{min-width:0}
 }
+
+/* =========================================================================
+   KST 안내 배너 — 모든 수업·대기 시간은 한국 시간(KST, UTC+9) 기준
+   ========================================================================= */
+.kst-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: linear-gradient(120deg, #0d1730 0%, #22305a 100%);
+  color: #fff;
+  border: 1px solid rgba(224, 178, 94, .55);
+  box-shadow: 0 6px 16px rgba(13, 23, 48, .16);
+  font-size: 12.6px;
+  line-height: 1.45;
+  margin: 10px 0 16px;
+}
+.kst-banner .kst-line { display: block; }
+.kst-banner .kst-line b { color: #f6cf8b; font-weight: 800; }
+.kst-banner .kst-sub { color: #c9d3ea; }
+.kst-banner .kst-line.en { color: #e6ebf7; }
+.kst-banner .kst-line.en .kst-sub { color: #b6c2dd; }
+.kst-banner.sticky {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  margin: 0;
+  border-radius: 0;
+  border-left: 0;
+  border-right: 0;
+  border-top: 0;
+}
+.tp-kst-bar { padding: 0; }
+@media (max-width: 640px) {
+  .kst-banner { font-size: 11.8px; padding: 9px 12px; }
+}
+
+/* 실시간(백엔드) 화면 */
+.live-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 800; color: #0b7a4b; background: #e7f7ee; border: 1px solid #bfe8d2; padding: 3px 9px; border-radius: 999px; }
+.live-pill.off { color: #8a5a00; background: #fff5e0; border-color: #f4dfae; }
+.live-pill .dot { width: 7px; height: 7px; border-radius: 50%; background: #12b76a; box-shadow: 0 0 0 3px rgba(18,183,106,.18); }
+.live-pill.off .dot { background: #d29a1e; box-shadow: none; }
+.standby-card { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.standby-switch { display: inline-flex; align-items: center; gap: 10px; border: 0; background: transparent; cursor: pointer; font: inherit; }
+.standby-switch .track { width: 62px; height: 34px; border-radius: 999px; background: #d7dbe4; position: relative; transition: background .18s; }
+.standby-switch .track::after { content: ''; position: absolute; top: 4px; left: 4px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.22); transition: transform .18s; }
+.standby-switch.on .track { background: #12b76a; }
+.standby-switch.on .track::after { transform: translateX(28px); }
+.standby-switch b { font-size: 14px; }
+.live-grid { display: grid; gap: 12px; }
+.live-row { display: grid; grid-template-columns: 1.4fr .9fr .9fr .7fr .7fr auto; gap: 10px; align-items: center; padding: 11px 12px; border: 1px solid var(--line, #e6e8ee); border-radius: 12px; background: #fff; font-size: 13px; }
+.live-row.head { background: #f7f8fb; font-weight: 800; font-size: 12px; color: #56617a; border-style: dashed; }
+.live-row .sub { color: #6b768c; font-size: 11.5px; }
+.live-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.live-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.live-chip { border: 1px solid #d8dce6; background: #fff; border-radius: 999px; padding: 5px 11px; font-size: 12.3px; font-weight: 700; cursor: pointer; }
+.live-chip.on { background: #0d1730; color: #fff; border-color: #0d1730; }
+.live-class-card { border: 1px solid #e6e8ee; border-radius: 14px; padding: 14px 16px; background: #fff; display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap; align-items: center; }
+.live-empty { text-align: center; padding: 26px 18px; color: #6b768c; font-size: 13.5px; border: 1px dashed #d8dce6; border-radius: 14px; background: #fbfcfe; }
+.live-match-box { border: 1.5px solid #bfe8d2; background: #f2fbf6; border-radius: 14px; padding: 16px; margin-top: 16px; }
+.live-match-box.waiting { border-color: #f4dfae; background: #fffaf0; }
+.live-match-box h3 { font-size: 15.5px; margin-bottom: 6px; }
+@media (max-width: 760px) {
+  .live-row { grid-template-columns: 1fr 1fr; }
+  .live-row.head { display: none; }
+}

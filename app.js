@@ -1519,6 +1519,8 @@
     applyState.step = 4;
     renderApply();
     window.scrollTo({ top: 0, behavior: 'smooth' });
+    /* 실시간 백엔드로 보내 자동 매칭을 받아 옵니다(받으면 화면을 다시 그립니다). */
+    if (liveOn()) liveSubmitBooking(e).then(res => { if (res && applyState.done) renderApply(); });
   }
 
   function renderApplyDone() {
@@ -1543,6 +1545,7 @@
               <div class="sum-row"><span>${L('계좌', 'Account')}</span><b>${esc(isEn() ? CFG.bank.bankEn : CFG.bank.bank)} ${esc(CFG.bank.account)}</b></div>
               <div class="sum-row"><span>${L('상태', 'Status')}</span><b><span class="badge badge-yellow">${L('입금 대기', 'Awaiting payment')}</span></b></div>
             </div>` : ''}
+            ${liveMatchBox(e)}
             <div class="done-actions">
               <a class="btn btn-primary" href="#/mypage" id="done-mypage">${L('내 강의실에서 확인', 'Open My Classroom')}</a>
               <a class="btn btn-line" href="#/home" data-scroll="#bookstore">${L('온라인서점 보기', 'See the bookstore')}</a>
@@ -1597,10 +1600,23 @@
             <div class="field"><label>PIN</label><input id="lt-pin" type="password" inputmode="numeric" placeholder="${L('PIN 4자리', '4-digit PIN')}" autocomplete="current-password" /></div>
             <button class="btn btn-navy btn-block" type="submit">${L('강사 포털 들어가기 (Teacher Login)', 'Open the teacher portal')}</button>
           </form>`;
-        $('#teacher-form', el).addEventListener('submit', ev => {
+        $('#teacher-form', el).addEventListener('submit', async ev => {
           ev.preventDefault();
           const id = $('#lt-login').value.trim().toLowerCase();
           const pin = $('#lt-pin').value.trim();
+          if (liveOn()) {
+            try {
+              const res = await liveCall('teacherLogin', { login: id, pin });
+              if (res && res.ok) {
+                liveCache.me = { teacher: res.teacher, bookings: res.bookings || [], levelTests: res.levelTests || [] };
+                liveUpsertTeacher(res.teacher);
+                loginTeacher(res.teacher.teacherId, { login: id, pin });
+                return;
+              }
+              toast((res && res.message) || L('강사 ID 또는 PIN이 맞지 않습니다.', 'Teacher ID or PIN is incorrect.'), 'err');
+              return;
+            } catch (err) { /* 백엔드에 닿지 않으면 아래 데모 계정으로 확인 */ }
+          }
           const t = state.teachers.find(x => String(x.login).toLowerCase() === id && String(x.pin) === pin);
           if (!t) { toast(L('강사 ID 또는 PIN이 맞지 않습니다.', 'Teacher ID or PIN is incorrect.'), 'err'); return; }
           loginTeacher(t.id);
@@ -1669,10 +1685,11 @@
     }));
   }
 
-  function loginTeacher(teacherId) {
+  function loginTeacher(teacherId, cred) {
     const t = teacherById(teacherId);
     if (!t) return;
-    setSession({ role: 'teacher', teacherId: t.id });
+    liveCache.cred = cred ? { login: cred.login, pin: cred.pin } : null;
+    setSession({ role: 'teacher', teacherId: t.id, liveLogin: cred ? cred.login : '', livePin: cred ? cred.pin : '' });
     closeModal();
     toast(isEn() ? `${t.name.en} — welcome to the teacher portal.` : `${t.name.ko} 강사님, 반갑습니다.`, 'ok');
     teacherTab = 'today';
@@ -1721,6 +1738,7 @@
   }
   function roomName(e) {
     if (!e) return '';
+    if (e.liveRoomName) return String(e.liveRoomName);
     const m = CFG.media || {};
     const base = `${e.id}|${e.teacherId || e.teacherType || ''}|${m.roomSecret || ''}`;
     const token = roomHash(base).slice(0, 8);
@@ -1936,6 +1954,7 @@
     const kakaoId = myTeacher && myTeacher.kakaoId ? String(myTeacher.kakaoId).trim() : '';
 
     return `
+      ${e.live ? liveMatchBox(e) : ''}
       <div class="hello-card">
         <div>
           <h2>${L(`${esc(e.student.name)} 님, 안녕하세요 👋`, `Hello, ${esc(e.student.name)} 👋`)}</h2>
@@ -2046,6 +2065,7 @@
     const slots = slotsFor(minutesOf(e)).map(t => slotHTML(e, bookingDate, t)).join('');
 
     return `
+      ${kstBanner()}
       ${changePolicyBox(L('아래 시간표는 강사 가능 시간입니다. 다른 요일·시간을 클릭하면 바로 예약됩니다.',
         'This timetable shows when your teacher is available. Click another day and time to book it.'))}
       ${e.coupons > 0 ? `
@@ -2474,6 +2494,7 @@
       <h2>${L('수업 시간 변경', 'Change class time')}</h2>
       <p class="modal-sub">${L(`현재 ${fmtDate(b.date)} ${fmtTime(b.time)} · 수업 하루 전(24시간 전)까지 변경할 수 있습니다.`,
         `Now ${fmtDate(b.date)} ${fmtTime(b.time)} · you can change a class up to 24 hours before it starts.`)}</p>
+      ${kstBanner()}
       ${changePolicyBox(L('아래 <b>강사 가능 시간표</b>에서 다른 요일·시간을 클릭하면 바로 변경됩니다.',
         'In the <b>teacher’s timetable</b> below, click another day and time to change it. It applies immediately.'))}
       <div class="date-strip" id="rs-dates"></div>
@@ -2618,6 +2639,7 @@
     if (!teacherMonth) teacherMonth = todayISO().slice(0, 7);
 
     view.innerHTML = `
+      ${kstBanner(true)}
       <div class="tp-head">
         <div class="wrap tp-head-in">
           <div class="tp-id">
@@ -2637,6 +2659,7 @@
         </div>
         <div class="wrap">
           <div class="tp-tabs">
+            ${teacherTabBtn('live', '🎯', L('대기·매칭', 'Standby & matches'))}
             ${teacherTabBtn('today', '📅', T('tabToday'))}
             ${teacherTabBtn('avail', '🕒', T('tabAvail'))}
             ${teacherTabBtn('pay', '💰', T('tabPay'))}
@@ -2656,6 +2679,7 @@
   }
 
   function teacherTabBody(t) {
+    if (teacherTab === 'live') return teacherLiveTab(t);
     if (teacherTab === 'avail') return teacherAvailTab(t);
     if (teacherTab === 'pay') return teacherPayTab(t);
     if (teacherTab === 'policy') return teacherPolicyTab(t);
@@ -2663,6 +2687,7 @@
   }
 
   function wireTeacher(t) {
+    if (teacherTab === 'live') { wireTeacherLive(t); liveStartTeacherPoll(); }
     $$('[data-tteacher-tab]').forEach(b => b.addEventListener('click', () => { teacherTab = b.dataset.tteacherTab; renderTeacher(); }));
     $$('[data-tlang]').forEach(b => b.addEventListener('click', () => {
       setLang(b.dataset.tlang === 'en' ? 'en' : 'ko');
@@ -2684,6 +2709,7 @@
       list.sort((a, b) => toMin(a) - toMin(b));
       t.availability[w] = list;
       save();
+      livePushAvailability(t);
       flashSaved();
     };
     $$('[data-avail]').forEach(cell => cell.addEventListener('click', () => {
@@ -3031,6 +3057,7 @@
             ${adminTabBtn('leveltests', '🎓 레벨테스트', newLt.length)}
             ${adminTabBtn('schedule', '📅 수업 현황')}
             ${adminTabBtn('students', '👥 수강생 · 피드백', noFb.length)}
+            ${adminTabBtn('live', '🧑‍🏫 강사 등재·대기', (liveCache.admin && liveCache.admin.stats) ? liveCache.admin.stats.waiting : 0)}
             ${adminTabBtn('settlements', '💳 강사 정산')}
           </div>
 
@@ -3047,13 +3074,15 @@
 
     $$('[data-admin-tab]').forEach(b => b.addEventListener('click', () => { adminTab = b.dataset.adminTab; renderAdmin(); }));
     const body = $('#admin-body');
-    if (adminTab === 'leveltests') body.innerHTML = adminLevelTests();
+    if (adminTab === 'live') body.innerHTML = liveAdminTab();
+    else if (adminTab === 'leveltests') body.innerHTML = adminLevelTests();
     else if (adminTab === 'schedule') body.innerHTML = adminSchedule();
     else if (adminTab === 'students') body.innerHTML = adminStudents();
     else if (adminTab === 'settlements') body.innerHTML = adminSettlements();
     else body.innerHTML = adminPayments();
 
     wireAdmin();
+    if (adminTab === 'live') { wireLiveAdmin(); if (!liveCache.admin) liveLoadAdmin(true); }
   }
 
   function adminTabBtn(tab, label, count) {
@@ -3598,6 +3627,7 @@
           </div>
         </div>
         <div class="field" style="margin-top:16px"><label>${L('가능한 시간 (1·2·3순위)', 'Times that suit you (1st–3rd)')}</label></div>
+        ${kstBanner()}
         <div class="pref-block">${[0, 1, 2].map(prefRow).join('')}</div>
         <p class="note-line" style="margin-top:10px">${L('1순위는 꼭 골라 주세요. 2·3순위는 같은 시간이어도 괜찮습니다.', 'The first choice is required; the second and third may be the same time.')}</p>
         <div class="field full" style="margin-top:14px"><label>${L('하고 싶은 말', 'Anything you would like to add')}</label><textarea id="lt-note" placeholder="${L('예) 서술형을 어려워해요. 문장 쓰는 걸 같이 봐 주세요.', 'e.g. I can read Hangul but I freeze when speaking.')}"></textarea></div>
@@ -3647,6 +3677,21 @@
         status: 'new', confirmed: null, adminNote: '', createdAt: new Date().toISOString()
       };
       state.levelTests.push(item);
+      if (liveOn()) {
+        liveCall('submitLevelTest', {
+          name, contact: phone, program: focusId, teacherType: teacherId, duration: 30,
+          prefs: filled.map(p => ({ weekday: parseDate(p.date).getDay(), time: p.time })),
+          note: item.note
+        }).then(res => {
+          const box = $('#lt-live-result', root);
+          if (!box || !res) return;
+          if (res.ok && res.matched && res.levelTest) {
+            box.innerHTML = `<div class="live-match-box"><h3>✅ ${esc(res.levelTest.matchedTeacherName)} 선생님이 배정되었습니다</h3><p style="font-size:13px;color:#4a5568">${esc(res.levelTest.preferredTime || '')} <b>(KST)</b> · 원장님 확인 후 최종 확정됩니다.</p></div>`;
+          } else {
+            box.innerHTML = `<div class="live-match-box waiting"><h3>⏳ 매칭 대기</h3><p style="font-size:13px;color:#6b768c">지금은 조건에 맞는 대기 강사가 없습니다. 원장님이 담당 강사를 정해 연락드립니다.</p></div>`;
+          }
+        }).catch(() => {});
+      }
       log(`무료 레벨테스트 신청: ${name} (${teacher.name} · ${item.prefs[0] ? `${fmtDate(item.prefs[0].date)} ${fmtTime(item.prefs[0].time)}` : '시간 미정'} · ${item.prefs.length}개 시간)`);
       save();
       root.innerHTML = `<div class="modal-back mid"><div class="modal centered">
@@ -3654,6 +3699,7 @@
         <h2 style="text-align:center;padding:0">${L('신청되었습니다', 'Your request is in')}</h2>
         <p style="text-align:center;color:var(--muted);font-size:14px;margin-top:8px">${L(`${esc(name)} 님, <b>${esc(teacher.name)}</b> 선생님과의 데모수업 시간을 아래 중에서 정해 드립니다.`,
           `${esc(name)}, we will confirm one of these times with <b>${esc(teacher.nameEn || teacher.name)}</b>.`)}<br />${filled.map((p, i) => `${L(`${i + 1}순위`, `#${i + 1}`)} ${fmtDate(p.date)} ${fmtTime(p.time)}`).join('<br />')}<br /><br />${L('24시간 안에 연락드릴게요.', 'We will be in touch within 24 hours.')}</p>
+        <div id="lt-live-result"></div>
         <div class="modal-foot" style="justify-content:center">
           <button class="btn btn-primary" data-close>${L('확인', 'OK')}</button>
           <a class="btn btn-line" href="#/apply" data-close>${L('수강권 보기', 'See plans')}</a>
@@ -3805,12 +3851,640 @@
     });
   }
 
+  /* ================================================================== */
+  /* 실시간 운영 레이어 — Google 시트 + Apps Script 웹앱                 */
+  /*   · 정식 강사 등재(관리자) → 강사 대기 ON/OFF → 학생 신청 자동 매칭 */
+  /* ================================================================== */
+  const liveCache = {
+    at: 0,
+    admin: null,          // 관리자: { teachers, bookings, levelTests, stats }
+    me: null,             // 강사: { teacher, bookings, levelTests }
+    cred: null,           // 강사 로그인 정보 { login, pin }
+    student: null         // 학생: { bookings, levelTests }
+  };
+  let liveTimer = null;
+
+  const liveUrl = () => String((CFG.live && CFG.live.apiUrl) || '').trim();
+  const liveOn = () => /^https:\/\/script\.google\.com\//.test(liveUrl());
+  const livePollMs = () => Number((CFG.live && CFG.live.pollMs) || 8000);
+
+  /* JSONP 호출 — Apps Script 웹앱(doGet)에 action·p(JSON)를 보내고 JSON을 받습니다. */
+  function liveCall(action, params, opts) {
+    return new Promise((resolve, reject) => {
+      const base = liveUrl();
+      if (!base) { reject(new Error('live_off')); return; }
+      const cb = '__live_cb_' + Math.random().toString(36).slice(2);
+      const q = new URLSearchParams();
+      q.set('action', action);
+      if (params) q.set('p', JSON.stringify(params));
+      q.set('callback', cb);
+      q.set('t', String(Date.now()));
+      const script = document.createElement('script');
+      let done = false;
+      const timer = setTimeout(() => {
+        if (done) return;
+        done = true; cleanup(); reject(new Error('timeout'));
+      }, (opts && opts.timeout) || 20000);
+      function cleanup() {
+        clearTimeout(timer);
+        try { delete window[cb]; } catch (e) { window[cb] = undefined; }
+        if (script.parentNode) script.parentNode.removeChild(script);
+      }
+      window[cb] = data => { if (done) return; done = true; cleanup(); resolve(data || {}); };
+      script.onerror = () => { if (done) return; done = true; cleanup(); reject(new Error('network')); };
+      script.src = base + (base.indexOf('?') >= 0 ? '&' : '?') + q.toString();
+      document.head.appendChild(script);
+    });
+  }
+
+  /* 강사 1명을 앱의 강사 목록(state.teachers)에 넣거나 갱신합니다. */
+  function liveTeacherToState(t) {
+    const pay = ((CFG.live || {}).payByType || {})[t.type] || {};
+    const av = {};
+    if (t.availability) {
+      Object.keys(t.availability).forEach(wd => { av[Number(wd)] = (t.availability[wd] || []).slice(); });
+    }
+    return {
+      id: t.teacherId,
+      login: t.login || '',
+      pin: '',
+      name: { ko: t.name || '', en: t.name || '' },
+      type: t.type,
+      place: { ko: t.place || '', en: t.place || '' },
+      since: '',
+      pay: { 30: Number(pay[30] || 0), 50: Number(pay[50] || 0) },
+      kakaoId: t.kakaoId || '',
+      bio: { ko: '', en: '' },
+      availability: av,
+      standby: t.standby,
+      approved: t.approved,
+      activeCount: Number(t.activeCount || 0),
+      email: t.email || '',
+      live: true
+    };
+  }
+  function liveUpsertTeacher(t) {
+    if (!t || !t.teacherId) return null;
+    const mapped = liveTeacherToState(t);
+    const i = (state.teachers || []).findIndex(x => x.id === mapped.id);
+    if (i >= 0) state.teachers[i] = Object.assign({}, state.teachers[i], mapped);
+    else state.teachers.push(mapped);
+    return mapped;
+  }
+
+  /* 강사 화면의 가능 시간을 서버에 저장합니다(디바운스). */
+  let liveAvailTimer = null;
+  function livePushAvailability(t) {
+    if (!liveOn() || !t || !t.live) return;
+    const cred = liveCache.cred;
+    if (!cred) return;
+    clearTimeout(liveAvailTimer);
+    liveAvailTimer = setTimeout(() => {
+      liveCall('setAvailability', { login: cred.login, pin: cred.pin, availability: t.availability || {} })
+        .then(res => { if (res && res.ok && res.teacher) liveUpsertTeacher(res.teacher); })
+        .catch(() => { });
+    }, 700);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* KST 안내 배너                                                      */
+  /* ------------------------------------------------------------------ */
+  function kstBanner(sticky) {
+    return `<div class="kst-banner${sticky ? ' sticky' : ''}" role="note" aria-label="시간 기준 안내">
+      <span class="kst-line">⏰ 모든 수업·대기 시간은 <b>한국 시간(KST, UTC+9)</b> 기준입니다. <span class="kst-sub">필리핀 PHT +1시간 · 예: 19:00 KST = 18:00 PHT</span></span>
+      <span class="kst-line en">⏰ All schedules &amp; standby slots are in <b>Korea Standard Time (KST, UTC+9)</b>. <span class="kst-sub">(Philippines PHT +1 hr · e.g. 19:00 KST = 18:00 PHT)</span></span>
+    </div>`;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 학생 — 신청·레벨테스트를 서버로 보내고 자동 매칭 결과를 받습니다.   */
+  /* ------------------------------------------------------------------ */
+  async function liveSubmitBooking(e) {
+    if (!liveOn() || !e) return null;
+    const payload = {
+      studentName: e.student.name,
+      studentContact: e.student.phone,
+      studentAge: e.student.age || '',
+      program: e.subjectId,
+      subject: e.subjectName || '',
+      duration: minutesOf(e),
+      teacherType: e.teacherType,
+      prefs: (e.prefs || []).map(p => ({ weekday: Number(p.weekday), time: p.time })),
+      weekly: e.weekly,
+      months: e.months,
+      price: e.totalPrice,
+      note: e.student.note || ''
+    };
+    try {
+      const res = await liveCall('submitBooking', payload);
+      if (res && res.ok && res.booking) {
+        e.live = {
+          bookingId: res.booking.bookingId,
+          status: res.booking.status,
+          matchedTeacherId: res.booking.matchedTeacherId,
+          matchedTeacherName: res.booking.matchedTeacherName,
+          roomName: res.booking.roomName,
+          days: res.booking.days,
+          time: res.booking.time,
+          at: new Date().toISOString(),
+          message: res.message || ''
+        };
+        if (res.booking.matchedTeacherId) e.teacherId = res.booking.matchedTeacherId;
+        save();
+      }
+      return res;
+    } catch (err) { return null; }
+  }
+
+  /* 학생 로그인 뒤, 서버에 배정된 강사·수업방을 다시 받아 옵니다. */
+  async function liveRefreshStudent(e) {
+    if (!liveOn() || !e) return null;
+    const pin = String(e.student.phone || '').replace(/[^0-9]/g, '').slice(-4);
+    try {
+      const res = await liveCall('studentLookup', { name: e.student.name, pin });
+      if (!res || !res.ok) return null;
+      liveCache.student = res;
+      const list = res.bookings || [];
+      const hit = list.find(b => e.live && b.bookingId === e.live.bookingId) || list[list.length - 1];
+      if (hit) {
+        const changed = !e.live || e.live.status !== hit.status || e.live.matchedTeacherName !== hit.matchedTeacherName;
+        e.live = {
+          bookingId: hit.bookingId, status: hit.status,
+          matchedTeacherId: hit.matchedTeacherId, matchedTeacherName: hit.matchedTeacherName,
+          roomName: hit.roomName, days: hit.days, time: hit.time,
+          at: (e.live && e.live.at) || new Date().toISOString()
+        };
+        if (hit.matchedTeacherId) e.teacherId = hit.matchedTeacherId;
+        if (changed) save();
+      }
+      return res;
+    } catch (err) { return null; }
+  }
+
+  function liveMatchBox(e) {
+    if (!e || !e.live) return '';
+    const ok = e.live.status !== 'waiting' && e.live.matchedTeacherName;
+    if (!ok) {
+      return `<div class="live-match-box waiting">
+        <h3>⏳ ${L('매칭 대기 — 담당 강사를 정하고 있습니다', 'Waiting for a teacher — we are assigning one')}</h3>
+        <p style="font-size:13.5px;color:#6b768c">${L('조건에 맞는 대기 강사가 없어 접수되었습니다. 원장님이 직접 배정하면 이 화면에 담당 강사와 수업방이 나타납니다.', 'No teacher was on standby for that time, so your request is queued. As soon as the director assigns one, your teacher and classroom appear here.')}</p>
+      </div>`;
+    }
+    const wd = e.live.days ? e.live.days : '';
+    return `<div class="live-match-box">
+      <h3>✅ ${L('담당 강사가 배정되었습니다', 'Your teacher is assigned')}</h3>
+      <div class="receipt" style="margin-top:8px">
+        <div class="sum-row"><span>${L('담당 강사', 'Teacher')}</span><b>${esc(e.live.matchedTeacherName)}</b></div>
+        <div class="sum-row"><span>${L('수업 시간', 'Class time')}</span><b>${esc(wd)} ${esc(e.live.time || '')} <span style="color:#6b768c;font-weight:600">(KST)</span></b></div>
+        <div class="sum-row"><span>${L('수업방', 'Classroom')}</span><b>${esc(e.live.roomName || '-')}</b></div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+        <button type="button" class="btn btn-primary btn-sm" data-live-join="${esc(e.live.bookingId)}">🎥 ${L('수업방 입장', 'Join classroom')}</button>
+        <a class="btn btn-line btn-sm" href="#/mypage">${L('내 강의실에서 보기', 'Open My Classroom')}</a>
+      </div>
+    </div>`;
+  }
+
+  /* 라이브 배정 건으로 수업방 열기 */
+  function liveBookingToEnrollment(b) {
+    return {
+      id: b.bookingId,
+      teacherId: b.matchedTeacherId,
+      teacherType: b.teacherType,
+      student: { name: b.studentName || '' },
+      liveRoomName: b.roomName || ''
+    };
+  }
+  function openLiveClassroom(b) {
+    if (!b) return;
+    openClassroom(liveBookingToEnrollment(b), session && session.role === 'teacher' ? 'teacher' : 'student');
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 강사 포털 — 대기 · 매칭 탭                                          */
+  /* ------------------------------------------------------------------ */
+  function liveMe() { return liveCache.me || null; }
+  function liveStandbyOf(t) {
+    const me = liveMe();
+    if (me && me.teacher && me.teacher.teacherId === t.id) return me.teacher.standby;
+    return t.standby;
+  }
+
+  function teacherLiveTab(t) {
+    const me = liveMe();
+    const myB = (me && me.bookings) || [];
+    const myT = (me && me.levelTests) || [];
+    const standby = liveStandbyOf(t) === 'ON';
+    const subs = (me && me.teacher && me.teacher.subjects) || [];
+    return `
+      <div class="panel panel-pad" style="margin-bottom:16px">
+        <div class="standby-card">
+          <div>
+            <h2 style="font-size:19px;margin-bottom:6px">${L('지금 수업 받을 수 있나요?', 'Can you take a class now?')}</h2>
+            <p style="font-size:13.5px;color:var(--muted)">${L('대기 ON 이면 학생이 신청한 시간에 자동으로 배정됩니다. OFF 이면 새 배정을 받지 않습니다.', 'Standby ON means students can be matched to you automatically. OFF pauses new assignments.')}</p>
+            <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <span class="live-pill ${standby ? '' : 'off'}"><span class="dot"></span>${standby ? L('대기 ON', 'Standby ON') : L('대기 OFF', 'Standby OFF')}</span>
+              <span class="badge badge-gray">${L('배정', 'Assigned')} ${Number(t.activeCount || 0)}${L('건', '')}</span>
+              <span class="badge badge-gray">${L('정식 등재', 'Registered')}</span>
+            </div>
+          </div>
+          <button type="button" class="standby-switch ${standby ? 'on' : ''}" data-live-standby="1" aria-pressed="${standby}">
+            <span class="track"></span><b>${standby ? 'ON' : 'OFF'}</b>
+          </button>
+        </div>
+      </div>
+
+      <div class="panel panel-pad" style="margin-bottom:16px">
+        <h2 style="font-size:16px;margin-bottom:4px">${L('담당 분야', 'Subjects I teach')}</h2>
+        <p style="font-size:13px;color:var(--muted);margin-bottom:10px">${L('켜 둔 분야의 학생만 나에게 배정됩니다.', 'Only students of the subjects you switch on are matched to you.')}</p>
+        <div class="live-chips" id="live-subject-chips">
+          ${CFG.subjects.filter(s => !s.custom).map(s => `<button type="button" class="live-chip ${subs.indexOf(s.id) >= 0 ? 'on' : ''}" data-live-subject="${esc(s.id)}">${esc(bi(s, 'name'))}</button>`).join('')}
+        </div>
+        <p class="note-line" style="margin-top:10px">${L('가능한 요일·시간은 ‘가능 시간’ 탭에서 30분 단위로 켜고 끌 수 있습니다.', 'Day and time availability is set in the Availability tab in 30-minute slots.')} <button type="button" class="linklike" data-ttab-go="avail" style="color:var(--brand);text-decoration:underline;font-weight:800">${L('가능 시간 열기', 'Open availability')}</button></p>
+      </div>
+
+      <div class="panel panel-pad">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+          <div>
+            <h2 style="font-size:16px">${L('자동 배정된 수업', 'Classes assigned to me')}</h2>
+            <p style="font-size:13px;color:var(--muted)">${L('학생이 신청하면 조건에 맞는 대기 강사 중 배정이 가장 적은 강사에게 바로 배정됩니다.', 'A new request goes straight to the matching teacher with the fewest classes.')}</p>
+          </div>
+          <span class="live-pill ${liveOn() ? '' : 'off'}"><span class="dot"></span>${liveOn() ? L('실시간 연결됨', 'Live') : L('오프라인', 'Offline')}</span>
+        </div>
+        <div class="live-grid" id="live-my-classes">
+          ${myB.length || myT.length ? [].concat(
+            myB.map(b => `<div class="live-class-card">
+              <div>
+                <strong style="font-size:14.5px">${esc(b.studentName)}</strong>
+                <span class="sub" style="display:block;font-size:12px;color:var(--muted);margin-top:3px">${esc(b.subject || b.program || '')} · ${Number(b.duration) || 30}${L('분', ' min')} · ${esc(b.days || '')} ${esc(b.time || '')} <b>(KST)</b> · ${esc(b.studentContact || '')}</span>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                <span class="badge ${b.status === 'confirmed' ? 'badge-mint' : 'badge-blue'}">${b.status === 'confirmed' ? L('확정', 'Confirmed') : L('자동 배정', 'Auto-matched')}</span>
+                <button type="button" class="btn btn-primary btn-sm" data-live-join="${esc(b.bookingId)}">🎥 ${L('수업방 입장', 'Join')}</button>
+              </div>
+            </div>`),
+            myT.map(l => `<div class="live-class-card">
+              <div>
+                <strong style="font-size:14.5px">${esc(l.name)} <span class="badge badge-yellow" style="margin-left:6px">${L('무료 레벨테스트', 'Free level test')}</span></strong>
+                <span class="sub" style="display:block;font-size:12px;color:var(--muted);margin-top:3px">${esc(l.program || '')} · ${esc(l.preferredTime || '')} <b>(KST)</b> · ${esc(l.contact || '')}</span>
+              </div>
+              <div><span class="badge ${l.status === 'confirmed' ? 'badge-mint' : 'badge-blue'}">${l.status === 'confirmed' ? L('확정', 'Confirmed') : L('자동 배정', 'Auto-matched')}</span></div>
+            </div>`)
+          ).join('') : `<div class="live-empty">${L('아직 배정된 수업이 없습니다. 대기 ON 이면 학생이 신청하는 즉시 여기에 나타납니다.', 'No class assigned yet. With standby ON, new classes appear here the moment a student signs up.')}</div>`}
+        </div>
+      </div>`;
+  }
+
+  function wireTeacherLive(t) {
+    const sw = $('[data-live-standby]');
+    if (sw) sw.addEventListener('click', async () => {
+      const me = liveMe();
+      const next = liveStandbyOf(t) === 'ON' ? 'OFF' : 'ON';
+      sw.classList.toggle('on', next === 'ON');
+      sw.setAttribute('aria-pressed', String(next === 'ON'));
+      const b = sw.querySelector('b'); if (b) b.textContent = next === 'ON' ? 'ON' : 'OFF';
+      const pill = $('.live-pill');
+      if (pill) { pill.classList.toggle('off', next !== 'ON'); pill.innerHTML = `<span class="dot"></span>${next === 'ON' ? L('대기 ON', 'Standby ON') : L('대기 OFF', 'Standby OFF')}`; }
+      if (!me || !liveOn()) { toast(L('데모 모드에서는 대기 상태가 저장되지 않습니다.', 'Standby is not saved in demo mode.'), 'err'); return; }
+      try {
+        const res = await liveCall('setStandby', { login: liveCache.cred.login, pin: liveCache.cred.pin, standby: next });
+        if (res && res.ok) {
+          me.teacher.standby = res.standby;
+          t.standby = res.standby;
+          toast(res.standby === 'ON' ? L('대기 ON — 이제 학생이 배정됩니다.', 'Standby ON — students can be matched to you.') : L('대기 OFF — 새 배정을 받지 않습니다.', 'Standby OFF — no new assignments.'), 'ok');
+        } else {
+          toast((res && res.message) || L('대기 상태를 바꾸지 못했습니다.', 'Could not change standby.'), 'err');
+        }
+      } catch (err) { toast(L('서버에 연결하지 못했습니다.', 'Could not reach the server.'), 'err'); }
+    });
+
+    $$('[data-live-subject]').forEach(btn => btn.addEventListener('click', async () => {
+      const me = liveMe();
+      if (!me || !liveOn()) { toast(L('데모 모드에서는 분야가 저장되지 않습니다.', 'Subjects are not saved in demo mode.'), 'err'); return; }
+      btn.classList.toggle('on');
+      const picked = $$('[data-live-subject]').filter(x => x.classList.contains('on')).map(x => x.dataset.liveSubject);
+      try {
+        const res = await liveCall('setAvailability', { login: liveCache.cred.login, pin: liveCache.cred.pin, subjects: picked });
+        if (res && res.ok) { me.teacher.subjects = picked; toast(L('담당 분야를 저장했습니다.', 'Subjects saved.'), 'ok'); }
+      } catch (err) { toast(L('저장하지 못했습니다.', 'Could not save.'), 'err'); }
+    }));
+
+    const go = $('[data-ttab-go]');
+    if (go) go.addEventListener('click', () => { teacherTab = go.dataset.ttabGo; renderTeacher(); });
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 관리자 — 강사 등재 · 대기 현황 · 수동 배정                          */
+  /* ------------------------------------------------------------------ */
+  const LIVE_SLOTS = () => {
+    const out = [];
+    const from = toMin(((CFG.live || {}).defaultFrom) || '10:00');
+    const to = toMin(((CFG.live || {}).defaultTo) || '21:00');
+    for (let m = from; m <= to; m += 30) out.push(`${pad2(Math.floor(m / 60))}:${pad2(m % 60)}`);
+    return out;
+  };
+
+  function liveAdminTab() {
+    const d = liveCache.admin;
+    if (!liveOn()) {
+      return `<div class="panel empty"><span class="empty-ico">🔌</span>실시간 백엔드 주소가 설정되지 않았습니다. <code>config.js</code>의 <code>live.apiUrl</code>에 Apps Script 웹앱 주소를 넣어 주세요.</div>`;
+    }
+    if (!d) return `<div class="panel empty"><span class="empty-ico">⏳</span>실시간 운영 DB를 불러오는 중입니다…</div>`;
+    const st = d.stats || {};
+    const teachers = d.teachers || [];
+    const bookings = d.bookings || [];
+    const tests = d.levelTests || [];
+    const waiting = bookings.filter(b => b.status === 'waiting');
+
+    return `
+      <div class="kpi-grid" id="live-kpis">
+        <div class="kpi"><span>정식 등재 강사</span><strong>${st.approved || 0}<small> 명</small></strong></div>
+        <div class="kpi"><span>대기 ON</span><strong>${st.standby || 0}<small> 명</small></strong></div>
+        <div class="kpi"><span>배정된 수업</span><strong>${st.booked || 0}<small> 건</small></strong></div>
+        <div class="kpi"><span>매칭 대기</span><strong>${st.waiting || 0}<small> 건</small></strong></div>
+      </div>
+
+      <details class="panel" style="margin-bottom:16px" ${teachers.length ? '' : 'open'}>
+        <summary style="cursor:pointer;padding:16px 18px;font-weight:800;font-size:15px">➕ 정식 강사 등재 (인터뷰 합격자)</summary>
+        <div class="panel-pad" style="padding-top:0">
+          <p style="font-size:13px;color:var(--muted);margin-bottom:12px">여기서 등재한 강사만 강사 포털에 로그인할 수 있고, 대기 ON 인 강사에게 학생이 자동 배정됩니다.</p>
+          <form id="live-teacher-form" class="live-form-grid">
+            <div class="field"><label>이름 <span class="req">*</span></label><input name="name" type="text" placeholder="예) 마리아" required /></div>
+            <div class="field"><label>강사 ID <span class="req">*</span></label><input name="login" type="text" placeholder="예) maria (영문·숫자 3~20)" required /></div>
+            <div class="field"><label>초기 PIN (4자리) <span class="req">*</span></label><input name="pin" type="text" inputmode="numeric" placeholder="예) 4821" maxlength="4" required /></div>
+            <div class="field"><label>강사 유형</label>
+              <select name="type">${CFG.teacherTypes.map(tt => `<option value="${tt.id}">${esc(tt.name)}</option>`).join('')}</select>
+            </div>
+            <div class="field"><label>거주지</label><input name="place" type="text" placeholder="예) 필리핀 세부 / 서울" /></div>
+            <div class="field"><label>카카오톡 ID</label><input name="kakaoId" type="text" placeholder="보조 연결용(선택)" /></div>
+            <div class="field full" style="grid-column:1/-1"><label>담당 분야</label>
+              <div class="live-chips" id="live-new-subjects">${CFG.subjects.filter(s => !s.custom).map(s => `<button type="button" class="live-chip ${['conv'].indexOf(s.id) >= 0 ? 'on' : ''}" data-new-subject="${esc(s.id)}">${esc(s.name)}</button>`).join('')}</div>
+            </div>
+            <div class="field full" style="grid-column:1/-1"><label>가능 요일 (한국 시간 KST)</label>
+              <div class="live-chips" id="live-new-days">${CFG.weekdays.map(d => `<button type="button" class="live-chip on" data-new-day="${d.value}">${d.label}</button>`).join('')}</div>
+            </div>
+            <div class="field"><label>가능 시작</label><select name="from">${LIVE_SLOTS().filter(t => t.endsWith(':00')).map(t => `<option value="${t}" ${t === (CFG.live.defaultFrom || '10:00') ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+            <div class="field"><label>가능 종료</label><select name="to">${LIVE_SLOTS().filter(t => t.endsWith(':00')).map(t => `<option value="${t}" ${t === (CFG.live.defaultTo || '21:00') ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+            <div class="field"><label>등재 직후 대기</label><select name="standby"><option value="ON">ON (바로 배정 받기)</option><option value="OFF">OFF</option></select></div>
+            <div class="field full" style="grid-column:1/-1;display:flex;align-items:end">
+              <button type="submit" class="btn btn-primary">✅ 정식 강사로 등재</button>
+            </div>
+          </form>
+        </div>
+      </details>
+
+      <div class="panel" style="margin-bottom:16px">
+        <div class="panel-head"><div><h2>강사 명부 · 대기 현황</h2><p>대기 ON/OFF, 배정 건수, PIN·가능 시간을 실시간으로 확인하고 바꿀 수 있습니다.</p></div></div>
+        <div class="panel-pad" style="padding-top:12px" id="live-roster">
+          ${teachers.length ? `
+            <div class="live-row head"><span>강사</span><span>분야</span><span>가능 요일</span><span>대기</span><span>배정</span><span>관리</span></div>
+            ${teachers.map(t => `
+              <div class="live-row" data-teacher-row="${esc(t.teacherId)}">
+                <div>
+                  <b>${esc(t.name)}</b> <span class="sub">${esc((CFG.teacherTypes.find(x => x.id === t.type) || {}).short || t.type)} · ID ${esc(t.login)} · PIN ${esc(t.pin || '')}</span>
+                </div>
+                <div class="sub">${(t.subjects || []).map(id => esc(((CFG.subjects.find(s => s.id === id) || {}).name || id))).join(' · ') || '-'}</div>
+                <div class="sub">${(t.availableDays || []).map(d => CFG.weekdays.find(w => w.value === Number(d)) ? CFG.weekdays.find(w => w.value === Number(d)).label : d).join(' ') || '-'}</div>
+                <div><span class="live-pill ${t.standby === 'ON' ? '' : 'off'}"><span class="dot"></span>${t.standby}</span></div>
+                <div><b>${t.activeCount || 0}</b> 건</div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap">
+                  <button type="button" class="btn btn-line btn-sm" data-live-toggle-standby="${esc(t.teacherId)}" data-standby="${esc(t.standby)}">${t.standby === 'ON' ? '대기 OFF' : '대기 ON'}</button>
+                  <button type="button" class="btn btn-line btn-sm" data-live-approve="${esc(t.teacherId)}" data-approved="${t.approved ? '1' : '0'}">${t.approved ? '비활성' : '활성'}</button>
+                  <button type="button" class="btn btn-line btn-sm" data-live-del-teacher="${esc(t.teacherId)}">삭제</button>
+                </div>
+              </div>`).join('')}` : '<div class="live-empty">아직 등재된 강사가 없습니다. 위에서 첫 강사를 등재해 주세요.</div>'}
+        </div>
+      </div>
+
+      <div class="panel" style="margin-bottom:16px">
+        <div class="panel-head"><div><h2>학생 신청 · 자동 매칭 결과</h2><p>매칭이 안 된 신청은 오른쪽에서 강사를 골라 직접 배정할 수 있습니다.</p></div></div>
+        <div class="panel-pad" style="padding-top:12px" id="live-requests">
+          ${bookings.length ? bookings.map(b => {
+            const tt = (CFG.teacherTypes.find(x => x.id === b.teacherType) || {}).short || b.teacherType;
+            const cands = teachers.filter(t => t.type === b.teacherType);
+            return `<div class="live-row" style="grid-template-columns:1.5fr 1fr 1fr auto" data-booking-row="${esc(b.bookingId)}">
+              <div>
+                <b>${esc(b.studentName)}</b> <span class="sub">${esc(b.studentContact)} · ${esc(b.subject || b.program)} · ${b.duration}분 · ${esc(tt)}</span>
+                <span class="sub" style="display:block">희망 ${(b.prefs || []).map(p => `${CFG.weekdays.find(w => w.value === Number(p.weekday)) ? CFG.weekdays.find(w => w.value === Number(p.weekday)).label : p.weekday} ${p.time}`).join(' / ')} (KST)</span>
+              </div>
+              <div>${b.status === 'waiting' ? '<span class="badge badge-yellow">매칭 대기</span>' : `<span class="badge badge-mint">${esc(b.matchedTeacherName)}</span>`}<span class="sub" style="display:block">${esc(b.days || '')} ${esc(b.time || '')}</span></div>
+              <div class="sub">${esc(b.roomName || '-')}</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <select data-live-assign="${esc(b.bookingId)}" data-kind="booking" style="font-size:12.5px;padding:6px">
+                  <option value="">— 강사 선택 —</option>
+                  ${cands.map(t => `<option value="${esc(t.teacherId)}" ${b.matchedTeacherId === t.teacherId ? 'selected' : ''}>${esc(t.name)} (${t.activeCount}건)</option>`).join('')}
+                </select>
+                <button type="button" class="btn btn-line btn-sm" data-live-del-booking="${esc(b.bookingId)}">삭제</button>
+              </div>
+            </div>`;
+          }).join('') : '<div class="live-empty">아직 신청이 없습니다.</div>'}
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><div><h2>무료 레벨테스트 · 자동 매칭</h2><p>레벨테스트도 같은 규칙으로 대기 강사에게 배정됩니다.</p></div></div>
+        <div class="panel-pad" style="padding-top:12px">
+          ${tests.length ? tests.map(l => `
+            <div class="live-row" style="grid-template-columns:1.5fr 1fr 1fr auto" data-test-row="${esc(l.testId)}">
+              <div><b>${esc(l.name)}</b> <span class="sub">${esc(l.contact)} · ${esc(l.program || '')}</span></div>
+              <div>${l.status === 'waiting' ? '<span class="badge badge-yellow">매칭 대기</span>' : `<span class="badge badge-mint">${esc(l.matchedTeacherName)}</span>`}<span class="sub" style="display:block">${esc(l.preferredTime || '')} (KST)</span></div>
+              <div class="sub">${esc(l.note || '')}</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <select data-live-assign="${esc(l.testId)}" data-kind="leveltest" style="font-size:12.5px;padding:6px">
+                  <option value="">— 강사 선택 —</option>
+                  ${teachers.map(t => `<option value="${esc(t.teacherId)}" ${l.matchedTeacherId === t.teacherId ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}
+                </select>
+                <button type="button" class="btn btn-line btn-sm" data-live-del-test="${esc(l.testId)}">삭제</button>
+              </div>
+            </div>`).join('') : '<div class="live-empty">아직 레벨테스트 신청이 없습니다.</div>'}
+        </div>
+      </div>`;
+  }
+
+  async function liveLoadAdmin(render) {
+    if (!liveOn()) return;
+    try {
+      const res = await liveCall('adminState', { adminPin: String(CFG.adminPin) });
+      if (res && res.ok) {
+        liveCache.admin = res;
+        if (render) renderAdmin();
+      } else if (res && res.error === 'admin_pin') {
+        toast('관리자 비밀번호가 Apps Script(ADMIN_PIN)와 다릅니다.', 'err');
+      }
+    } catch (err) { /* 조용히 무시 — 다음 폴링에서 재시도 */ }
+  }
+
+  function wireLiveAdmin() {
+    const form = $('#live-teacher-form');
+    if (form) {
+      const newSubs = () => $$('#live-new-subjects [data-new-subject]').filter(b => b.classList.contains('on')).map(b => b.dataset.newSubject);
+      const newDays = () => $$('#live-new-days [data-new-day]').filter(b => b.classList.contains('on')).map(b => Number(b.dataset.newDay));
+      $$('#live-new-subjects [data-new-subject]').forEach(b => b.addEventListener('click', () => b.classList.toggle('on')));
+      $$('#live-new-days [data-new-day]').forEach(b => b.addEventListener('click', () => b.classList.toggle('on')));
+      form.addEventListener('submit', async ev => {
+        ev.preventDefault();
+        const f = new FormData(form);
+        const from = toMin(String(f.get('from')));
+        const to = toMin(String(f.get('to')));
+        const days = newDays();
+        const slots = LIVE_SLOTS().filter(t => toMin(t) >= from && toMin(t) <= to);
+        const availability = {};
+        days.forEach(d => { availability[d] = slots.slice(); });
+        const btn = form.querySelector('button[type=submit]');
+        if (btn) { btn.disabled = true; btn.textContent = '등재 중…'; }
+        try {
+          const res = await liveCall('adminRegisterTeacher', {
+            adminPin: String(CFG.adminPin),
+            name: String(f.get('name') || '').trim(),
+            login: String(f.get('login') || '').trim(),
+            pin: String(f.get('pin') || '').trim(),
+            type: String(f.get('type') || 'ph'),
+            place: String(f.get('place') || '').trim(),
+            kakaoId: String(f.get('kakaoId') || '').trim(),
+            subjects: newSubs(),
+            standby: String(f.get('standby') || 'ON'),
+            availability
+          });
+          if (res && res.ok) {
+            toast(`${res.teacher.name} 강사를 정식 등재했습니다. (ID ${res.teacher.login} · PIN ${res.teacher.pin})`, 'ok');
+            form.reset();
+            await liveLoadAdmin(true);
+          } else {
+            toast((res && res.error) || '등재하지 못했습니다.', 'err');
+          }
+        } catch (err) { toast('서버에 연결하지 못했습니다.', 'err'); }
+        if (btn) { btn.disabled = false; btn.textContent = '✅ 정식 강사로 등재'; }
+      });
+    }
+
+    $$('[data-live-toggle-standby]').forEach(btn => btn.addEventListener('click', async () => {
+      const id = btn.dataset.liveToggleStandby;
+      const next = btn.dataset.standby === 'ON' ? 'OFF' : 'ON';
+      btn.disabled = true;
+      try {
+        const res = await liveCall('adminUpdateTeacher', { adminPin: String(CFG.adminPin), teacherId: id, standby: next });
+        if (res && res.ok) { toast(`대기 ${next} 로 바꿨습니다.`, 'ok'); await liveLoadAdmin(true); }
+        else toast((res && res.error) || '바꾸지 못했습니다.', 'err');
+      } catch (err) { toast('서버에 연결하지 못했습니다.', 'err'); }
+      btn.disabled = false;
+    }));
+
+    $$('[data-live-approve]').forEach(btn => btn.addEventListener('click', async () => {
+      const id = btn.dataset.liveApprove;
+      const next = btn.dataset.approved === '1' ? false : true;
+      btn.disabled = true;
+      try {
+        const res = await liveCall('adminUpdateTeacher', { adminPin: String(CFG.adminPin), teacherId: id, approved: next });
+        if (res && res.ok) { toast(next ? '강사를 활성화했습니다.' : '강사를 비활성화했습니다(매칭 풀에서 빠집니다).', 'ok'); await liveLoadAdmin(true); }
+        else toast((res && res.error) || '바꾸지 못했습니다.', 'err');
+      } catch (err) { toast('서버에 연결하지 못했습니다.', 'err'); }
+      btn.disabled = false;
+    }));
+
+    $$('[data-live-del-teacher]').forEach(btn => btn.addEventListener('click', async () => {
+      const id = btn.dataset.liveDelTeacher;
+      const ok = await confirmDialog({ title: '강사를 삭제할까요?', message: '명부에서 지웁니다. 그 강사의 수업은 남지만 담당 강사 표시가 비워집니다.', okText: '삭제', tone: 'danger' });
+      if (!ok) return;
+      try {
+        const res = await liveCall('adminDelete', { adminPin: String(CFG.adminPin), kind: 'teacher', id });
+        if (res && res.ok) { toast('삭제했습니다.', 'ok'); await liveLoadAdmin(true); }
+      } catch (err) { toast('서버에 연결하지 못했습니다.', 'err'); }
+    }));
+
+    $$('[data-live-assign]').forEach(sel => sel.addEventListener('change', async () => {
+      const id = sel.dataset.liveAssign;
+      const kind = sel.dataset.kind;
+      try {
+        const res = await liveCall('adminAssign', { adminPin: String(CFG.adminPin), kind, id, teacherId: sel.value });
+        if (res && res.ok) { toast(sel.value ? '담당 강사를 바꿨습니다.' : '배정을 비웠습니다(매칭 대기).', 'ok'); await liveLoadAdmin(true); }
+        else toast((res && res.error) || '배정하지 못했습니다.', 'err');
+      } catch (err) { toast('서버에 연결하지 못했습니다.', 'err'); }
+    }));
+
+    $$('[data-live-del-booking]').forEach(btn => btn.addEventListener('click', async () => {
+      const id = btn.dataset.liveDelBooking;
+      const ok = await confirmDialog({ title: '신청을 삭제할까요?', message: '테스트로 넣은 신청을 지울 때 사용하세요. 구글 시트에서도 함께 지워집니다.', okText: '삭제', tone: 'danger' });
+      if (!ok) return;
+      try {
+        const res = await liveCall('adminDelete', { adminPin: String(CFG.adminPin), kind: 'booking', id });
+        if (res && res.ok) { toast('삭제했습니다.', 'ok'); await liveLoadAdmin(true); }
+      } catch (err) { toast('서버에 연결하지 못했습니다.', 'err'); }
+    }));
+
+    $$('[data-live-del-test]').forEach(btn => btn.addEventListener('click', async () => {
+      const id = btn.dataset.liveDelTest;
+      const ok = await confirmDialog({ title: '레벨테스트 신청을 삭제할까요?', message: '테스트 신청을 지웁니다.', okText: '삭제', tone: 'danger' });
+      if (!ok) return;
+      try {
+        const res = await liveCall('adminDelete', { adminPin: String(CFG.adminPin), kind: 'leveltest', id });
+        if (res && res.ok) { toast('삭제했습니다.', 'ok'); await liveLoadAdmin(true); }
+      } catch (err) { toast('서버에 연결하지 못했습니다.', 'err'); }
+    }));
+
+    /* 실시간 새로고침 — 폼 입력을 지우지 않도록 목록 영역만 갱신합니다. */
+    if (liveTimer) clearInterval(liveTimer);
+    liveTimer = setInterval(async () => {
+      if (!session || session.role !== 'admin' || currentRoute() !== 'admin' || adminTab !== 'live') { clearInterval(liveTimer); liveTimer = null; return; }
+      if (document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+      await liveLoadAdmin(true);
+    }, livePollMs());
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 처음 열 때 — 강사 로그인·학생 내 강의실의 실시간 정보를 채웁니다.   */
+  /* ------------------------------------------------------------------ */
+  async function liveBoot() {
+    if (!liveOn()) return;
+    if (session && session.role === 'teacher') {
+      if (!liveCache.cred && session.liveLogin && session.livePin) liveCache.cred = { login: session.liveLogin, pin: session.livePin };
+      if (liveCache.cred) {
+        try {
+          const res = await liveCall('teacherStatus', { login: liveCache.cred.login, pin: liveCache.cred.pin });
+          if (res && res.ok) {
+            liveCache.me = { teacher: res.teacher, bookings: res.bookings || [], levelTests: res.levelTests || [] };
+            liveUpsertTeacher(res.teacher);
+            if (currentRoute() === 'teacher') renderTeacher();
+          }
+        } catch (err) { /* 조용히 무시 */ }
+      }
+    }
+    if (session && session.role === 'student') {
+      const en = currentEnrollment();
+      if (en) {
+        const res = await liveRefreshStudent(en);
+        if (res && currentRoute() === 'mypage') renderMyPage();
+      }
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 강사 포털 실시간 폴링                                              */
+  /* ------------------------------------------------------------------ */
+  function liveStartTeacherPoll() {
+    if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
+    if (!liveOn() || !liveCache.cred) return;
+    liveTimer = setInterval(async () => {
+      if (!session || session.role !== 'teacher' || currentRoute() !== 'teacher') { clearInterval(liveTimer); liveTimer = null; return; }
+      try {
+        const res = await liveCall('teacherStatus', { login: liveCache.cred.login, pin: liveCache.cred.pin });
+        if (res && res.ok) {
+          const before = JSON.stringify((liveCache.me || {}).bookings || []);
+          liveCache.me = { teacher: res.teacher, bookings: res.bookings || [], levelTests: res.levelTests || [] };
+          liveUpsertTeacher(res.teacher);
+          if (JSON.stringify(liveCache.me.bookings) !== before && teacherTab === 'live') renderTeacher();
+        }
+      } catch (err) { }
+    }, livePollMs());
+  }
+
   function boot() {
     state = loadState();
     teacherLang = lang;
     document.documentElement.setAttribute('lang', lang);
     applyStaticLang();
     session = loadSession();
+    if (session && session.role === 'teacher' && session.liveLogin && session.livePin) liveCache.cred = { login: session.liveLogin, pin: session.livePin };
+    liveBoot();
     autoComplete();
     ensureSettlements();
     updateHeader();
@@ -3831,6 +4505,17 @@
         if (!en) { toast(L('수업 정보를 찾지 못했습니다.', 'Could not find that class.'), 'err'); return; }
         const isTeacherView = session && session.role === 'teacher';
         openClassroom(en, isTeacherView ? 'teacher' : 'student');
+        return;
+      }
+      const liveJoin = ev.target.closest('[data-live-join]');
+      if (liveJoin) {
+        ev.preventDefault();
+        const bid = liveJoin.dataset.liveJoin;
+        const mine = currentEnrollment();
+        const fromCache = ((liveCache.student && liveCache.student.bookings) || []).find(x => x.bookingId === bid)
+          || (((liveCache.me && liveCache.me.bookings) || []).find(x => x.bookingId === bid));
+        if (fromCache) openLiveClassroom(fromCache);
+        else if (mine && mine.live) openLiveClassroom({ bookingId: mine.live.bookingId, matchedTeacherId: mine.live.matchedTeacherId, teacherType: mine.teacherType, student: { name: mine.student.name }, roomName: mine.live.roomName });
         return;
       }
       const copyKakao = ev.target.closest('[data-copy-kakao]');

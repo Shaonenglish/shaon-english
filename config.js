@@ -101,6 +101,30 @@ window.TALKTALK = {
   /* 관리자(원장님) 화면 비밀번호 — 운영 전에 반드시 바꿔 주세요. */
   adminPin: '1900',
 
+  /* ======================================================================
+     실시간 운영 백엔드 — Google 스프레드시트 + Apps Script 웹앱
+     ----------------------------------------------------------------------
+     정식 강사 등재 → 강사 대기(ON/OFF) → 학생 신청 자동 매칭을 서버에서 처리합니다.
+     · 데이터: 구글 시트 「샤온잉글리쉬 실시간 운영 DB」
+         Teachers / Bookings / LevelTests / 안내
+     · apiUrl: Apps Script 웹앱 배포 주소 (/exec 로 끝나는 주소)
+         배포 방법 — backend/Code.gs 참고 (배포 > 새 배포 > 웹앱 · 실행: 나 · 액세스: 모든 사용자)
+     · 비워 두면 사이트는 예전처럼 브라우저 저장(localStorage)만으로 동작합니다.
+     ====================================================================== */
+  live: {
+    apiUrl: 'https://script.google.com/macros/s/AKfycbwrRrRDM5dzgiQohGNj1i6qeD9_Hoee1esa6qmJHFZSUYmAOx2tNLLdkmGScRY9T3I6/exec',
+    pollMs: 8000,                    // 강사·관리자 화면 자동 새로고침 간격(ms)
+    studentPollMs: 15000,            // 학생 내 강의실 자동 확인 간격(ms)
+    /* 강사 유형별 1회 페이 — 시트에서 등재한 강사에게 자동 적용됩니다. */
+    payByType: {
+      ph: { 30: 4000, 50: 6000 },
+      kr: { 30: 9000, 50: 20000 }
+    },
+    /* 시트에서 처음 등재할 때 기본으로 켜 둘 가능 시간 (10:00~21:00, 30분 간격) */
+    defaultFrom: '10:00',
+    defaultTo: '21:00'
+  },
+
   /* 기간 할인 (months 개월 / discount 비율) */
   termOptions: [
     { months: 1, label: '1개월', labelEn: '1 month', discount: 0 },
