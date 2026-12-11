@@ -1903,7 +1903,9 @@
     const slots = timeSlots().filter(t => toMin(t) >= toMin(from) && toMin(t) <= toMin(to));
     (p.days || []).forEach(d => { availability[Number(d)] = slots.slice(); });
 
-    /* ① 실시간 DB 가 응답하면 서버가 초대코드를 확인하고 등재합니다. */
+    /* ① 실시간 DB 가 응답하면 서버가 초대코드를 확인하고 등재합니다.
+       서버가 코드만이라도 확인해 주면(시트 권한 오류로 저장이 안 되어도) 아래에 이 브라우저로 저장합니다. */
+    let codeOkByServer = false;
     if (liveOn()) {
       try {
         const res = await liveCall('inviteRegisterTeacher', {
@@ -1923,15 +1925,20 @@
           save();
           return { ok: true, source: 'server', teacherId: (mapped && mapped.id) || res.teacher.teacherId, cred: { login, pin } };
         }
-        if (res && (res.error === 'invite_code' || res.error === 'login already used' || res.error === 'login_format' || res.error === 'pin_format')) {
+        if (res && res.error === 'invite_code') return { ok: false, error: 'invite_code' };
+        if (res && (res.error === 'login already used' || res.error === 'login_format' || res.error === 'pin_format' || res.error === 'name required')) {
           return { ok: false, error: res.error === 'login already used' ? 'login_dup' : res.error };
         }
-        /* 그 밖의 서버 오류(시트 권한 등)는 아래 브라우저 저장으로 넘어갑니다. */
+        /* 서버가 초대코드를 거절하지 않았다면 코드는 맞는 것으로 봅니다.
+           시트 권한 등 그 밖의 서버 오류는 아래 브라우저 저장으로 넘어갑니다.
+           (서버가 이 기능을 모르는 옛 배포라면 코드를 확인해 준 것으로 보지 않습니다.) */
+        const errText = res && res.error ? String(res.error) : '';
+        if (res && (res.ok || errText) && !/unknown action/i.test(errText)) codeOkByServer = true;
       } catch (err) { /* 서버에 닿지 않음 — 아래 브라우저 저장으로 */ }
     }
 
-    /* ② 브라우저 저장 — 배포된 기본 코드(또는 관리자가 이 브라우저에서 바꾼 코드)로 확인 */
-    if (!inviteMatches(code)) return { ok: false, error: 'invite_code' };
+    /* ② 브라우저 저장 — 서버 확인이 없을 때는 배포된 기본 코드(또는 관리자가 이 브라우저에서 바꾼 코드)로 확인 */
+    if (!codeOkByServer && !inviteMatches(code)) return { ok: false, error: 'invite_code' };
     const pay = Object.assign({ 30: 0, 50: 0 }, ((CFG.live || {}).payByType || {})[p.type || 'ph'] || {});
     const teacher = {
       id: uid('t_inv'),
@@ -1956,6 +1963,8 @@
       live: false
     };
     state.teachers.push(teacher);
+    /* 서버가 확인해 준 코드는 이 브라우저에도 기억해 둡니다(서버에 못 쓸 때도 같은 코드로 등록되게). */
+    if (codeOkByServer) state.inviteCode = code;
     log(`${name} 강사 — 초대코드로 직접 등록 (ID ${login} · 이 브라우저 저장)`);
     save();
     return { ok: true, source: 'local', teacherId: teacher.id, cred: null };
