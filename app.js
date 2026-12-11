@@ -658,6 +658,56 @@
   let teacherMonth = '';
   let lastApply = null;
 
+  /* 대표님 테스트용 강사 clara(t_clara)의 샘플 수업.
+     · 오늘 수업 1건  — ‘수업방 입장’ 테스트
+     · 지난 수업 1건 — ‘피드백 작성’ 테스트
+     · 지난 수업 1건 — 피드백이 저장된 모습(수강생 화면과 같은 내용)
+     · 다음 수업 2건 — 일정·정산서 확인 */
+  function claraDemo() {
+    const now = new Date().toISOString();
+    const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
+    const open = timeSlots().filter(t => toMin(t) > nowMin + 30);
+    const todayTime = open[0] || '21:00';
+    const e = {
+      id: 'en_demo5', code: 'TT-2612-005',
+      subjectId: 'conv', subjectName: '일상회화', minutes: 30, weekly: 2, months: 1,
+      teacherType: 'kr', teacherTypeName: '국내 거주 원어민', teacherId: 't_clara',
+      prefs: [{ weekday: 3, time: '19:00' }, { weekday: 5, time: '19:30' }, { weekday: 6, time: '10:00' }],
+      student: {
+        name: '체험 수강생', phone: '010-1234-5678', age: '성인', grade: '',
+        payerName: '체험 수강생', level: '중급', goal: '강사 화면 테스트', note: '강사 포털 테스트용 샘플 수강생입니다.'
+      },
+      fixed: { weekday: 3, time: '19:00' },
+      totalPrice: priceFor(2, 1, 30, 'kr'), status: 'active',
+      createdAt: now, paidAt: now,
+      credits: { total: 8, used: 3 }, deferrals: { used: 0, limit: CFG.rules.deferralLimitPerMonth },
+      coupons: 0, assignedTextbooks: PREVIEW_BOOKS.map(b => b.id), memo: '클라라 강사 테스트용 샘플'
+    };
+    const bookings = [
+      { id: 'bk_clara_today1', enrollmentId: e.id, date: todayISO(), time: todayTime, kind: 'regular', status: 'booked', createdAt: now, feedback: null },
+      { id: 'bk_clara_prev1', enrollmentId: e.id, date: iso(addDays(new Date(), -2)), time: '19:00', kind: 'regular', status: 'completed', createdAt: now, feedback: null },
+      {
+        id: 'bk_clara_prev2', enrollmentId: e.id, date: iso(addDays(new Date(), -7)), time: '19:00', kind: 'regular',
+        status: 'completed', createdAt: now,
+        feedback: {
+          stars: 5,
+          summary: '자기소개 문장 세 개를 준비해 오셔서 끝까지 말했습니다. 직업을 말할 때 I work at 을 자연스럽게 썼고, 취미 문장은 조금 더 연습하면 좋겠습니다.',
+          summaryEn: 'You prepared three sentences about yourself and finished each one. “I work at” sounded natural; let’s practise the hobby sentence a little more.',
+          expressions: [
+            { en: 'I work at a bank.', ko: '저는 은행에서 일해요.' },
+            { en: 'In my free time, I walk in the park.', ko: '여가 시간에는 공원에서 걸어요.' },
+            { en: 'Could you speak a little slower, please?', ko: '조금 천천히 말씀해 주시겠어요?' }
+          ],
+          next: '다음 시간에는 카페에서 주문하는 표현으로 역할 연습을 합니다.',
+          nextEn: 'Next class we role-play ordering at a café.'
+        }
+      },
+      { id: 'bk_clara_next1', enrollmentId: e.id, date: iso(addDays(new Date(), 2)), time: '19:00', kind: 'regular', status: 'booked', createdAt: now, feedback: null },
+      { id: 'bk_clara_next2', enrollmentId: e.id, date: iso(addDays(new Date(), 4)), time: '19:30', kind: 'regular', status: 'booked', createdAt: now, feedback: null }
+    ];
+    return { enrollment: e, bookings };
+  }
+
   function defaultState() {
     const now = new Date().toISOString();
     const e1 = {
@@ -799,12 +849,16 @@
       e2.credits.used += 1;
     }
 
+    /* 대표님 테스트용 강사 clara — 오늘 수업·지난 수업·다음 수업 샘플을 함께 넣습니다. */
+    const clara = claraDemo();
+    bookings.push(...clara.bookings);
+
     return {
       version: 7,
       teachers: CFG.teachers.map(t => ({ ...t, availability: buildAvailability(t.availabilityTemplate), policyAgreedAt: t.id === 't_maria' ? now : null })),
       coupons: [],
       settlements: [],
-      enrollments: [e1, e2, p1, p2],
+      enrollments: [e1, e2, p1, p2, clara.enrollment],
       bookings,
       levelTests: [
         {
@@ -866,6 +920,21 @@
       }
     });
     if (cleaned) { try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) { console.warn(e); } }
+    /* 2026-12-12 대표님 테스트용 강사 clara — 이미 쓰던 브라우저 데이터에도 한 번만 넣습니다.
+       기존 수강생·수업 기록은 건드리지 않습니다. */
+    if (Array.isArray(s.teachers) && !s.teachers.some(t => t.id === 't_clara')) {
+      const c = CFG.teachers.find(t => t.id === 't_clara');
+      if (c) {
+        s.teachers.push({ ...c, availability: buildAvailability(c.availabilityTemplate), policyAgreedAt: null });
+        if (Array.isArray(s.enrollments) && !s.enrollments.some(e => e.id === 'en_demo5')) {
+          const demo = claraDemo();
+          s.enrollments.push(demo.enrollment);
+          s.bookings = Array.isArray(s.bookings) ? s.bookings : [];
+          demo.bookings.forEach(b => { if (!s.bookings.some(x => x.id === b.id)) s.bookings.push(b); });
+        }
+        try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) { console.warn(e); }
+      }
+    }
     if (syncPayTable(s)) { try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) { console.warn(e); } }
     return s;
   }
@@ -1578,8 +1647,11 @@
       const el = $('#login-demo', root);
       if (!el) return;
       if (tab === 'teacher') {
-        el.innerHTML = `<b>${L('데모 강사 계정', 'Demo teacher accounts')}</b> — ${esc(CFG.teachers.map(t => `${t.name.ko}(${t.name.en}) <b>${t.login} / ${t.pin}</b>`).join(' · '))}<br />
-          <button data-demo="teacher">${L('마리아 강사로 둘러보기', 'Look around as Maria')}</button>`;
+        el.innerHTML = `<b>${L('테스트 강사 계정 — 이름을 누르면 바로 들어갑니다', 'Test teacher accounts — press a name to sign in')}</b>
+          <div class="demo-chips">
+            ${CFG.teachers.map(t => `<button type="button" class="demo-chip" data-demo-teacher="${esc(t.login)}">
+              <b>${esc(t.name.ko)}</b> ${esc(t.name.en)}<span>${esc(t.login)} / ${esc(t.pin)}</span></button>`).join('')}
+          </div>`;
       } else if (tab === 'admin') {
         el.innerHTML = `<b>${L('데모 계정', 'Demo account')}</b> — ${L('관리자 비밀번호', 'admin password')} <b>${esc(CFG.adminPin)}</b><br />
           <button data-demo="admin">${L('관리자로 둘러보기', 'Look around as the director')}</button>`;
@@ -1588,6 +1660,12 @@
           <button data-demo="student">${L('김민준으로 둘러보기', 'Look around as Kim Minjun')}</button>`;
       }
       $$('[data-demo]', el).forEach(b => b.addEventListener('click', demoLogin));
+      $$('[data-demo-teacher]', el).forEach(b => b.addEventListener('click', () => {
+        const login = String(b.dataset.demoTeacher || '').toLowerCase();
+        const t = (state.teachers || []).find(x => String(x.login || '').toLowerCase() === login);
+        if (t) loginTeacher(t.id);
+        else toast(L('강사 계정을 찾지 못했습니다.', 'Teacher account not found.'), 'err');
+      }));
     }
 
     function body() {
@@ -1596,7 +1674,7 @@
       if (tab === 'teacher') {
         el.innerHTML = `
           <form class="modal-form" id="teacher-form">
-            <div class="field"><label>${L('강사 ID (Teacher ID)', 'Teacher ID')}</label><input id="lt-login" type="text" placeholder="${L('예) maria', 'e.g. maria')}" autocomplete="username" /></div>
+            <div class="field"><label>${L('강사 ID (Teacher ID)', 'Teacher ID')}</label><input id="lt-login" type="text" placeholder="${L('예) clara', 'e.g. clara')}" autocomplete="username" /></div>
             <div class="field"><label>PIN</label><input id="lt-pin" type="password" inputmode="numeric" placeholder="${L('PIN 4자리', '4-digit PIN')}" autocomplete="current-password" /></div>
             <button class="btn btn-navy btn-block" type="submit">${L('강사 포털 들어가기 (Teacher Login)', 'Open the teacher portal')}</button>
           </form>`;
@@ -1613,9 +1691,13 @@
                 loginTeacher(res.teacher.teacherId, { login: id, pin });
                 return;
               }
-              toast((res && res.message) || L('강사 ID 또는 PIN이 맞지 않습니다.', 'Teacher ID or PIN is incorrect.'), 'err');
-              return;
-            } catch (err) { /* 백엔드에 닿지 않으면 아래 데모 계정으로 확인 */ }
+              /* 실시간 DB 강사가 ‘등재 대기’라고 답한 경우에만 여기서 안내합니다. */
+              if (res && res.error === 'not_approved') {
+                toast(res.message || L('아직 정식 등재 전인 강사입니다. 원장님께 등재를 요청해 주세요.', 'This teacher is not registered yet. Please ask the director to register you.'), 'err');
+                return;
+              }
+              /* 아이디·PIN이 없다는 답이거나 서버 오류면, 아래 테스트 계정으로 다시 확인합니다. */
+            } catch (err) { /* 백엔드에 닿지 않으면 아래 계정으로 확인 */ }
           }
           const t = state.teachers.find(x => String(x.login).toLowerCase() === id && String(x.pin) === pin);
           if (!t) { toast(L('강사 ID 또는 PIN이 맞지 않습니다.', 'Teacher ID or PIN is incorrect.'), 'err'); return; }
@@ -1703,8 +1785,8 @@
     const desc = kind === 'admin'
       ? L('원장님 전용 화면입니다. 비밀번호를 입력해 주세요.', 'This screen is for the director. Please enter the password.')
       : kind === 'teacher'
-        ? L('강사 ID와 PIN으로 들어와 가능 시간과 페이 정산서를 확인하세요. (데모: maria / 1900 · david / 1900)',
-            'Sign in with your teacher ID and PIN to manage availability and payroll. (demo: maria / 1900 · david / 1900)')
+        ? L(`강사 ID와 PIN으로 들어와 가능 시간과 페이 정산서를 확인하세요. (테스트 계정: ${CFG.teachers.map(t => `${t.login} / ${t.pin}`).join(' · ')})`,
+            `Sign in with your teacher ID and PIN to manage availability and payroll. (test accounts: ${CFG.teachers.map(t => `${t.login} / ${t.pin}`).join(' · ')})`)
         : L('수강생 본인 확인 후 이용할 수 있습니다. 신청하신 이름과 연락처로 들어와 주세요.',
             'Students sign in with the name and phone number used in their application.');
     return `
@@ -2740,6 +2822,9 @@
     /* 오늘 수업 취소 */
     $$('[data-tcancel]').forEach(b => b.addEventListener('click', () => openTeacherCancel(b.dataset.tcancel)));
 
+    /* 지난 수업 피드백 작성·수정 (수강생 화면과 같은 내용) */
+    $$('[data-feedback]').forEach(b => b.addEventListener('click', () => openFeedback(b.dataset.feedback)));
+
     /* 정산 월 이동 */
     const sel = $('#tp-month');
     if (sel) sel.addEventListener('change', () => { teacherMonth = sel.value; renderTeacher(); });
@@ -2762,6 +2847,12 @@
     const weekEnd = iso(addDays(new Date(), 7));
     const weekList = booked.filter(b => b.date > todayISO() && b.date <= weekEnd);
     const upcoming = booked.filter(b => b.date > todayISO()).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)).slice(0, 6);
+    /* 지난 2주 수업 — 피드백을 작성·수정하는 자리입니다. */
+    const pastFrom = iso(addDays(new Date(), -14));
+    const pastList = teacherBookingsOf(t)
+      .filter(b => b.status === 'completed' && b.date >= pastFrom)
+      .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time))
+      .slice(0, 6);
     const allSett = (state.settlements || []).filter(s => s.teacherId === t.id);
     const monthRows = allSett.filter(s => settlementMonth(s) === todayISO().slice(0, 7));
     const monthPayout = monthRows.reduce((n, r) => n + Number(r.teacherPay || 0) - Number(r.deduction || 0), 0);
@@ -2781,6 +2872,19 @@
           ${b.date === todayISO() && b.status === 'booked'
             ? `<button class="btn btn-danger btn-sm" data-tcancel="${b.id}">${T('cancelToday')}</button>`
             : '<span class="badge badge-mint">' + T('statusBooked') + '</span>'}
+        </div>`;
+    };
+    const pastRow = b => {
+      const e = state.enrollments.find(x => x.id === b.enrollmentId) || { student: { name: '?' } };
+      return `
+        <div class="tp-lesson">
+          <div class="tpl-time"><strong>${fmtTimeLang(b.time)}</strong><span>${minutesOf(e)}min</span></div>
+          <div class="tpl-main">
+            <strong>${esc(e.student.name)}</strong>
+            <span>${esc(subjectText(e))} · ${fmtDateLang(b.date)}</span>
+          </div>
+          ${b.feedback ? `<span class="badge badge-mint">${L('피드백 완료', 'Feedback sent')}</span>` : `<span class="badge badge-gray">${L('피드백 전', 'No feedback yet')}</span>`}
+          <button class="btn ${b.feedback ? 'btn-line' : 'btn-primary'} btn-sm" data-feedback="${b.id}">${b.feedback ? L('피드백 수정', 'Edit feedback') : L('피드백 작성', 'Write feedback')}</button>
         </div>`;
     };
 
@@ -2808,6 +2912,13 @@
         <div class="panel-head"><div><h2>${T('upcoming')}</h2><p>${T('upcomingNote')}</p></div></div>
         <div class="panel-pad" style="padding-top:14px">
           ${upcoming.length ? `<div class="tp-lessons">${upcoming.map(row).join('')}</div>` : `<div class="empty"><span class="empty-ico">📅</span>${T('noUpcoming')}</div>`}
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><div><h2>${L('지난 수업 · 피드백', 'Past classes · feedback')}</h2><p>${L('수업이 끝난 뒤 피드백을 남기면 수강생 화면에 바로 보입니다.', 'Write feedback after a class and it shows on the student’s screen right away.')}</p></div><span class="badge badge-gray">${L('최근 2주', 'Last 2 weeks')}</span></div>
+        <div class="panel-pad" style="padding-top:14px">
+          ${pastList.length ? `<div class="tp-lessons">${pastList.map(pastRow).join('')}</div>` : `<div class="empty"><span class="empty-ico">📝</span>${L('아직 지난 수업이 없습니다.', 'No past classes yet.')}</div>`}
         </div>
       </div>
 
@@ -3527,37 +3638,37 @@
     const ex = b.feedback ? b.feedback.expressions : [{ en: '', ko: '' }, { en: '', ko: '' }, { en: '', ko: '' }];
     const root = openModal(`
       <button class="modal-x" data-close>✕</button>
-      <h2>수업 피드백 작성</h2>
-      <p class="modal-sub">${e ? esc(e.student.name) : ''} · ${fmtDate(b.date)} ${fmtTime(b.time)} 수업</p>
+      <h2>${b.feedback ? L('수업 피드백 수정', 'Edit class feedback') : L('수업 피드백 작성', 'Write class feedback')}</h2>
+      <p class="modal-sub">${e ? esc(e.student.name) : ''} · ${fmtDate(b.date)} ${fmtTime(b.time)} ${L('수업', 'class')}</p>
       <div class="modal-form">
         <div class="field">
-          <label>수업 만족도</label>
+          <label>${L('수업 만족도', 'How was the class?')}</label>
           <div class="star-input" id="fb-stars">
             ${[1, 2, 3, 4, 5].map(n => `<button type="button" data-star="${n}" class="${n <= stars ? 'on' : ''}">★</button>`).join('')}
           </div>
         </div>
         <div class="field">
-          <label>오늘 수업 요약 <span class="req">*</span></label>
-          <textarea id="fb-summary" placeholder="예) I am / You are 문장으로 자기소개를 끝까지 말했어요.">${esc(b.feedback ? b.feedback.summary : '')}</textarea>
+          <label>${L('오늘 수업 요약', 'Today’s class summary')} <span class="req">*</span></label>
+          <textarea id="fb-summary" placeholder="${L('예) I am / You are 문장으로 자기소개를 끝까지 말했어요.', 'e.g. You finished your self-introduction with I am / You are.')}">${esc(b.feedback ? b.feedback.summary : '')}</textarea>
         </div>
         <div class="field">
-          <label>오늘의 표현 3개</label>
+          <label>${L('오늘의 표현 3개', 'Three expressions from today')}</label>
           <div class="expr-input">
             ${ex.map((x, i) => `
               <div class="expr-input-row">
-                <input type="text" data-expr-en="${i}" placeholder="영어 표현" value="${esc(x.en || '')}" />
-                <input type="text" data-expr-ko="${i}" placeholder="뜻" value="${esc(x.ko || '')}" />
+                <input type="text" data-expr-en="${i}" placeholder="${L('영어 표현', 'English expression')}" value="${esc(x.en || '')}" />
+                <input type="text" data-expr-ko="${i}" placeholder="${L('뜻', 'Meaning')}" value="${esc(x.ko || '')}" />
               </div>`).join('')}
           </div>
         </div>
         <div class="field">
-          <label>다음 목표</label>
-          <input id="fb-next" type="text" placeholder="예) 다음 시간에는 This is / That is로 소개하기" value="${esc(b.feedback ? b.feedback.next : '')}" />
+          <label>${L('다음 목표', 'Next goal')}</label>
+          <input id="fb-next" type="text" placeholder="${L('예) 다음 시간에는 This is / That is로 소개하기', 'e.g. Next class: introduce things with This is / That is')}" value="${esc(b.feedback ? b.feedback.next : '')}" />
         </div>
       </div>
       <div class="modal-foot">
-        <button class="btn btn-line" data-close>취소</button>
-        <button class="btn btn-primary" id="fb-save">피드백 저장</button>
+        <button class="btn btn-line" data-close>${L('취소', 'Cancel')}</button>
+        <button class="btn btn-primary" id="fb-save">${L('피드백 저장', 'Save feedback')}</button>
       </div>`, { center: true, wide: true });
 
     $$('#fb-stars [data-star]', root).forEach(btn => btn.addEventListener('click', () => {
@@ -3567,21 +3678,29 @@
 
     $('#fb-save', root).addEventListener('click', () => {
       const summary = $('#fb-summary', root).value.trim();
-      if (summary.length < 5) { toast('수업 요약을 조금 더 적어 주세요.', 'err'); return; }
+      if (summary.length < 5) { toast(L('수업 요약을 조금 더 적어 주세요.', 'Please add a little more to the summary.'), 'err'); return; }
       const expressions = $$('[data-expr-en]', root).map((inp, i) => ({
         en: inp.value.trim(),
         ko: $(`[data-expr-ko="${i}"]`, root).value.trim()
       })).filter(x => x.en);
+      const nextVal = $('#fb-next', root).value.trim();
+      const prevFb = b.feedback || null;
       b.feedback = {
         stars, summary,
         expressions,
-        next: $('#fb-next', root).value.trim()
+        next: nextVal
       };
+      /* 요약이나 다음 목표를 고치면 예전 영어 문장은 지웁니다. 영어 화면은 새로 쓴 글을 그대로 보여 줍니다. */
+      if (prevFb && (prevFb.summary !== summary || String(prevFb.next || '') !== nextVal)) {
+        delete b.feedback.summaryEn;
+        delete b.feedback.nextEn;
+      }
       log(`${e ? e.student.name : ''} 님 ${fmtDate(b.date)} 수업 피드백 등록`);
       save();
       closeModal();
-      toast('피드백을 저장했습니다. 수강생 화면에 바로 보입니다.', 'ok');
-      renderAdmin();
+      toast(L('피드백을 저장했습니다. 수강생 화면에 바로 보입니다.', 'Feedback saved. It shows on the student’s screen right away.'), 'ok');
+      if (session && session.role === 'teacher') renderTeacher();
+      else renderAdmin();
     });
   }
 

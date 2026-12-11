@@ -689,6 +689,12 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px;min-width:720px}
 .demo-hint{margin-top:14px;font-size:12.5px;color:var(--muted);background:#fafbfe;border:1px dashed var(--line);border-radius:12px;padding:12px 14px;line-height:1.6}
 .demo-hint b{color:var(--ink2)}
 .demo-hint button{color:var(--brand-d);font-weight:800;text-decoration:underline;text-underline-offset:2px}
+/* 로그인 화면 테스트 강사 계정 — 누르면 바로 들어갑니다 */
+.demo-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.demo-hint .demo-chip{display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border:1px solid var(--line-2,#dde3ee);border-radius:999px;background:#fff;font-size:12.5px;font-weight:700;color:var(--ink2);text-decoration:none;line-height:1.2;box-shadow:0 1px 2px rgba(16,32,64,.04)}
+.demo-hint .demo-chip b{color:var(--brand-d)}
+.demo-hint .demo-chip span{font-weight:600;color:var(--muted);letter-spacing:.2px}
+.demo-hint .demo-chip:hover{border-color:var(--brand);color:var(--brand-d);background:var(--brand-soft)}
 
 /* 별점 입력 */
 .star-input{display:flex;gap:4px;font-size:26px;color:#e2e6ef}

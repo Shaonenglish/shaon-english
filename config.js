@@ -218,6 +218,24 @@ window.TALKTALK = {
         en: 'Based in Seoul, teaching conversation and pronunciation. Evening classes, no time difference.'
       },
       availabilityTemplate: { weekdays: [1, 2, 3, 4, 5, 6], from: '10:00', to: '21:00' }
+    },
+    /* 대표님(클라라) 테스트 계정 — 사이트에서 바로 로그인해 강사 화면을 확인하는 용도입니다.
+       PIN 2524 는 대표님 휴대폰 뒷자리입니다. 실제 강사로 활동할 때는 PIN 을 바꿔 주세요. */
+    {
+      id: 't_clara',
+      login: 'clara',
+      pin: '2524',
+      name: { ko: '클라라', en: 'Clara' },
+      type: 'kr',
+      place: { ko: '서울', en: 'Seoul' },
+      since: '2026-12',
+      pay: { 30: 9000, 50: 20000 },
+      kakaoId: '',
+      bio: {
+        ko: '샤온잉글리쉬를 운영하며 직접 1:1 수업을 합니다. 회화·문법·파닉스까지 학생 수준에 맞춰 차근차근 이끌어 갑니다.',
+        en: 'Runs ShaOn English and teaches 1:1 classes herself — conversation, grammar and phonics, step by step at your level.'
+      },
+      availabilityTemplate: { weekdays: [1, 2, 3, 4, 5, 6], from: '10:00', to: '21:00' }
     }
   ],
 
