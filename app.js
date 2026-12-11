@@ -1964,7 +1964,7 @@
     };
     state.teachers.push(teacher);
     /* 서버가 확인해 준 코드는 이 브라우저에도 기억해 둡니다(서버에 못 쓸 때도 같은 코드로 등록되게). */
-    if (codeOkByServer) state.inviteCode = code;
+    if (codeOkByServer) state.inviteCode = codeKey(code);
     log(`${name} 강사 — 초대코드로 직접 등록 (ID ${login} · 이 브라우저 저장)`);
     save();
     return { ok: true, source: 'local', teacherId: teacher.id, cred: null };
