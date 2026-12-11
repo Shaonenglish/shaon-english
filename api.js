@@ -87,6 +87,7 @@ function handle_(action, p) {
     case 'adminState': return adminState_(p);
     case 'adminRegisterTeacher': return adminRegisterTeacher_(p);
     case 'adminSetInviteCode': return adminSetInviteCode_(p);
+    case 'adminGetInviteCode': return adminGetInviteCode_(p);
     case 'adminUpdateTeacher': return adminUpdateTeacher_(p);
     case 'adminAssign': return adminAssign_(p);
     case 'adminDelete': return adminDelete_(p);
@@ -737,6 +738,12 @@ function adminSetInviteCode_(p) {
   if (code.length < 4 || code.length > 24) return { ok: false, error: 'code must be 4-24 letters/numbers' };
   PropertiesService.getScriptProperties().setProperty(PROP_INVITE, code);
   return { ok: true, inviteCode: code };
+}
+
+/* 관리자만 읽을 수 있는 현재 초대코드 — 시트 권한이 없어도 ScriptProperties 만으로 답합니다. */
+function adminGetInviteCode_(p) {
+  if (!checkAdmin_(p)) return { ok: false, error: 'admin_pin' };
+  return { ok: true, inviteCode: inviteCode_() };
 }
 
 /* 초대코드가 맞으면 바로 정식 강사(approved=TRUE)로 등재하고 그 강사를 돌려줍니다. */

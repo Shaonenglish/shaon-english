@@ -1993,7 +1993,7 @@
     const out = await registerTeacherByInvite({ code, name, login, pin, type, subjects, days, from, to, kakaoId, phone });
     if (!out.ok) {
       const msg = {
-        invite_code: L('초대코드가 맞지 않습니다. 원장님께 다시 확인해 주세요.', 'That invite code does not match. Please check it with the director.'),
+        invite_code: L('초대코드가 맞지 않습니다. 원장님께 최신 초대코드를 다시 확인해 주세요.', 'That invite code does not match — please ask the director for the current code.'),
         login_dup: L('이미 쓰고 있는 강사 ID입니다. 다른 ID로 등록해 주세요.', 'That teacher ID is already taken — please choose another.'),
         login_format: L('강사 ID는 영문·숫자 3~20자로 정해 주세요.', 'Use 3–20 letters or numbers for the teacher ID.'),
         pin_format: L('PIN은 숫자 4자리입니다.', 'The PIN must be 4 digits.'),
@@ -3423,7 +3423,7 @@
     else body.innerHTML = adminPayments();
 
     wireAdmin();
-    if (adminTab === 'live') { wireInviteAdmin(); wireLiveAdmin(); if (!liveCache.admin && !liveCache.adminError) liveLoadAdmin(true); }
+    if (adminTab === 'live') { wireInviteAdmin(); wireLiveAdmin(); liveLoadInviteCode(true); if (!liveCache.admin && !liveCache.adminError) liveLoadAdmin(true); }
   }
 
   function adminTabBtn(tab, label, count) {
@@ -4209,6 +4209,7 @@
     at: 0,
     admin: null,          // 관리자: { teachers, bookings, levelTests, stats, inviteCode }
     adminError: '',       // 관리자 화면 — 실시간 DB 를 못 불러온 이유
+    inviteCode: '',       // 실시간 DB(ScriptProperties)에 저장된 초대코드
     me: null,             // 강사: { teacher, bookings, levelTests }
     cred: null,           // 강사 로그인 정보 { login, pin }
     student: null         // 학생: { bookings, levelTests }
@@ -4693,14 +4694,16 @@
 
   /* 관리자 화면 — 초대코드 확인·변경 */
   function inviteAdminPanel(serverOk) {
-    const code = (serverOk && liveCache.admin && liveCache.admin.inviteCode)
-      ? String(liveCache.admin.inviteCode)
-      : inviteCodeNow();
-    const stateLine = serverOk
-      ? L('실시간 DB에 저장된 코드입니다 — 지인 휴대폰을 비롯한 모든 브라우저에 이 코드가 적용됩니다.', 'Stored in the live database — this code works on every browser, including a friend’s phone.')
-      : (!liveCache.adminError && liveOn()
-        ? L('실시간 DB에서 현재 코드를 확인하는 중입니다…', 'Checking the current code in the live database…')
-        : L('지금은 실시간 DB에 연결되지 않아 이 브라우저 기준 코드입니다. 지인에게는 아래 기본 코드를 알려 주세요.', 'The live database is unreachable, so this is the code for this browser only. For now, give friends the default code shown below.'));
+    const code = liveCache.inviteCode
+      || ((serverOk && liveCache.admin && liveCache.admin.inviteCode) ? String(liveCache.admin.inviteCode) : '')
+      || inviteCodeNow();
+    const stateLine = liveCache.inviteCode
+      ? L(`실시간 DB에 저장된 코드입니다 — 지인 휴대폰을 비롯한 모든 브라우저에 ‘${liveCache.inviteCode}’가 적용됩니다.`, `Stored in the live database — “${liveCache.inviteCode}” is the code on every browser, including a friend’s phone.`)
+      : (serverOk
+        ? L('실시간 DB에 저장된 코드입니다 — 지인 휴대폰을 비롯한 모든 브라우저에 이 코드가 적용됩니다.', 'Stored in the live database — this code works on every browser, including a friend’s phone.')
+        : (!liveCache.adminError && liveOn()
+          ? L('실시간 DB에서 현재 코드를 확인하는 중입니다…', 'Checking the current code in the live database…')
+          : L('지금은 실시간 DB에 연결되지 않아 이 브라우저 기준 코드입니다. 지인에게는 아래 코드를 알려 주세요.', 'The live database is unreachable, so this is the code for this browser only. For now, give friends the code shown below.')));
     return `
       <div class="panel panel-pad invite-admin" id="invite-admin">
         <div class="invite-admin-head">
@@ -4744,6 +4747,26 @@
       </div>`;
   }
 
+  /* 실시간 DB(ScriptProperties)의 초대코드를 읽어 이 브라우저와 맞춥니다.
+     시트 권한이 없어도 이 호출은 되므로, 명부를 못 불러와도 현재 코드는 정확히 보입니다. */
+  let inviteReadBusy = false;
+  async function liveLoadInviteCode(render) {
+    if (!liveOn() || inviteReadBusy) return;
+    inviteReadBusy = true;
+    try {
+      const res = await liveCall('adminGetInviteCode', { adminPin: String(CFG.adminPin) }, { timeout: 12000 });
+      if (res && res.ok && res.inviteCode) {
+        liveCache.inviteCode = String(res.inviteCode).trim();
+        if (codeKey(liveCache.inviteCode) !== codeKey(inviteCodeNow())) {
+          state.inviteCode = liveCache.inviteCode;
+          save();
+          if (render) renderAdmin();
+        }
+      }
+    } catch (err) { /* 서버에 닿지 않으면 이 브라우저 코드를 그대로 보여 줍니다 */ }
+    finally { inviteReadBusy = false; }
+  }
+
   function wireInviteAdmin() {
     const copyBtn = $('[data-invite-copy]');
     if (copyBtn) copyBtn.addEventListener('click', () => {
@@ -4777,6 +4800,7 @@
       saveBtn.disabled = false; saveBtn.textContent = label;
       if (pinErr) { toast(L('관리자 비밀번호가 서버(ADMIN_PIN)와 달라 코드를 저장하지 못했습니다.', 'The admin password differs from the server (ADMIN_PIN), so the code was not saved there.'), 'err'); return; }
       state.inviteCode = code;
+      if (onServer) liveCache.inviteCode = code;
       if (liveCache.admin) liveCache.admin.inviteCode = code;
       log(`초대코드를 ${code} 로 바꿨습니다 (${onServer ? '실시간 DB' : '이 브라우저'}).`);
       save();
