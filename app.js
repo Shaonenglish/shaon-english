@@ -1628,13 +1628,16 @@
   /* ------------------------------------------------------------------ */
   /* 로그인                                                              */
   /* ------------------------------------------------------------------ */
-  function openLogin(mode) {
+  function openLogin(mode, opts) {
     let tab = mode === 'admin' ? 'admin' : mode === 'teacher' ? 'teacher' : 'student';
+    /* 강사 탭 안에서 ‘ID·PIN 로그인’과 ‘초대코드로 강사 등록’을 오갑니다. */
+    let teacherMode = (opts && opts.register) ? 'register' : 'login';
+    let inviteDraft = inviteFromUrl();
     const root = openModal(`
       <button class="modal-x" data-close aria-label="${L('닫기', 'Close')}">✕</button>
       <h2>${L('로그인', 'Log in')}</h2>
-      <p class="modal-sub">${L('수강생은 이름과 연락처로, 강사는 ID·PIN으로, 관리자는 비밀번호로 들어갑니다.',
-        'Students sign in with their name and phone number, teachers with an ID and PIN, the director with a password.')}</p>
+      <p class="modal-sub">${L('수강생은 이름과 연락처로, 강사는 ID·PIN으로(지인은 초대코드로 등록), 관리자는 비밀번호로 들어갑니다.',
+        'Students sign in with their name and phone number, teachers with an ID and PIN (friends can register with an invite code), the director with a password.')}</p>
       <div class="login-tabs">
         <button data-login-tab="student" class="${tab === 'student' ? 'on' : ''}">${L('수강생', 'Student')}</button>
         <button data-login-tab="teacher" class="${tab === 'teacher' ? 'on' : ''}">${L('강사 (Teacher)', 'Teacher')}</button>
@@ -1646,6 +1649,10 @@
     function demoHint() {
       const el = $('#login-demo', root);
       if (!el) return;
+      if (tab === 'teacher' && teacherMode === 'register') {
+        el.innerHTML = `<b>${L('강사 초대 등록', 'Teacher invite')}</b> — ${L('원장님께 받은 초대코드가 있어야 등록할 수 있습니다. 등록하면 바로 강사 포털로 들어갑니다.', 'You need the invite code from the director. Once registered you go straight into the teacher portal.')}`;
+        return;
+      }
       if (tab === 'teacher') {
         el.innerHTML = `<b>${L('테스트 강사 계정 — 이름을 누르면 바로 들어갑니다', 'Test teacher accounts — press a name to sign in')}</b>
           <div class="demo-chips">
@@ -1673,11 +1680,29 @@
       demoHint();
       if (tab === 'teacher') {
         el.innerHTML = `
+          <div class="login-tabs mode">
+            <button type="button" data-tmode="login" class="${teacherMode === 'login' ? 'on' : ''}">${L('ID·PIN 로그인', 'Sign in with ID & PIN')}</button>
+            <button type="button" data-tmode="register" class="${teacherMode === 'register' ? 'on' : ''}">${L('초대코드로 강사 등록', 'Register with an invite code')}</button>
+          </div>
+          ${teacherMode === 'register' ? teacherInviteFormHTML(inviteDraft) : `
           <form class="modal-form" id="teacher-form">
             <div class="field"><label>${L('강사 ID (Teacher ID)', 'Teacher ID')}</label><input id="lt-login" type="text" placeholder="${L('예) clara', 'e.g. clara')}" autocomplete="username" /></div>
             <div class="field"><label>PIN</label><input id="lt-pin" type="password" inputmode="numeric" placeholder="${L('PIN 4자리', '4-digit PIN')}" autocomplete="current-password" /></div>
             <button class="btn btn-navy btn-block" type="submit">${L('강사 포털 들어가기 (Teacher Login)', 'Open the teacher portal')}</button>
-          </form>`;
+          </form>`}`;
+        $$('[data-tmode]', el).forEach(b => b.addEventListener('click', () => {
+          if (teacherMode === b.dataset.tmode) return;
+          teacherMode = b.dataset.tmode;
+          body();
+        }));
+        if (teacherMode === 'register') {
+          $$('#inv-subjects [data-inv-subject]', el).forEach(b => b.addEventListener('click', () => b.classList.toggle('on')));
+          $$('#inv-days [data-inv-day]', el).forEach(b => b.addEventListener('click', () => b.classList.toggle('on')));
+          const codeInput = $('#inv-code', el);
+          if (codeInput) codeInput.addEventListener('input', () => { inviteDraft = codeInput.value; });
+          $('#invite-form', el).addEventListener('submit', ev => { ev.preventDefault(); submitInviteRegistration(el); });
+          return;
+        }
         $('#teacher-form', el).addEventListener('submit', async ev => {
           ev.preventDefault();
           const id = $('#lt-login').value.trim().toLowerCase();
@@ -1767,16 +1792,219 @@
     }));
   }
 
-  function loginTeacher(teacherId, cred) {
+  function loginTeacher(teacherId, cred, notice) {
     const t = teacherById(teacherId);
     if (!t) return;
     liveCache.cred = cred ? { login: cred.login, pin: cred.pin } : null;
     setSession({ role: 'teacher', teacherId: t.id, liveLogin: cred ? cred.login : '', livePin: cred ? cred.pin : '' });
     closeModal();
     toast(isEn() ? `${t.name.en} — welcome to the teacher portal.` : `${t.name.ko} 강사님, 반갑습니다.`, 'ok');
+    if (notice) setTimeout(() => toast(notice), 400);
     teacherTab = 'today';
     location.hash = '#/teacher';
     if (currentRoute() === 'teacher') router();
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 초대코드 — 지인 강사가 사이트에서 스스로 등록                        */
+  /*   · 실시간 DB 가 응답하면 초대코드 판정도 서버가 합니다.             */
+  /*   · 서버가 권한 오류 등으로 응답하지 않으면 이 브라우저에 저장해      */
+  /*     대표님이 바로 테스트할 수 있게 합니다(config.js 의 inviteCode).   */
+  /* ------------------------------------------------------------------ */
+  const INVITE_FALLBACK = 'SHAON1900';
+  const codeKey = s => String(s == null ? '' : s).replace(/\s+/g, '').toUpperCase();
+  function inviteCodeNow() {
+    const v = (state && state.inviteCode) || (CFG && CFG.inviteCode) || INVITE_FALLBACK;
+    return String(v).trim();
+  }
+  function inviteMatches(input) { return codeKey(input) === codeKey(inviteCodeNow()); }
+  function inviteFromUrl() {
+    try { return String(new URLSearchParams(location.search).get('invite') || '').trim(); } catch (e) { return ''; }
+  }
+  /* 지인에게 보낼 초대 링크 — 코드가 링크에 담겨 입력 칸에 미리 채워집니다. */
+  function inviteLink(code) {
+    const base = location.origin + location.pathname;
+    return `${base}?invite=${encodeURIComponent(code)}${isEn() ? '&lang=en' : ''}#/teacher`;
+  }
+  function inviteSubjects() { return CFG.subjects.filter(s => !s.custom).map(s => s.id); }
+
+  function teacherInviteFormHTML(prefillCode) {
+    const hours = timeSlots().filter(t => t.endsWith(':00'));
+    const from = (CFG.live && CFG.live.defaultFrom) || '10:00';
+    const to = (CFG.live && CFG.live.defaultTo) || '21:00';
+    return `
+      <form class="modal-form invite-form" id="invite-form" novalidate>
+        <div class="field full">
+          <label>${L('초대코드', 'Invite code')} <span class="req">*</span></label>
+          <input id="inv-code" type="text" value="${esc(prefillCode || '')}" placeholder="${L('원장님께 받은 코드', 'The code from the director')}" autocomplete="off" spellcheck="false" class="code-input" />
+          <span class="hint">${L('코드가 맞으면 바로 등록되고 강사 포털로 들어갑니다.', 'When the code checks out you are registered and taken straight to the teacher portal.')}</span>
+        </div>
+        <div class="field full">
+          <label>${L('이름', 'Name')} <span class="req">*</span></label>
+          <input id="inv-name" type="text" placeholder="${L('예) 마리아', 'e.g. Maria')}" autocomplete="name" />
+        </div>
+        <div class="form-row">
+          <div class="field"><label>${L('강사 ID', 'Teacher ID')} <span class="req">*</span></label>
+            <input id="inv-login" type="text" placeholder="${L('예) maria', 'e.g. maria')}" autocomplete="username" spellcheck="false" />
+            <span class="hint">${L('영문·숫자 3~20자', '3–20 letters or numbers')}</span>
+          </div>
+          <div class="field"><label>${L('PIN 4자리', 'PIN (4 digits)')} <span class="req">*</span></label>
+            <input id="inv-pin" type="password" inputmode="numeric" maxlength="4" placeholder="0000" autocomplete="new-password" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="field"><label>${L('PIN 확인', 'PIN again')} <span class="req">*</span></label>
+            <input id="inv-pin2" type="password" inputmode="numeric" maxlength="4" placeholder="0000" autocomplete="new-password" />
+          </div>
+          <div class="field"><label>${L('강사 유형', 'Teacher type')}</label>
+            <select id="inv-type">${CFG.teacherTypes.map(tt => `<option value="${esc(tt.id)}">${esc(typeName(tt))}</option>`).join('')}</select>
+          </div>
+        </div>
+        <div class="field full">
+          <label>${L('가능한 분야', 'What I can teach')}</label>
+          <div class="live-chips" id="inv-subjects">
+            ${inviteSubjects().map(id => { const s = CFG.subjects.find(x => x.id === id); return `<button type="button" class="live-chip${id === 'conv' ? ' on' : ''}" data-inv-subject="${esc(id)}">${esc(bi(s, 'name'))}</button>`; }).join('')}
+          </div>
+        </div>
+        <div class="field full">
+          <label>${L('가능한 요일', 'Days I can teach')} <span class="hint" style="font-weight:700">KST</span></label>
+          <div class="live-chips" id="inv-days">
+            ${CFG.weekdays.map(d => `<button type="button" class="live-chip on" data-inv-day="${d.value}">${isEn() ? weekdayShort(d.value) : d.label}</button>`).join('')}
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="field"><label>${L('가능 시작', 'From')}</label><select id="inv-from">${hours.map(t => `<option value="${t}" ${t === from ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+          <div class="field"><label>${L('가능 종료', 'To')}</label><select id="inv-to">${hours.map(t => `<option value="${t}" ${t === to ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+        </div>
+        <div class="form-row">
+          <div class="field"><label>${L('카카오톡 ID', 'KakaoTalk ID')}</label><input id="inv-kakao" type="text" placeholder="${L('선택', 'optional')}" autocomplete="off" /></div>
+          <div class="field"><label>${L('연락처', 'Phone')}</label><input id="inv-phone" type="tel" placeholder="${L('선택', 'optional')}" autocomplete="tel" /></div>
+        </div>
+        <button class="btn btn-primary btn-block" type="submit" id="inv-submit">${L('초대코드 확인 후 강사 등록', 'Check the code and register')}</button>
+        <p class="invite-note">${L('등록하면 바로 정식 강사(대기 ON)로 시작합니다. ID·PIN은 다시 로그인할 때 쓰니 꼭 기억해 두세요.', 'You start right away as a registered teacher with standby ON. Keep your ID and PIN — you need them to sign in again.')}</p>
+      </form>`;
+  }
+
+  /* 초대코드로 강사 등록 — 서버가 살아 있으면 서버에, 아니면 이 브라우저에 저장 */
+  async function registerTeacherByInvite(p) {
+    const code = String(p.code || '').trim();
+    const name = String(p.name || '').trim();
+    const login = String(p.login || '').trim().toLowerCase();
+    const pin = String(p.pin || '').trim();
+    if (!code) return { ok: false, error: 'code_required' };
+    if (!name) return { ok: false, error: 'name_required' };
+    if (!/^[a-z0-9._-]{3,20}$/.test(login)) return { ok: false, error: 'login_format' };
+    if (!/^[0-9]{4}$/.test(pin)) return { ok: false, error: 'pin_format' };
+    if ((state.teachers || []).some(t => String(t.login || '').toLowerCase() === login)) return { ok: false, error: 'login_dup' };
+
+    const from = String(p.from || (CFG.live && CFG.live.defaultFrom) || '10:00');
+    const to = String(p.to || (CFG.live && CFG.live.defaultTo) || '21:00');
+    const availability = {};
+    const slots = timeSlots().filter(t => toMin(t) >= toMin(from) && toMin(t) <= toMin(to));
+    (p.days || []).forEach(d => { availability[Number(d)] = slots.slice(); });
+
+    /* ① 실시간 DB 가 응답하면 서버가 초대코드를 확인하고 등재합니다. */
+    if (liveOn()) {
+      try {
+        const res = await liveCall('inviteRegisterTeacher', {
+          code, name, login, pin, type: p.type || 'ph', subjects: p.subjects || [],
+          availability, kakaoId: p.kakaoId || '', phone: p.phone || '', standby: 'ON'
+        }, { timeout: 12000 });
+        if (res && res.ok && res.teacher) {
+          const mapped = liveUpsertTeacher(res.teacher);
+          if (mapped) {
+            mapped.name = { ko: name, en: name };
+            mapped.phone = p.phone || '';
+            mapped.kakaoId = p.kakaoId || '';
+            mapped.subjects = (p.subjects || []).slice();
+            mapped.registeredVia = 'invite';
+            mapped.invitedAt = new Date().toISOString();
+          }
+          save();
+          return { ok: true, source: 'server', teacherId: (mapped && mapped.id) || res.teacher.teacherId, cred: { login, pin } };
+        }
+        if (res && (res.error === 'invite_code' || res.error === 'login already used' || res.error === 'login_format' || res.error === 'pin_format')) {
+          return { ok: false, error: res.error === 'login already used' ? 'login_dup' : res.error };
+        }
+        /* 그 밖의 서버 오류(시트 권한 등)는 아래 브라우저 저장으로 넘어갑니다. */
+      } catch (err) { /* 서버에 닿지 않음 — 아래 브라우저 저장으로 */ }
+    }
+
+    /* ② 브라우저 저장 — 배포된 기본 코드(또는 관리자가 이 브라우저에서 바꾼 코드)로 확인 */
+    if (!inviteMatches(code)) return { ok: false, error: 'invite_code' };
+    const pay = Object.assign({ 30: 0, 50: 0 }, ((CFG.live || {}).payByType || {})[p.type || 'ph'] || {});
+    const teacher = {
+      id: uid('t_inv'),
+      login, pin,
+      name: { ko: name, en: name },
+      type: p.type || 'ph',
+      place: { ko: '', en: '' },
+      since: todayISO().slice(0, 7),
+      pay,
+      kakaoId: p.kakaoId || '',
+      phone: p.phone || '',
+      bio: { ko: '', en: '' },
+      subjects: (p.subjects || []).slice(),
+      availability,
+      standby: 'ON',
+      approved: true,
+      activeCount: 0,
+      email: '',
+      registeredVia: 'invite',
+      invitedAt: new Date().toISOString(),
+      policyAgreedAt: null,
+      live: false
+    };
+    state.teachers.push(teacher);
+    log(`${name} 강사 — 초대코드로 직접 등록 (ID ${login} · 이 브라우저 저장)`);
+    save();
+    return { ok: true, source: 'local', teacherId: teacher.id, cred: null };
+  }
+
+  async function submitInviteRegistration(el) {
+    const val = id => { const n = $('#' + id, el); return n ? String(n.value || '').trim() : ''; };
+    const btn = $('#inv-submit', el);
+    const label = L('초대코드 확인 후 강사 등록', 'Check the code and register');
+    const bad = msg => { toast(msg, 'err'); if (btn) { btn.disabled = false; btn.textContent = label; } return false; };
+
+    const code = val('inv-code');
+    const name = val('inv-name');
+    const login = val('inv-login').toLowerCase();
+    const pin = val('inv-pin');
+    const pin2 = val('inv-pin2');
+    const type = $('#inv-type', el) ? $('#inv-type', el).value : 'ph';
+    const subjects = $$('#inv-subjects [data-inv-subject]', el).filter(b => b.classList.contains('on')).map(b => b.dataset.invSubject);
+    const days = $$('#inv-days [data-inv-day]', el).filter(b => b.classList.contains('on')).map(b => Number(b.dataset.invDay));
+    const from = $('#inv-from', el).value;
+    const to = $('#inv-to', el).value;
+    const kakaoId = val('inv-kakao');
+    const phone = val('inv-phone');
+
+    if (!code) return bad(L('초대코드를 입력해 주세요.', 'Please enter the invite code.'));
+    if (!name) return bad(L('이름을 입력해 주세요.', 'Please enter your name.'));
+    if (!/^[a-z0-9._-]{3,20}$/.test(login)) return bad(L('강사 ID는 영문·숫자 3~20자로 정해 주세요.', 'Use 3–20 letters or numbers for the teacher ID.'));
+    if (!/^[0-9]{4}$/.test(pin)) return bad(L('PIN은 숫자 4자리입니다.', 'The PIN must be 4 digits.'));
+    if (pin !== pin2) return bad(L('PIN이 서로 다릅니다. 다시 확인해 주세요.', 'The two PINs do not match.'));
+    if (!days.length) return bad(L('가능한 요일을 하나 이상 골라 주세요.', 'Please choose at least one day.'));
+    if (!kakaoId && !phone) return bad(L('카카오톡 ID나 연락처 중 하나는 적어 주세요.', 'Please leave a KakaoTalk ID or a phone number.'));
+    if (toMin(to) < toMin(from)) return bad(L('가능 종료 시간이 시작보다 빠릅니다.', 'The end time is earlier than the start time.'));
+
+    if (btn) { btn.disabled = true; btn.textContent = L('확인 중…', 'Checking…'); }
+    const out = await registerTeacherByInvite({ code, name, login, pin, type, subjects, days, from, to, kakaoId, phone });
+    if (!out.ok) {
+      const msg = {
+        invite_code: L('초대코드가 맞지 않습니다. 원장님께 다시 확인해 주세요.', 'That invite code does not match. Please check it with the director.'),
+        login_dup: L('이미 쓰고 있는 강사 ID입니다. 다른 ID로 등록해 주세요.', 'That teacher ID is already taken — please choose another.'),
+        login_format: L('강사 ID는 영문·숫자 3~20자로 정해 주세요.', 'Use 3–20 letters or numbers for the teacher ID.'),
+        pin_format: L('PIN은 숫자 4자리입니다.', 'The PIN must be 4 digits.'),
+        name_required: L('이름을 입력해 주세요.', 'Please enter your name.'),
+        code_required: L('초대코드를 입력해 주세요.', 'Please enter the invite code.')
+      }[out.error] || L('등록하지 못했습니다. 잠시 후 다시 시도해 주세요.', 'Could not register — please try again in a moment.');
+      return bad(msg);
+    }
+    loginTeacher(out.teacherId, out.cred, out.source === 'local'
+      ? L('실시간 DB에 연결되지 않아 이 브라우저에 저장했습니다. 지금은 이 기기에서만 로그인됩니다.', 'The live database was unreachable, so the account is saved in this browser only.')
+      : '');
   }
 
   function loginPrompt(kind) {
@@ -1798,8 +2026,10 @@
             <p style="color:var(--muted);font-size:14.5px">${desc}</p>
             <div class="done-actions" style="margin-top:22px">
               <button class="btn btn-primary" data-action="${kind === 'admin' ? 'admin-login' : kind === 'teacher' ? 'teacher-login' : 'login'}">${kind === 'admin' ? L('관리자 로그인', 'Admin login') : kind === 'teacher' ? L('강사 로그인 (Teacher Login)', 'Teacher login') : L('로그인', 'Log in')}</button>
+              ${kind === 'teacher' ? `<button class="btn btn-line" data-action="teacher-register">${L('🔑 초대코드로 강사 등록', '🔑 Register with an invite code')}</button>` : ''}
               ${kind === 'admin' ? '' : `<a class="btn btn-line" href="#/apply">${L('수강 신청', 'Enrol')}</a>`}
             </div>
+            ${kind === 'teacher' ? `<p class="note-line" style="margin-top:18px">${L('원장님께 받은 초대코드가 있으면 사이트에서 바로 강사 계정을 만들 수 있습니다.', 'With the invite code from the director you can create your teacher account right here.')}</p>` : ''}
             ${kind === 'admin' || kind === 'teacher' ? '' : `<p class="note-line" style="margin-top:18px">${L('아직 입금 전이라면, 접수 상태와 입금 안내를 로그인 후 확인할 수 있습니다.', 'If you have not paid yet, sign in to see your application status and payment details.')}</p>`}
           </div>
         </div>
@@ -2728,7 +2958,7 @@
             <div class="tp-avatar">${esc((t.name.en || t.name.ko).slice(0, 1))}</div>
             <div>
               <h1>${T('portal')}</h1>
-              <p>${esc(teacherDisplayName(t))} · ${esc(teacherTypeName(t))} · ${esc(isEn() ? (t.place.en || t.place.ko) : t.place.ko)} · ${T('loggedInAs')} ${esc(t.login)}</p>
+              <p>${esc([teacherDisplayName(t), teacherTypeName(t), (isEn() ? (t.place.en || t.place.ko) : t.place.ko)].filter(Boolean).join(' · '))} · ${T('loggedInAs')} ${esc(t.login)}</p>
             </div>
           </div>
           <div class="tp-tools">
@@ -3193,7 +3423,7 @@
     else body.innerHTML = adminPayments();
 
     wireAdmin();
-    if (adminTab === 'live') { wireLiveAdmin(); if (!liveCache.admin) liveLoadAdmin(true); }
+    if (adminTab === 'live') { wireInviteAdmin(); wireLiveAdmin(); if (!liveCache.admin && !liveCache.adminError) liveLoadAdmin(true); }
   }
 
   function adminTabBtn(tab, label, count) {
@@ -3940,6 +4170,7 @@
       case 'login': openLogin('student'); break;
       case 'admin-login': openLogin('admin'); break;
       case 'teacher-login': openLogin('teacher'); break;
+      case 'teacher-register': openLogin('teacher', { register: true }); break;
       case 'logout':
         setSession(null);
         toast(L('로그아웃되었습니다.', 'You are logged out.'));
@@ -3976,7 +4207,8 @@
   /* ================================================================== */
   const liveCache = {
     at: 0,
-    admin: null,          // 관리자: { teachers, bookings, levelTests, stats }
+    admin: null,          // 관리자: { teachers, bookings, levelTests, stats, inviteCode }
+    adminError: '',       // 관리자 화면 — 실시간 DB 를 못 불러온 이유
     me: null,             // 강사: { teacher, bookings, levelTests }
     cred: null,           // 강사 로그인 정보 { login, pin }
     student: null         // 학생: { bookings, levelTests }
@@ -4033,7 +4265,8 @@
       since: '',
       pay: { 30: Number(pay[30] || 0), 50: Number(pay[50] || 0) },
       kakaoId: t.kakaoId || '',
-      bio: { ko: '', en: '' },
+      phone: t.phone || '',
+      subjects: (t.subjects || []).slice(),
       availability: av,
       standby: t.standby,
       approved: t.approved,
@@ -4048,7 +4281,12 @@
     const i = (state.teachers || []).findIndex(x => x.id === mapped.id);
     if (i >= 0) state.teachers[i] = Object.assign({}, state.teachers[i], mapped);
     else state.teachers.push(mapped);
-    return mapped;
+    const m = state.teachers[i >= 0 ? i : state.teachers.length - 1];
+    /* 서버 응답에 없는 화면용 값(소개·가능 분야)은 기존 값을 그대로 둡니다. */
+    if (!m.bio || typeof m.bio !== 'object') m.bio = { ko: '', en: '' };
+    if (!m.availability) m.availability = {};
+    if (!Array.isArray(m.subjects)) m.subjects = [];
+    return m;
   }
 
   /* 강사 화면의 가능 시간을 서버에 저장합니다(디바운스). */
@@ -4194,8 +4432,13 @@
     const myB = (me && me.bookings) || [];
     const myT = (me && me.levelTests) || [];
     const standby = liveStandbyOf(t) === 'ON';
-    const subs = (me && me.teacher && me.teacher.subjects) || [];
+    const subs = (me && me.teacher && me.teacher.subjects) || t.subjects || [];
     return `
+      ${(t.registeredVia === 'invite' && !me) ? `
+      <div class="notice-box info" style="margin-bottom:16px">
+        <strong>🔑 ${L('초대코드로 등록되었습니다 — 지금은 이 브라우저에만 저장되어 있습니다', 'Registered with an invite code — saved in this browser only for now')}</strong>
+        <p>${L('실시간 DB에 연결되지 않아 대기 ON/OFF·가능 시간이 이 기기에 저장됩니다. 서버가 다시 연결되면 그때 서버로 옮겨집니다.', 'The live database is unreachable, so standby and availability are kept in this browser. They move to the server once it is back.')}</p>
+      </div>` : ''}
       <div class="panel panel-pad" style="margin-bottom:16px">
         <div class="standby-card">
           <div>
@@ -4228,7 +4471,7 @@
             <h2 style="font-size:16px">${L('자동 배정된 수업', 'Classes assigned to me')}</h2>
             <p style="font-size:13px;color:var(--muted)">${L('학생이 신청하면 조건에 맞는 대기 강사 중 배정이 가장 적은 강사에게 바로 배정됩니다.', 'A new request goes straight to the matching teacher with the fewest classes.')}</p>
           </div>
-          <span class="live-pill ${liveOn() ? '' : 'off'}"><span class="dot"></span>${liveOn() ? L('실시간 연결됨', 'Live') : L('오프라인', 'Offline')}</span>
+          <span class="live-pill ${liveOn() && me ? '' : 'off'}"><span class="dot"></span>${liveOn() && me ? L('실시간 연결됨', 'Live') : L('서버 미연결 · 이 브라우저에 저장', 'Offline — saved in this browser')}</span>
         </div>
         <div class="live-grid" id="live-my-classes">
           ${myB.length || myT.length ? [].concat(
@@ -4264,28 +4507,47 @@
       const b = sw.querySelector('b'); if (b) b.textContent = next === 'ON' ? 'ON' : 'OFF';
       const pill = $('.live-pill');
       if (pill) { pill.classList.toggle('off', next !== 'ON'); pill.innerHTML = `<span class="dot"></span>${next === 'ON' ? L('대기 ON', 'Standby ON') : L('대기 OFF', 'Standby OFF')}`; }
-      if (!me || !liveOn()) { toast(L('데모 모드에서는 대기 상태가 저장되지 않습니다.', 'Standby is not saved in demo mode.'), 'err'); return; }
+      if (!me || !liveOn() || !liveCache.cred) {
+        t.standby = next; save();
+        toast(next === 'ON'
+          ? L('대기 ON — 이 브라우저에 저장했습니다. 실시간 DB가 연결되면 서버에도 저장됩니다.', 'Standby ON — saved in this browser. It syncs to the server once the live database is back.')
+          : L('대기 OFF — 이 브라우저에 저장했습니다.', 'Standby OFF — saved in this browser.'), 'ok');
+        return;
+      }
       try {
         const res = await liveCall('setStandby', { login: liveCache.cred.login, pin: liveCache.cred.pin, standby: next });
         if (res && res.ok) {
           me.teacher.standby = res.standby;
           t.standby = res.standby;
           toast(res.standby === 'ON' ? L('대기 ON — 이제 학생이 배정됩니다.', 'Standby ON — students can be matched to you.') : L('대기 OFF — 새 배정을 받지 않습니다.', 'Standby OFF — no new assignments.'), 'ok');
-        } else {
+        } else if (res && (res.error === 'login_or_pin' || res.error === 'not_approved')) {
           toast((res && res.message) || L('대기 상태를 바꾸지 못했습니다.', 'Could not change standby.'), 'err');
+        } else {
+          /* 서버가 권한·시트 오류로 응답하면 이 브라우저에 저장합니다. */
+          t.standby = next; save();
+          toast(L('실시간 DB 대신 이 브라우저에 저장했습니다.', 'Saved in this browser instead of the live database.'), 'ok');
         }
-      } catch (err) { toast(L('서버에 연결하지 못했습니다.', 'Could not reach the server.'), 'err'); }
+      } catch (err) {
+        t.standby = next; save();
+        toast(L('서버에 연결하지 못해 이 브라우저에 저장했습니다.', 'Could not reach the server — saved in this browser.'), 'ok');
+      }
     });
 
     $$('[data-live-subject]').forEach(btn => btn.addEventListener('click', async () => {
       const me = liveMe();
-      if (!me || !liveOn()) { toast(L('데모 모드에서는 분야가 저장되지 않습니다.', 'Subjects are not saved in demo mode.'), 'err'); return; }
       btn.classList.toggle('on');
       const picked = $$('[data-live-subject]').filter(x => x.classList.contains('on')).map(x => x.dataset.liveSubject);
+      const saveLocal = () => {
+        t.subjects = picked; save();
+        toast(L('담당 분야를 이 브라우저에 저장했습니다. 실시간 DB가 연결되면 서버에도 저장됩니다.', 'Subjects saved in this browser — they sync once the live database is back.'), 'ok');
+      };
+      if (!me || !liveOn() || !liveCache.cred) { saveLocal(); return; }
       try {
         const res = await liveCall('setAvailability', { login: liveCache.cred.login, pin: liveCache.cred.pin, subjects: picked });
-        if (res && res.ok) { me.teacher.subjects = picked; toast(L('담당 분야를 저장했습니다.', 'Subjects saved.'), 'ok'); }
-      } catch (err) { toast(L('저장하지 못했습니다.', 'Could not save.'), 'err'); }
+        if (res && res.ok) { me.teacher.subjects = picked; t.subjects = picked; toast(L('담당 분야를 저장했습니다.', 'Subjects saved.'), 'ok'); }
+        else if (res && (res.error === 'login_or_pin' || res.error === 'not_approved')) { toast((res && res.message) || L('저장하지 못했습니다.', 'Could not save.'), 'err'); }
+        else saveLocal();
+      } catch (err) { saveLocal(); }
     }));
 
     const go = $('[data-ttab-go]');
@@ -4305,10 +4567,17 @@
 
   function liveAdminTab() {
     const d = liveCache.admin;
+    const invite = inviteAdminPanel(!!d);
+    const local = inviteLocalRoster();
     if (!liveOn()) {
-      return `<div class="panel empty"><span class="empty-ico">🔌</span>실시간 백엔드 주소가 설정되지 않았습니다. <code>config.js</code>의 <code>live.apiUrl</code>에 Apps Script 웹앱 주소를 넣어 주세요.</div>`;
+      return invite + local + `<div class="panel empty"><span class="empty-ico">🔌</span>실시간 백엔드 주소가 설정되지 않았습니다. <code>config.js</code>의 <code>live.apiUrl</code>에 Apps Script 웹앱 주소를 넣어 주세요.</div>`;
     }
-    if (!d) return `<div class="panel empty"><span class="empty-ico">⏳</span>실시간 운영 DB를 불러오는 중입니다…</div>`;
+    if (!d) {
+      if (liveCache.adminError) {
+        return invite + local + `<div class="panel empty"><span class="empty-ico">🔌</span><b>실시간 운영 DB에 연결하지 못했습니다.</b><br /><span style="font-size:12.5px">${esc(liveCache.adminError)}</span><br /><span style="font-size:12.5px;color:#8a5a00">초대코드 등록은 위 코드로 이 브라우저에서 바로 시험할 수 있습니다(등록된 강사는 이 브라우저에 저장).</span></div>`;
+      }
+      return invite + local + `<div class="panel empty"><span class="empty-ico">⏳</span>실시간 운영 DB를 불러오는 중입니다…</div>`;
+    }
     const st = d.stats || {};
     const teachers = d.teachers || [];
     const bookings = d.bookings || [];
@@ -4316,6 +4585,7 @@
     const waiting = bookings.filter(b => b.status === 'waiting');
 
     return `
+      ${invite}
       <div class="kpi-grid" id="live-kpis">
         <div class="kpi"><span>정식 등재 강사</span><strong>${st.approved || 0}<small> 명</small></strong></div>
         <div class="kpi"><span>대기 ON</span><strong>${st.standby || 0}<small> 명</small></strong></div>
@@ -4417,7 +4687,121 @@
               </div>
             </div>`).join('') : '<div class="live-empty">아직 레벨테스트 신청이 없습니다.</div>'}
         </div>
+      </div>
+      ${local}`;
+  }
+
+  /* 관리자 화면 — 초대코드 확인·변경 */
+  function inviteAdminPanel(serverOk) {
+    const code = (serverOk && liveCache.admin && liveCache.admin.inviteCode)
+      ? String(liveCache.admin.inviteCode)
+      : inviteCodeNow();
+    const stateLine = serverOk
+      ? L('실시간 DB에 저장된 코드입니다 — 지인 휴대폰을 비롯한 모든 브라우저에 이 코드가 적용됩니다.', 'Stored in the live database — this code works on every browser, including a friend’s phone.')
+      : (!liveCache.adminError && liveOn()
+        ? L('실시간 DB에서 현재 코드를 확인하는 중입니다…', 'Checking the current code in the live database…')
+        : L('지금은 실시간 DB에 연결되지 않아 이 브라우저 기준 코드입니다. 지인에게는 아래 기본 코드를 알려 주세요.', 'The live database is unreachable, so this is the code for this browser only. For now, give friends the default code shown below.'));
+    return `
+      <div class="panel panel-pad invite-admin" id="invite-admin">
+        <div class="invite-admin-head">
+          <div>
+            <h2>🔑 초대코드 — 지인이 직접 강사 등록</h2>
+            <p>이 코드를 알려 준 지인은 <b>강사 로그인 → ‘초대코드로 강사 등록’</b>에서 스스로 계정을 만들 수 있습니다. 등록하면 바로 정식 강사(대기 ON)가 되어 강사 포털로 들어갑니다.</p>
+          </div>
+        </div>
+        <div class="invite-admin-row">
+          <div class="invite-now"><span>${L('지금 초대코드', 'Current code')}</span><strong id="invite-now">${esc(code)}</strong></div>
+          <div class="invite-btns">
+            <button type="button" class="btn btn-line btn-sm" data-invite-copy="${esc(code)}">📋 ${L('코드 복사', 'Copy code')}</button>
+            <button type="button" class="btn btn-line btn-sm" data-invite-link="${esc(code)}">🔗 ${L('초대 링크 복사', 'Copy invite link')}</button>
+          </div>
+        </div>
+        <div class="invite-admin-edit">
+          <input id="invite-input" type="text" maxlength="24" value="${esc(code)}" placeholder="${L('새 초대코드 (영문·숫자 4자 이상)', 'New code (4+ letters or numbers)')}" class="code-input" aria-label="${L('새 초대코드', 'New invite code')}" />
+          <button type="button" class="btn btn-primary btn-sm" id="invite-save">${L('코드 바꾸기', 'Change code')}</button>
+        </div>
+        <p class="invite-state" id="invite-state">${esc(stateLine)}</p>
       </div>`;
+  }
+
+  /* 관리자 화면 — 이 브라우저에 초대코드로 등록된 강사 */
+  function inviteLocalRoster() {
+    const inv = (state.teachers || []).filter(t => t.registeredVia === 'invite');
+    if (!inv.length) return '';
+    return `
+      <div class="panel" style="margin-bottom:16px">
+        <div class="panel-head"><div><h2>🔑 초대코드로 등록된 강사</h2><p>이 브라우저에 저장된 강사입니다. 실시간 DB에 연결되면 서버 명부에도 함께 나타납니다.</p></div></div>
+        <div class="panel-pad" style="padding-top:12px">
+          ${inv.map(t => `
+            <div class="live-row" style="grid-template-columns:1.5fr 1fr .8fr .7fr auto">
+              <div><b>${esc(t.name.ko || t.name.en)}</b> <span class="sub">${esc((CFG.teacherTypes.find(x => x.id === t.type) || {}).short || t.type)} · ID ${esc(t.login)} · PIN ${esc(t.pin || '')}</span></div>
+              <div class="sub">${(t.subjects || []).map(id => esc(((CFG.subjects.find(s => s.id === id) || {}).name || id))).join(' · ') || '-'}</div>
+              <div class="sub">${Object.keys(t.availability || {}).map(d => (CFG.weekdays.find(w => w.value === Number(d)) || {}).label || d).join(' ')}</div>
+              <div><span class="live-pill ${t.standby === 'ON' ? '' : 'off'}"><span class="dot"></span>${esc(t.standby || 'OFF')}</span></div>
+              <div><button type="button" class="btn btn-line btn-sm" data-invite-del="${esc(t.id)}">${L('삭제', 'Delete')}</button></div>
+            </div>`).join('')}
+        </div>
+      </div>`;
+  }
+
+  function wireInviteAdmin() {
+    const copyBtn = $('[data-invite-copy]');
+    if (copyBtn) copyBtn.addEventListener('click', () => {
+      const code = copyBtn.dataset.inviteCopy || inviteCodeNow();
+      const say = () => toast(L(`초대코드 ‘${code}’를 복사했습니다. 지인에게 그대로 보내 주세요.`, `Invite code “${code}” copied — send it to your friend.`), 'ok');
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(say).catch(() => toast(code, 'ok'));
+      else toast(code, 'ok');
+    });
+    const linkBtn = $('[data-invite-link]');
+    if (linkBtn) linkBtn.addEventListener('click', () => {
+      const url = inviteLink(linkBtn.dataset.inviteLink || inviteCodeNow());
+      const say = () => toast(L('초대 링크를 복사했습니다. 링크를 받은 지인은 코드가 채워진 등록 화면을 봅니다.', 'Invite link copied — your friend opens the register form with the code filled in.'), 'ok');
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(say).catch(() => toast(url, 'ok'));
+      else toast(url, 'ok');
+    });
+    const saveBtn = $('#invite-save');
+    if (saveBtn) saveBtn.addEventListener('click', async () => {
+      const input = $('#invite-input');
+      const code = codeKey(input ? input.value : '');
+      if (code.length < 4) { toast(L('초대코드는 영문·숫자 4자 이상으로 정해 주세요.', 'Use at least 4 letters or numbers.'), 'err'); return; }
+      const label = L('코드 바꾸기', 'Change code');
+      saveBtn.disabled = true; saveBtn.textContent = L('저장 중…', 'Saving…');
+      let onServer = false, pinErr = false;
+      if (liveOn()) {
+        try {
+          const res = await liveCall('adminSetInviteCode', { adminPin: String(CFG.adminPin), code }, { timeout: 12000 });
+          onServer = !!(res && res.ok);
+          pinErr = !!(res && res.error === 'admin_pin');
+        } catch (err) { /* 서버에 닿지 않으면 이 브라우저에만 저장 */ }
+      }
+      saveBtn.disabled = false; saveBtn.textContent = label;
+      if (pinErr) { toast(L('관리자 비밀번호가 서버(ADMIN_PIN)와 달라 코드를 저장하지 못했습니다.', 'The admin password differs from the server (ADMIN_PIN), so the code was not saved there.'), 'err'); return; }
+      state.inviteCode = code;
+      if (liveCache.admin) liveCache.admin.inviteCode = code;
+      log(`초대코드를 ${code} 로 바꿨습니다 (${onServer ? '실시간 DB' : '이 브라우저'}).`);
+      save();
+      toast(onServer
+        ? L(`초대코드를 ${code} 로 바꿨습니다 — 모든 브라우저에 적용됩니다.`, `Invite code changed to ${code} — it applies on every browser.`)
+        : L(`초대코드를 ${code} 로 바꿨습니다 — 실시간 DB에 연결되지 않아 이 브라우저에만 적용됩니다.`, `Invite code changed to ${code} — saved in this browser only, as the live database is unreachable.`), onServer ? 'ok' : '');
+      renderAdmin();
+    });
+    $$('[data-invite-del]').forEach(b => b.addEventListener('click', async () => {
+      const id = b.dataset.inviteDel;
+      const t = teacherById(id);
+      if (!t) return;
+      const ok = await confirmDialog({
+        title: L('등록한 강사를 명부에서 지울까요?', 'Remove this teacher?'),
+        message: L(`${esc(t.name.ko || t.name.en)}(${esc(t.login)}) 강사를 명부에서 지웁니다. 이 브라우저에 저장된 계정만 지워집니다.`, `Removes ${esc(t.name.ko || t.name.en)} (${esc(t.login)}) from this browser’s list.`),
+        okText: L('삭제', 'Delete'), tone: 'danger'
+      });
+      if (!ok) return;
+      state.teachers = state.teachers.filter(x => x.id !== id);
+      if (session && session.role === 'teacher' && session.teacherId === id) setSession(null);
+      log(`${t.name.ko} 강사(초대 등록)를 명부에서 지웠습니다.`);
+      save();
+      renderAdmin();
+      toast(L('명부에서 지웠습니다.', 'Removed.'), 'ok');
+    }));
   }
 
   async function liveLoadAdmin(render) {
@@ -4426,11 +4810,22 @@
       const res = await liveCall('adminState', { adminPin: String(CFG.adminPin) });
       if (res && res.ok) {
         liveCache.admin = res;
+        liveCache.adminError = '';
+        if (res.inviteCode && codeKey(res.inviteCode) !== codeKey(inviteCodeNow())) {
+          state.inviteCode = String(res.inviteCode).trim();
+          save();
+        }
         if (render) renderAdmin();
       } else if (res && res.error === 'admin_pin') {
-        toast('관리자 비밀번호가 Apps Script(ADMIN_PIN)와 다릅니다.', 'err');
+        if (liveCache.adminError !== 'admin_pin') { liveCache.adminError = '관리자 비밀번호(adminPin)가 Apps Script ADMIN_PIN 과 다릅니다.'; toast('관리자 비밀번호가 Apps Script(ADMIN_PIN)와 다릅니다.', 'err'); if (render) renderAdmin(); }
+      } else if (res && res.error) {
+        const msg = String(res.error).slice(0, 180);
+        if (liveCache.adminError !== msg) { liveCache.adminError = msg; if (render) renderAdmin(); }
       }
-    } catch (err) { /* 조용히 무시 — 다음 폴링에서 재시도 */ }
+    } catch (err) {
+      const msg = '서버에 연결하지 못했습니다(응답 없음).';
+      if (liveCache.adminError !== msg) { liveCache.adminError = msg; if (render) renderAdmin(); }
+    }
   }
 
   function wireLiveAdmin() {
@@ -4681,6 +5076,11 @@
     window.addEventListener('hashchange', router);
     router();
     registerServiceWorker();
+
+    /* 초대 링크(?invite=코드#/teacher)로 들어오면 등록 화면을 바로 열어 줍니다. */
+    if (inviteFromUrl() && currentRoute() === 'teacher' && !(session && session.role === 'teacher')) {
+      setTimeout(() => openLogin('teacher', { register: true }), 150);
+    }
   }
 
   document.addEventListener('DOMContentLoaded', boot);

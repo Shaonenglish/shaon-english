@@ -16,15 +16,17 @@ function (e) {
 
 var DB_NAME = '샤온잉글리쉬 실시간 운영 DB';
 var PROP_SS_ID = 'SS_ID';
+var PROP_INVITE = 'INVITE_CODE';       // 지인 강사가 스스로 등록할 때 쓰는 초대코드
+var DEFAULT_INVITE_CODE = 'SHAON1900';
 var ADMIN_PIN = '1900';          // 관리자 비밀번호 (config.js 의 adminPin 과 같게 유지)
 var ROOM_PREFIX = 'shaon';
-var VERSION = '2026-12-10-live-1';
+var VERSION = '2026-12-12-live-2';
 
 var SHEETS = {
   Teachers: [
     'teacherId', 'name', 'email', 'type', 'subjects', 'availableDays', 'availableSlots',
     'standby', 'pin', 'approved', 'activeCount', 'createdAt',
-    'login', 'kakaoId', 'availabilityJson', 'place', 'note', 'updatedAt'
+    'login', 'kakaoId', 'availabilityJson', 'place', 'note', 'updatedAt', 'phone'
   ],
   Bookings: [
     'bookingId', 'studentName', 'studentContact', 'studentPin', 'program', 'duration', 'days', 'time',
@@ -73,6 +75,7 @@ function handle_(action, p) {
     case 'submitBooking': return submitBooking_(p);
     case 'submitLevelTest': return submitLevelTest_(p);
     case 'studentLookup': return studentLookup_(p);
+    case 'inviteRegisterTeacher': return inviteRegisterTeacher_(p);
 
     /* --- 강사 포털 --- */
     case 'teacherLogin': return teacherLogin_(p);
@@ -83,6 +86,7 @@ function handle_(action, p) {
     /* --- 관리자 --- */
     case 'adminState': return adminState_(p);
     case 'adminRegisterTeacher': return adminRegisterTeacher_(p);
+    case 'adminSetInviteCode': return adminSetInviteCode_(p);
     case 'adminUpdateTeacher': return adminUpdateTeacher_(p);
     case 'adminAssign': return adminAssign_(p);
     case 'adminDelete': return adminDelete_(p);
@@ -615,6 +619,7 @@ function teacherView_(t) {
     activeCount: activeCountOf_(t.teacherId),
     login: t.login || '',
     kakaoId: t.kakaoId || '',
+    phone: t.phone || '',
     place: t.place || '',
     createdAt: t.createdAt || ''
   };
@@ -711,6 +716,85 @@ function checkAdmin_(p) {
   return String(p.adminPin || '') === String(ADMIN_PIN);
 }
 
+/* ------------------------------------------------------------------ */
+/* 초대코드 — 지인 강사가 스스로 등록                                  */
+/*   · 코드는 ScriptProperties 에 둡니다(INVITE_CODE). 없으면 기본값.  */
+/*   · 코드를 공개하는 API 는 없습니다 — 검증은 서버 안에서만 합니다.  */
+/* ------------------------------------------------------------------ */
+function codeKey_(s) {
+  return String(s == null ? '' : s).replace(/\s+/g, '').toUpperCase();
+}
+
+function inviteCode_() {
+  var v = '';
+  try { v = PropertiesService.getScriptProperties().getProperty(PROP_INVITE) || ''; } catch (err) { v = ''; }
+  return codeKey_(v || DEFAULT_INVITE_CODE);
+}
+
+function adminSetInviteCode_(p) {
+  if (!checkAdmin_(p)) return { ok: false, error: 'admin_pin' };
+  var code = codeKey_(p.code);
+  if (code.length < 4 || code.length > 24) return { ok: false, error: 'code must be 4-24 letters/numbers' };
+  PropertiesService.getScriptProperties().setProperty(PROP_INVITE, code);
+  return { ok: true, inviteCode: code };
+}
+
+/* 초대코드가 맞으면 바로 정식 강사(approved=TRUE)로 등재하고 그 강사를 돌려줍니다. */
+function inviteRegisterTeacher_(p) {
+  if (codeKey_(p.code) !== inviteCode_()) return { ok: false, error: 'invite_code', message: '초대코드가 맞지 않습니다.' };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var name = String(p.name || '').trim();
+    var login = String(p.login || '').trim().toLowerCase();
+    var pin = String(p.pin || '').trim();
+    if (name.length < 1) return { ok: false, error: 'name required' };
+    if (!/^[a-z0-9._-]{3,20}$/.test(login)) return { ok: false, error: 'login_format', message: '강사 ID는 영문·숫자 3~20자입니다.' };
+    if (!/^[0-9]{4}$/.test(pin)) return { ok: false, error: 'pin_format', message: 'PIN은 숫자 4자리입니다.' };
+    var rows = readRows_('Teachers');
+    var dup = rows.filter(function (t) { return String(t.login || '').toLowerCase() === login; });
+    if (dup.length) return { ok: false, error: 'login already used', message: '이미 쓰고 있는 강사 ID입니다.' };
+
+    var av = {};
+    if (p.availability && typeof p.availability === 'object') {
+      Object.keys(p.availability).forEach(function (wd) {
+        var slots = (p.availability[wd] || []).map(String).filter(Boolean);
+        if (slots.length) av[String(wd)] = slots;
+      });
+    }
+    var allSlots = {};
+    Object.keys(av).forEach(function (wd) { av[wd].forEach(function (s) { allSlots[s] = 1; }); });
+
+    var teacherId = 'T' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMddHHmmss');
+    var row = {
+      teacherId: teacherId,
+      name: name,
+      email: '',
+      type: p.type || 'ph',
+      subjects: list_(p.subjects).join(','),
+      availableDays: Object.keys(av).map(Number).sort(function (a, b) { return a - b; }).join(','),
+      availableSlots: Object.keys(allSlots).sort(function (a, b) { return toMin_(a) - toMin_(b); }).join(','),
+      standby: isOn_(p.standby === undefined ? 'ON' : p.standby) ? 'ON' : 'OFF',
+      pin: pin,
+      approved: true,
+      activeCount: 0,
+      createdAt: nowIso_(),
+      login: login,
+      kakaoId: p.kakaoId || '',
+      phone: p.phone || '',
+      availabilityJson: JSON.stringify(av),
+      place: p.place || '',
+      note: '초대코드로 직접 등록',
+      updatedAt: nowIso_()
+    };
+    append_('Teachers', row);
+    var v = teacherView_(row);
+    return { ok: true, teacher: v, message: '초대코드 확인 — 정식 강사로 등록했습니다.' };
+  } finally {
+    try { lock.releaseLock(); } catch (err) {}
+  }
+}
+
 function adminState_(p) {
   if (!checkAdmin_(p)) return { ok: false, error: 'admin_pin' };
   refreshCounts_();
@@ -740,6 +824,7 @@ function adminState_(p) {
     teachers: teachers,
     bookings: bookings,
     levelTests: levelTests,
+    inviteCode: inviteCode_(),
     stats: {
       teachers: teachers.length,
       approved: teachers.filter(function (t) { return t.approved; }).length,
@@ -918,13 +1003,14 @@ function setup() {
   var ss = getDb_();
   var info = ss.getSheetByName('안내');
   if (!info) info = ss.insertSheet('안내');
-  info.getRange(1, 1, 10, 2).setValues([
+  info.getRange(1, 1, 11, 2).setValues([
     ['샤온잉글리쉬 실시간 운영 DB', ''],
     ['만든 날', nowIso_()],
-    ['Teachers', '정식 강사 명부 — 관리자 화면에서 등재한 강사만 approved=TRUE 입니다.'],
+    ['Teachers', '정식 강사 명부 — 관리자 화면에서 등재한 강사와 초대코드로 직접 등록한 강사(approved=TRUE)'],
     ['Bookings', '학생 수강 신청과 자동 매칭 결과 (status: matched 자동배정 / confirmed 관리자 확정 / waiting 매칭 대기 / cancelled)'],
     ['LevelTests', '무료 레벨테스트 신청과 자동 매칭 결과'],
     ['매칭 규칙', 'approved=TRUE + standby=ON + 강사유형 일치 + 분야 일치 + 희망 1·2·3순위 중 가능 시간 + 그 시간에 미배정 → 배정 건수(activeCount)가 가장 적은 강사'],
+    ['초대코드', inviteCode_() + ' — 지인 강사가 스스로 등록할 때 쓰는 코드(관리자 화면에서 변경)'],
     ['시간 기준', '모든 수업·대기 시간은 한국 시간(KST, UTC+9) 기준입니다.'],
     ['웹앱', '배포 > 웹앱 > 실행 계정: 나 / 액세스: 모든 사용자'],
     ['관리자 비밀번호', ADMIN_PIN],
