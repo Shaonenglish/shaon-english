@@ -4765,12 +4765,16 @@
     try {
       const res = await liveCall('adminGetInviteCode', { adminPin: String(CFG.adminPin) }, { timeout: 12000 });
       if (res && res.ok && res.inviteCode) {
+        const had = !!liveCache.inviteCode;
         liveCache.inviteCode = String(res.inviteCode).trim();
+        let localChanged = false;
         if (codeKey(liveCache.inviteCode) !== codeKey(inviteCodeNow())) {
           state.inviteCode = liveCache.inviteCode;
           save();
-          if (render) renderAdmin();
+          localChanged = true;
         }
+        /* 서버 코드를 처음 받았거나 이 브라우저 코드를 맞췄을 때만 다시 그립니다(반복 방지). */
+        if (render && (!had || localChanged)) renderAdmin();
       }
     } catch (err) { /* 서버에 닿지 않으면 이 브라우저 코드를 그대로 보여 줍니다 */ }
     finally { inviteReadBusy = false; }
