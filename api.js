@@ -9,8 +9,10 @@ function (e) {
     try { body = JSON.parse(raw) || {}; } catch (err) { body = {}; }
     var act = body.action || ((e.parameter || {}).action) || 'ping';
     if (act === 'debugPost') {
+      var pp = body.p || {};
       return out_({ ok: true, ct: String((e.postData && e.postData.type) || ''), len: raw.length,
-        head: raw.slice(0, 90), keys: Object.keys(body), pkeys: body.p ? Object.keys(body.p) : null,
+        head: raw.slice(0, 90), keys: Object.keys(body), pkeys: pp ? Object.keys(pp) : null,
+        pin: String(pp.adminPin || ''), adminPinConst: String(ADMIN_PIN), adminOk: checkAdmin_(pp),
         qkeys: Object.keys(e.parameter || {}) }, '');
     }
     return route_(act, body.p || {}, (e.parameter || {}).callback || '');
