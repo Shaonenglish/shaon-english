@@ -4,9 +4,15 @@ function (e) {
   /* GET(JSONP) 과 POST(text/plain 본문) 둘 다 받습니다.
      파일(base64)처럼 큰 자료는 URL 길이 제한 때문에 POST 로 보냅니다. */
   if (e && e.postData && e.postData.contents) {
+    var raw = String(e.postData.contents);
     var body = {};
-    try { body = JSON.parse(e.postData.contents) || {}; } catch (err) { body = {}; }
+    try { body = JSON.parse(raw) || {}; } catch (err) { body = {}; }
     var act = body.action || ((e.parameter || {}).action) || 'ping';
+    if (act === 'debugPost') {
+      return out_({ ok: true, ct: String((e.postData && e.postData.type) || ''), len: raw.length,
+        head: raw.slice(0, 90), keys: Object.keys(body), pkeys: body.p ? Object.keys(body.p) : null,
+        qkeys: Object.keys(e.parameter || {}) }, '');
+    }
     return route_(act, body.p || {}, (e.parameter || {}).callback || '');
   }
 /* =========================================================================
