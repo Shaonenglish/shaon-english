@@ -2378,7 +2378,8 @@
       save();
       if (liveOn() && t) {
         livePost('saveLessonComment', {
-          login: t.login, pin: t.pin, bookingId: b ? b.id : '', enrollmentId: e.id,
+          login: t.login, pin: t.pin, adminPin: (!t.login && session && session.role === 'admin') ? CFG.adminPin : '',
+          bookingId: b ? b.id : '', enrollmentId: e.id,
           studentName: e.student.name, studentContact: phoneKey(e.student.phone),
           date: date, line1: line1, line2: line2
         }, { timeout: 20000 }).catch(() => { });
@@ -3491,7 +3492,7 @@
   /* 강사 포털 맨 위 — 항상 보이는 기본원칙 */
   function teacherPrincipleNotice() {
     return `<div class="tp-principle" role="note">
-      <span class="tp-principle-ico" aria-hidden="true">🤝</span>
+      <span class="tp-principle-ico" aria-hidden="true">✓</span>
       <div>
         <strong>${L('학생들과의 약속이 수업의 기본원칙입니다.', 'Keeping your promise with students is the basic principle of every lesson.')}</strong>
         <span>${L('수업 시간 엄수 · 하루 전까지 변경 안내 · 수업 후 2줄 코멘트 남기기', 'Be on time · give a day’s notice for changes · leave a two-line note after class')}</span>
@@ -5063,6 +5064,7 @@
         const t = currentTeacher();
         livePost('sendLessonReview', {
           login: t ? t.login : '', pin: t ? t.pin : '',
+          adminPin: (!t && session && session.role === 'admin') ? CFG.adminPin : '',
           studentName: e.student.name, studentContact: phoneKey(e.student.phone), studentEmail: fbEmail,
           teacherName: t ? teacherDisplayName(t) : '', date: b.date, stars: stars,
           summary: summary, expressions: expressions, next: nextVal, lang: isEn() ? 'en' : 'ko'

@@ -1049,6 +1049,10 @@ function getBookPdf_(p) {
 /* ------------------------------------------------------------------ */
 function sendLessonReview_(p) {
   var t = teacherAuth_(p);
+  /* 관리자 화면에서 피드백을 쓸 때는 관리자 비밀번호로 발송합니다. */
+  if (!t && checkAdmin_(p)) {
+    t = { teacherId: 'admin', name: String(p.teacherName || '원장님'), approved: 'TRUE' };
+  }
   if (!t) return { ok: false, error: 'teacher_login' };
   var to = String(p.studentEmail || '').trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return { ok: false, error: 'no_email' };
@@ -1121,6 +1125,9 @@ function mondayOf_(iso) {
 
 function saveLessonComment_(p) {
   var t = teacherAuth_(p);
+  if (!t && checkAdmin_(p)) {
+    t = { teacherId: 'admin', name: String(p.teacherName || '원장님'), approved: 'TRUE' };
+  }
   if (!t) return { ok: false, error: 'teacher_login' };
   var line1 = String(p.line1 || '').slice(0, 200).trim();
   var line2 = String(p.line2 || '').slice(0, 200).trim();
