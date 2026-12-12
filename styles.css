@@ -1392,6 +1392,11 @@ button.bt-more:hover{text-decoration:underline}
 .td-times{display:grid;gap:4px}
 .td-times span{font-size:13.6px;font-weight:700;color:#22304a;line-height:1.6}
 .td-note,.td-empty{font-size:12.4px;color:var(--muted);margin-top:6px}
+/* 긴 소개를 내려 읽는 동안에도 신청 버튼이 보이도록 아래에 고정 */
+.modal.td-modal .modal-foot{
+  position:sticky;bottom:-6px;background:#fff;border-top:1px solid var(--line);
+  padding:12px 0 4px;margin-top:14px;
+}
 @media (max-width:640px){
   .td-head{flex-direction:column;gap:14px;align-items:center;text-align:center;padding-right:0}
   .td-photo{width:132px}
