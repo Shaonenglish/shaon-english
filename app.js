@@ -702,6 +702,7 @@
       dayAll: '하루 전체', hours: '시간', available: '가능', unavailable: '불가',
       availLegend: '초록색 = 수업 가능 시간 · 회색 = 수업 불가',
       availSummary: '주 {n}칸 가능', availNote: '수업은 30분 단위로 열립니다. 50분 수업은 시작 시간부터 50분이 모두 가능해야 예약됩니다.',
+      availPolicyNote: '이미 수업이 잡힌 시간은 임의로 끌 수 없습니다. 변경·중단이 필요하면 2주 전에 원장님께 알리고 대체 강사 인수인계를 논의해 주세요.',
       payTitle: '페이 정산서 (Payroll / Settlement)', month: '정산 월',
       payBasis: '내 페이 기준', payBasisNote: '아래 금액은 모두 강사님께 지급되는 페이입니다. 수강료(회차 수강료)는 강사 화면에 표시하지 않습니다.',
       payNormal: '정상 수업 지급', payStudentLate: '학생 당일취소 50% 지급', payDeduction: '공제', payTotal: '이번 달 정산액', payCount: '건',
@@ -711,7 +712,7 @@
       payRule1: '정상 수업 — 강사 기준 페이 100%를 지급합니다.',
       payRule2: '학생 당일취소 — 회차 수강료의 50%를 지급하고, 나머지 50%는 회사 수익으로 기록됩니다.',
       payRule3: '강사 당일취소 — 해당 회차 수업료는 지급되지 않고 1,000원이 공제되며, 수강생에게 1,000원 할인 쿠폰이 발행됩니다.',
-      payRule4: '정산일 — 매월 {d}일 지급 (문의 {c})',
+      payRule4: '정산일 — 매월 1일~말일 완료 수업을 마감해 다음 달 {d}일에 일괄 정산·송금합니다. (문의 {c})',
       payNormalRow: '정상 수업', payStudentLateRow: '학생 당일취소 (50%)', payTeacherLateRow: '강사 당일취소 (공제)',
       policyTitle: '강사 약관 (Teacher Policy)', policyAgreed: '동의함', policyNotAgreed: '미동의',
       policyAgreedAt: '동의 일시', policyAgreeBtn: '약관에 동의합니다', policyAgreedToast: '강사 약관에 동의했습니다.',
@@ -722,6 +723,10 @@
       p4: '4. 학생 당일 취소', p4b: '수강생의 당일 취소는 수업 진행으로 간주되어 수업권 1회가 차감됩니다. 이때 강사에게는 회차 수강료의 50%가 지급되고 나머지 50%는 회사 수익으로 기록됩니다.',
       p5: '5. 정산', p5b: '정상 수업은 강사 기준 페이 100%, 학생 당일취소는 회차 수강료 50%가 지급됩니다. 정산 내역은 강사 포털에서 실시간으로 확인할 수 있습니다.',
       p6: '6. 수업 품질', p6b: '수업 후 피드백(오늘의 표현 3개·다음 목표)을 남겨 주세요. 수강생에게는 그 피드백이 복습 노트가 됩니다.',
+      p7: '7. 정산일 — 다음 달 5일',
+      p7b: '매월 1일부터 말일까지 완료한 수업을 기준으로 마감하고, 다음 달 5일에 한 번에 정산·송금합니다. 월 중간에 합류하셨어도 그 달에 완료한 수업만 세어 다음 달 5일에 지급합니다. (예: 12월 15일 시작 → 12월 15일~31일 완료 수업 → 1월 5일 송금) 금액은 강사 포털 ‘페이 정산서’에서 언제든 확인하실 수 있습니다.',
+      p8: '8. 수업 스케줄 변경·인수인계',
+      p8b: '아직 수업이 잡히지 않은 빈 타임은 강사 포털 ‘가능 시간’에서 언제든 자유롭게 바꾸실 수 있습니다. 다만 한번 학생 수업이 잡혀 진행 중인 시간은 임의로 중지·취소할 수 없습니다. 변경이나 중단이 필요하면 최소 2주 전에 대표(원장)에게 먼저 알리고, 대체 강사 인수인계를 함께 논의해 주세요.',
       cancelTitle: '오늘 수업을 취소할까요?', cancelSub: '강사 사정으로 당일 수업을 취소합니다. 아래 처리 방법을 하나 골라 주세요.',
       cancelWarnTitle: '정산 안내 (두 방법 공통)',
       optMakeup: '① 1회권 보강', optMakeupDesc: '수강생의 수업권 1회를 보강으로 돌려드립니다. 수업은 다음 시간에 다시 잡을 수 있습니다.',
@@ -759,6 +764,7 @@
       dayAll: 'Whole day', hours: 'Time', available: 'Available', unavailable: 'Unavailable',
       availLegend: 'Green = available · Grey = unavailable',
       availSummary: '{n} slots available per week', availNote: 'Slots are 30 minutes. A 50-minute class needs the whole 50 minutes to be available.',
+      availPolicyNote: 'A slot that already has a class booked cannot be switched off. If you need to change or step back, tell the director 2 weeks ahead so a substitute teacher can take over.',
       payTitle: 'Payroll / Settlement', month: 'Month',
       payBasis: 'My pay rate', payBasisNote: 'Every amount below is what you are paid. The student’s lesson fee is not shown on the teacher screens.',
       payNormal: 'Regular classes paid', payStudentLate: 'Student late cancel (50%)', payDeduction: 'Deductions', payTotal: 'Monthly total payout', payCount: ' classes',
@@ -768,7 +774,7 @@
       payRule1: 'Regular class — 100% of your base pay.',
       payRule2: 'Student same-day cancel — you receive 50% of the lesson fee; the other 50% is recorded as company revenue.',
       payRule3: 'Teacher same-day cancel — no pay for that class and a ₩1,000 deduction; a ₩1,000 discount coupon is issued to the student.',
-      payRule4: 'Payout date — the {d}th of each month (contact {c})',
+      payRule4: 'Payout date — classes completed from the 1st to the last day of a month are settled and paid in one transfer on the {d}th of the following month (contact {c})',
       payNormalRow: 'Regular', payStudentLateRow: 'Student late cancel (50%)', payTeacherLateRow: 'Teacher late cancel (deduction)',
       policyTitle: 'Teacher Policy', policyAgreed: 'Agreed', policyNotAgreed: 'Not agreed',
       policyAgreedAt: 'Agreed at', policyAgreeBtn: 'I agree to the policy', policyAgreedToast: 'You have agreed to the teacher policy.',
@@ -779,6 +785,10 @@
       p4: '4. Student same-day cancel', p4b: 'A student’s same-day cancellation counts as a delivered class and one lesson credit is used. You receive 50% of the lesson fee; the other 50% is recorded as company revenue.',
       p5: '5. Settlement', p5b: 'Regular classes pay 100% of your base pay; student late cancels pay 50% of the lesson fee. Details are shown in the portal in real time.',
       p6: '6. Class quality', p6b: 'Please leave feedback after each class (three expressions and the next goal). It becomes the student’s review note.',
+      p7: '7. Payday — the 5th of the following month',
+      p7b: 'We close the books on the classes you completed from the 1st to the last day of each month and settle and pay them in one transfer on the 5th of the following month. If you join mid-month, only the classes you completed that month are counted and paid on the 5th. (Example: start on 15 December → classes completed 15–31 December → paid on 5 January.) You can check the amount any time in the portal’s Payroll tab.',
+      p8: '8. Schedule changes and handover',
+      p8b: 'Slots with no class booked yet can be changed freely in the portal’s Availability tab at any time. Once a student’s class is booked and running, however, that time cannot be stopped or cancelled at will. If you need to change or step back from it, tell the director at least 2 weeks in advance so we can arrange a handover to a substitute teacher.',
       cancelTitle: 'Cancel today’s class?', cancelSub: 'This is a same-day cancellation by the teacher. Choose how to handle the student’s lesson.',
       cancelWarnTitle: 'Settlement note (both options)',
       optMakeup: '① Make-up credit', optMakeupDesc: 'The student gets one lesson credit back and can rebook that class.',
@@ -4103,6 +4113,7 @@
       <div>
         <strong>${L('학생들과의 약속이 수업의 기본원칙입니다.', 'Keeping your promise with students is the basic principle of every lesson.')}</strong>
         <span>${L('수업 시간 엄수 · 하루 전까지 변경 안내 · 수업 후 2줄 코멘트 남기기', 'Be on time · give a day’s notice for changes · leave a two-line note after class')}</span>
+        <span class="tp-principle-rules">${L('· 정산: 매월 1일~말일 완료 수업 → 다음 달 5일 송금', '· Pay: classes completed 1st–last day → paid on the 5th of the next month')}<br />${L('· 수업이 잡힌 시간은 임의로 중지할 수 없고, 변경은 2주 전 원장님께 알리고 인수인계', '· A booked class cannot be stopped at will; give the director 2 weeks’ notice for a handover')}</span>
       </div>
     </div>`;
   }
@@ -4571,6 +4582,7 @@
         </div>
         <div class="avail-foot">
           <p class="note-line">${T('availNote')}</p>
+          <p class="note-line" style="color:#b6421f;font-weight:700">ⓘ ${T('availPolicyNote')}</p>
           <span class="avail-sum" id="avail-sum">${T('availSummary', { n: availCount(t) })}</span>
         </div>
       </div>`;
@@ -4647,6 +4659,9 @@
       </div>`;
   }
 
+  /* 강사 약관 항목 번호 — 7·8은 대표님 확정(2026-12-12)으로 새로 넣은 필독 항목입니다. */
+  const POLICY_NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8];
+
   function teacherPolicyTab(t) {
     const agreed = !!t.policyAgreedAt;
     return `
@@ -4656,7 +4671,7 @@
           <span class="badge ${agreed ? 'badge-mint' : 'badge-red'}">${agreed ? '✓ ' + T('policyAgreed') : T('policyNotAgreed')}</span>
         </div>
         <div class="tp-policy">
-          ${[1, 2, 3, 4, 5, 6].map(n => `<div class="tp-policy-row"><h3>${T('p' + n)}</h3><p>${T('p' + n + 'b')}</p></div>`).join('')}
+          ${POLICY_NUMBERS.map(n => `<div class="tp-policy-row${n >= 7 ? ' must' : ''}"><h3>${T('p' + n)}${n >= 7 ? `<span class="must-tag">${L('필독', 'Must-read')}</span>` : ''}</h3><p>${T('p' + n + 'b')}</p></div>`).join('')}
         </div>
         <div class="tp-agree-box ${agreed ? 'on' : ''}">
           <div>

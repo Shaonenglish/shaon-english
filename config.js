@@ -310,7 +310,8 @@ window.TALKTALK = {
     studentLateCancelPayRate: 0.5,
     teacherLateCancelDeduction: 1000,
     lateCancelCoupon: 1000,
-    payoutDay: 10,
+    /* 대표님 확정(2026-12-12) — 매월 1일~말일 완료 수업을 마감해 다음 달 5일에 일괄 정산·송금. */
+    payoutDay: 5,
     contact: '정산 문의 4tutors@kakao.com'
   },
 
