@@ -279,6 +279,9 @@ window.TALKTALK = {
       since: '2026-12',
       pay: { 30: 9000, 50: 20000 },
       kakaoId: '',
+      /* 대표님 실제 프로필 사진 (2026-12-12) — 512×512 정사각으로 잘라 assets/teachers/clara.jpg 에 올렸습니다.
+         같은 주소를 구글 시트 Teachers 탭 t_clara 행 photo 열에도 넣어 두었습니다(라이브는 시트 값을 씁니다). */
+      photo: 'assets/teachers/clara.jpg',
       bio: {
         ko: '『안녕, 한글!』 교재로 외국인 학습자와 1:1 한국어 수업을 합니다. 한글 자모의 모양과 소리부터 첫 문장, 한국어 회화까지 차례로 나아갑니다.',
         en: 'One-to-one Korean lessons for international learners with “Annyeong, Hangeul!” — from the shapes and sounds of Hangul to a first sentence and everyday conversation.'

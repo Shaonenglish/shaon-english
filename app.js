@@ -809,6 +809,15 @@
     const ko = CFG.weekdays.find(w => w.value === Number(wd));
     return ko ? ko.label : '-';
   }
+  /* 서버가 레벨테스트 희망 시간을 '토 18:00' 처럼 한국어 요일로 보내 줍니다.
+     영문 화면(?lang=en)에서는 'Sat 18:00' 로 바꿔 보여 줍니다. */
+  function preferredTimeLang(lt) {
+    const raw = String((lt && lt.preferredTime) || '').trim();
+    if (!raw) return '';
+    const i = DAYS.indexOf(raw.charAt(0));
+    if (i < 0) return raw;
+    return (isEn() ? DAYS_EN[i] : DAYS[i]) + raw.slice(1);
+  }
 
   /* 수업 변경·취소 가능 여부 — 당일 수업은 취소·변경 불가(환불 불가), 하루 전(24시간 전)까지 가능 */
   function isSameDayLesson(b) { return !!b && b.date === todayISO(); }
@@ -6290,9 +6299,10 @@
           const box = $('#lt-live-result', root);
           if (!box || !res) return;
           if (res.ok && res.matched && res.levelTest) {
-            box.innerHTML = `<div class="live-match-box"><h3>✅ ${esc(res.levelTest.matchedTeacherName)} 선생님이 배정되었습니다</h3><p style="font-size:13px;color:#4a5568">${esc(res.levelTest.preferredTime || '')} <b>(KST)</b> · 원장님 확인 후 최종 확정됩니다.</p></div>`;
+            const nm = esc(res.levelTest.matchedTeacherName || '');
+            box.innerHTML = `<div class="live-match-box"><h3>${L(`✅ ${nm} 선생님이 배정되었습니다`, `✅ Your teacher is ${nm}`)}</h3><p style="font-size:13px;color:#4a5568">${esc(preferredTimeLang(res.levelTest))} <b>(KST)</b> · ${L('원장님 확인 후 최종 확정됩니다.', 'Confirmed once the director reviews it.')}</p></div>`;
           } else {
-            box.innerHTML = `<div class="live-match-box waiting"><h3>⏳ 매칭 대기</h3><p style="font-size:13px;color:#6b768c">지금은 조건에 맞는 대기 강사가 없습니다. 원장님이 담당 강사를 정해 연락드립니다.</p></div>`;
+            box.innerHTML = `<div class="live-match-box waiting"><h3>${L('⏳ 매칭 대기', '⏳ Waiting for a teacher')}</h3><p style="font-size:13px;color:#6b768c">${L('지금은 조건에 맞는 대기 강사가 없습니다. 원장님이 담당 강사를 정해 연락드립니다.', 'No teacher is on standby for that time right now. The director will assign one and get in touch with you.')}</p></div>`;
           }
         }).catch(() => {});
       }
