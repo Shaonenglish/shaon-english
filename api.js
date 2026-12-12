@@ -1,6 +1,14 @@
 /* 샤온잉글리쉬 실시간 운영 DB — API 본문 (Apps Script가 불러와 실행합니다)
    원본: backend/Code.gs · 배포: https://shaonenglish.github.io/shaon-english/backend/api.js */
 function (e) {
+  /* GET(JSONP) 과 POST(text/plain 본문) 둘 다 받습니다.
+     파일(base64)처럼 큰 자료는 URL 길이 제한 때문에 POST 로 보냅니다. */
+  if (e && e.postData && e.postData.contents) {
+    var body = {};
+    try { body = JSON.parse(e.postData.contents) || {}; } catch (err) { body = {}; }
+    var act = body.action || ((e.parameter || {}).action) || 'ping';
+    return route_(act, body.p || {}, (e.parameter || {}).callback || '');
+  }
 /* =========================================================================
    샤온잉글리쉬 (ShaOn English) — 실시간 운영 DB 백엔드
    Google Apps Script 웹앱 (doGet / doPost · JSON)

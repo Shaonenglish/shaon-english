@@ -3493,7 +3493,7 @@
       catch (err) { toast(L('파일을 읽지 못했습니다. 다시 시도해 주세요.', 'Could not read the file. Please try again.'), 'err'); return false; }
       if (liveOn()) {
         try {
-          const res = await liveCall('uploadStudentFile', {
+          const res = await livePost('uploadStudentFile', {
             studentContact: phone, enrollmentId: entry.enrollmentId, name: entry.name,
             mime: entry.mime, size: entry.size, note: entry.note,
             uploadedBy: entry.uploadedBy, dataUrl: entry.dataUrl
@@ -3528,7 +3528,7 @@
     state.files = state.files.filter(x => x.id !== id);
     save();
     if (liveOn() && f.source === 'server' && f.url) {
-      liveCall('deleteStudentFile', { fileId: f.id, studentContact: f.phone, url: f.url }, { timeout: 15000 }).catch(() => { });
+      livePost('deleteStudentFile', { fileId: f.id, studentContact: f.phone, url: f.url }, { timeout: 15000 }).catch(() => { });
     }
     toast(L('학습자료를 삭제했습니다.', 'File removed.'), 'ok');
   }
@@ -4606,6 +4606,25 @@
       script.src = base + (base.indexOf('?') >= 0 ? '&' : '?') + q.toString();
       document.head.appendChild(script);
     });
+  }
+
+  /* 파일처럼 큰 자료는 GET(JSONP) 대신 POST 로 보냅니다. (Apps Script doPost · text/plain 본문) */
+  async function livePost(action, params, opts) {
+    const base = liveUrl();
+    if (!base) throw new Error('live_off');
+    const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    const timer = setTimeout(() => { if (ctrl) ctrl.abort(); }, (opts && opts.timeout) || 45000);
+    try {
+      const res = await fetch(base, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action, p: params || {} }),
+        signal: ctrl ? ctrl.signal : undefined
+      });
+      if (!res.ok) throw new Error('http_' + res.status);
+      const text = await res.text();
+      try { return JSON.parse(text); } catch (err) { throw new Error('bad_json'); }
+    } finally { clearTimeout(timer); }
   }
 
   /* 강사 1명을 앱의 강사 목록(state.teachers)에 넣거나 갱신합니다. */
