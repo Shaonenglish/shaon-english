@@ -280,6 +280,14 @@ html[lang="en"] .ko-en-badge{display:none}
 .plan-card .p-rate{margin:10px 0 2px;font-size:12.5px;color:var(--ink2);background:var(--cream2);border-radius:8px;padding:7px 10px}
 .plan-card .p-rate b{font-size:15px;color:var(--brand-d);letter-spacing:-.02em}
 .plan-card .p-rate small{color:var(--muted);font-weight:600}
+/* 할인 표시 — 정가 취소선 + ‘할인중’ 배지 (2026-12-13 필리핀 50분 15,000 → 12,000) */
+.was{color:var(--muted);text-decoration:line-through;font-weight:600;font-size:.92em;margin-right:2px;opacity:.9}
+.sale-badge{display:inline-block;margin-left:6px;background:var(--brand);color:#fff;font-size:10.5px;font-weight:800;padding:1px 7px;border-radius:999px;line-height:1.65;letter-spacing:0;vertical-align:2px;white-space:nowrap}
+.plan-card .p-rate .was{font-size:.82em}
+.opt-sub b{font-weight:900}
+.opt-sub .was,.hint .was{font-size:.9em}
+.opt-sub .sale-badge,.hint .sale-badge,.tt-rate .sale-badge{font-size:10px;padding:0 6px;vertical-align:1px}
+.bt-rate .was,.td-rate .was,.td-rate s{color:#a4442a;opacity:.6}
 .plan-card .p-sum{font-size:13.5px;color:var(--ink2);margin:10px 0 14px;min-height:42px}
 .p-price-list{display:grid;gap:6px;margin-bottom:18px}
 .p-price-row{display:flex;align-items:baseline;justify-content:space-between;padding:7px 8px;border-bottom:1px dashed var(--line2);font-size:13.5px;width:100%;text-align:left;border-radius:8px;transition:background .15s}

@@ -211,10 +211,28 @@
     const t = CFG.termOptions.find(x => x.months === months) || { discount: 0 };
     return Math.round((base * months * (1 - t.discount)) / 100) * 100;
   }
+  /* 할인 전 정가 — rate 보다 큰 값일 때만 취소선으로 보여 줍니다. (config.js teacherTypes.listRate) */
+  function listRateFor(minutes, teacherId) {
+    const t = teacherOf(teacherId);
+    const list = Number((t.listRate && t.listRate[Number(minutes)]) || 0);
+    return list > rateFor(minutes, teacherId) ? list : 0;
+  }
+  function saleBadgeHTML() { return `<span class="sale-badge">${L('할인중', 'Sale')}</span>`; }
+  /* 회당 단가 HTML — 정가가 있으면 `15,000원 취소선 → 12,000원 할인중` */
+  function rateHTML(minutes, teacherId) {
+    const per = rateFor(minutes, teacherId);
+    const list = listRateFor(minutes, teacherId);
+    return list
+      ? `<s class="was">${won(list)}</s> <b>${won(per)}</b>${saleBadgeHTML()}`
+      : `<b>${won(per)}</b>`;
+  }
   function teacherRateLabel(t) {
     return isEn()
       ? `${won(t.rate[30])} / 30 min · ${won(t.rate[50])} / 50 min`
       : `30분 ${won(t.rate[30])} · 50분 ${won(t.rate[50])}`;
+  }
+  function teacherRateLabelHTML(t) {
+    return [30, 50].map(m => (isEn() ? `${m} min ` : `${m}분 `) + rateHTML(m, t.id)).join(' · ');
   }
   function creditsFor(weekly, months) {
     return weekly * CFG.rules.monthlyWeeks * months;
@@ -1746,7 +1764,7 @@
       const times = teacherTimesText(t);
       const strengths = bestTeacherStrengths(t);
       const badge = teacherTypeLabel(t);
-      const rateText = teacherRateText(t);
+      const rateText = teacherRateTextHTML(t);
       const placeText = t.place ? (isEn() ? (t.place.en || t.place.ko) : (t.place.ko || t.place.en)) : '';
       const initial = (nm || '?').slice(0, 1);
       const photo = t.photo
@@ -1760,7 +1778,7 @@
           <div class="bt-body">
             <h3 class="bt-name">${esc(nm)}${enName}</h3>
             <p class="bt-strength">${esc(strengths || L('수업 분야와 목표에 맞춰 함께 공부합니다.', 'Lessons built around your level and goal.'))}</p>
-            ${rateText ? `<div class="bt-rate"><span>${L('수강료', 'Tuition')}</span><b>${esc(rateText)}</b></div>` : ''}
+            ${rateText ? `<div class="bt-rate"><span>${L('수강료', 'Tuition')}</span><b>${rateText}</b></div>` : ''}
             <div class="bt-times">
               <b>${L('가능 시간 (KST)', 'AVAILABLE TIMES (KST)')}</b>
               ${times.length
@@ -1813,7 +1831,7 @@
   function teacherDetailHTML(t) {
     const nm = bestTeacherName(t);
     const detailBadge = teacherTypeLabel(t, true);
-    const rateText = teacherRateText(t);
+    const rateText = teacherRateTextHTML(t);
     const placeText = t.place ? (isEn() ? (t.place.en || t.place.ko) : (t.place.ko || t.place.en)) : '';
     const tags = strengthTags(t);
     const times = teacherTimesText(t);
@@ -1834,7 +1852,7 @@
           ${tags.length ? `<div class="td-tags">${tags.map(x => `<span class="td-tag">${esc(x)}</span>`).join('')}</div>` : ''}
         </div>
       </div>
-      ${rateText ? `<div class="td-rate"><span>${L('수강료 (KST 기준 수업)', 'Tuition')}</span><b>${esc(rateText)}</b><em>${L('회당 · 계좌이체', 'per class · bank transfer')}</em></div>` : ''}
+      ${rateText ? `<div class="td-rate"><span>${L('수강료 (KST 기준 수업)', 'Tuition')}</span><b>${rateText}</b><em>${L('회당 · 계좌이체', 'per class · bank transfer')}</em></div>` : ''}
       <div class="td-body">
         <section class="td-sec">
           <h3>${L('자기어필', 'About this teacher')}</h3>
@@ -1884,7 +1902,7 @@
     el.innerHTML = CFG.teacherTypes.map(t => `
       <button type="button" class="${homeTeacher === t.id ? 'on' : ''}" data-teacher="${t.id}" role="tab" aria-selected="${homeTeacher === t.id}">
         <span class="tt-name">${t.emoji} ${esc(typeName(t))}</span>
-        <span class="tt-rate">${L('회당', 'per class')} ${esc(teacherRateLabel(t))}</span>
+        <span class="tt-rate">${L('회당', 'per class')} ${teacherRateLabelHTML(t)}</span>
       </button>`).join('');
     $$('#teacher-switch [data-teacher]').forEach(b => b.addEventListener('click', () => {
       homeTeacher = b.dataset.teacher;
@@ -1931,7 +1949,7 @@
         <span class="p-emoji">${Ln.minutes === 30 ? '⏱️' : '🕰️'}</span>
         <h3>${esc(lengthLabel(Ln))} ${L('수업', 'class')}</h3>
         <div class="p-target">${esc(bi(Ln, 'note'))}</div>
-        <div class="p-rate">${L('회당', 'per class')} <b>${won(per)}</b> <small>· ${esc(bi(TT, 'short'))}</small></div>
+        <div class="p-rate">${L('회당', 'per class')} ${rateHTML(Ln.minutes, TT.id)} <small>· ${esc(bi(TT, 'short'))}</small></div>
         <p class="p-sum">${L('수업 분야는 일상회화 · 독해 · 문법 · 파닉스 · 기타 중에서 고르시면 됩니다.', 'Choose your subject: daily conversation, reading, grammar, phonics, Korean, or something else.')}</p>
         <div class="p-price-list">
           ${CFG.weeklyOptions.map(w => {
@@ -2016,7 +2034,7 @@
                 <div class="sum-row"><span>${L('수업 분야', 'Subject')}</span><span><b>${esc(subjectName)}</b></span></div>
                 <div class="sum-row"><span>${L('강사 유형', 'Teacher')}</span><span><b>${esc(typeName(teacherOf(applyState.teacherType)))}</b></span></div>
                 <div class="sum-row"><span>${L('수업', 'Class')}</span><span>${isEn() ? `${applyState.minutes} min · ${applyState.weekly}×/week` : `${applyState.minutes}분 · 주 ${applyState.weekly}회`}</span></div>
-                <div class="sum-row"><span>${L('회당 단가', 'Per class')}</span><span>${won(rateFor(applyState.minutes, applyState.teacherType))} × ${credits}${L('회', ' classes')}</span></div>
+                <div class="sum-row"><span>${L('회당 단가', 'Per class')}</span><span>${rateHTML(applyState.minutes, applyState.teacherType)} × ${credits}${L('회', ' classes')}</span></div>
                 <div class="sum-row"><span>${L('기간', 'Term')}</span><span>${termLabel(CFG.termOptions.find(t => t.months === applyState.months) || CFG.termOptions[0])} ${discountPct(applyState.months) ? `(${discountPct(applyState.months)}% ${L('할인', 'off')})` : ''}</span></div>
                 <div class="sum-row"><span>${L('수업권', 'Credits')}</span><span>${L('총', 'Total')} ${credits}${L('회', ' classes')}</span></div>
                 <div class="sum-row"><span>${L('희망 시간', 'Preferred times')}</span><span>${prefRows(applyState.prefs).length ? prefRows(applyState.prefs).map(p => (isEn() ? `#${p.rank} ${weekdayLabel(p.weekday)} ${fmtTime(p.time)}` : `${p.rank}순위 ${fmtTime(p.time)}`)).join(' · ') : L('2단계에서 입력', 'entered in step 2')}</span></div>
@@ -2085,7 +2103,7 @@
               return `
               <button type="button" class="opt ${applyState.teacherType === t.id ? 'on' : ''}${closed ? ' off' : ''}" data-pick-teacher="${t.id}" ${closed ? 'aria-disabled="true"' : ''}>
                 <strong>${t.emoji} ${esc(typeName(t))}</strong><span>${esc(bi(t, 'summary'))}</span>
-                <span class="opt-sub">${L('회당', 'Per class')} 30 ${L('분', 'min')} ${won(t.rate[30])} · 50 ${L('분', 'min')} ${won(t.rate[50])}</span>
+                <span class="opt-sub">${L('회당', 'Per class')} 30 ${L('분', 'min')} ${rateHTML(30, t.id)} · 50 ${L('분', 'min')} ${rateHTML(50, t.id)}</span>
                 ${closed
                   ? `<span class="opt-sub opt-closed">⏳ ${L('강사 준비 중', 'Teacher being prepared')}</span>`
                   : (teacherPicker(t.id) ? `<span class="opt-sub" style="color:var(--muted);font-weight:700">${L('담당', 'Teacher')} ${esc(isEn() ? teacherPicker(t.id).name.en : teacherPicker(t.id).name.ko)} ${L('강사', '')}</span>` : '')}
@@ -2099,7 +2117,7 @@
             ${LENGTHS.map(Ln => `
               <button type="button" class="opt ${applyState.minutes === Ln.minutes ? 'on' : ''}" data-pick-minutes="${Ln.minutes}">
                 <strong>${esc(lengthLabel(Ln))}</strong><span>${esc(bi(Ln, 'note'))}</span>
-                <span class="opt-sub">${L('회당', 'Per class')} ${won(rateFor(Ln.minutes, applyState.teacherType))} · ${termLabel(CFG.termOptions.find(t => t.months === applyState.months) || CFG.termOptions[0])} ${L('총', 'total')} ${won(priceFor(applyState.weekly, applyState.months, Ln.minutes, applyState.teacherType))}</span>
+                <span class="opt-sub">${L('회당', 'Per class')} ${rateHTML(Ln.minutes, applyState.teacherType)} · ${termLabel(CFG.termOptions.find(t => t.months === applyState.months) || CFG.termOptions[0])} ${L('총', 'total')} ${won(priceFor(applyState.weekly, applyState.months, Ln.minutes, applyState.teacherType))}</span>
               </button>`).join('')}
           </div>
         </div>
@@ -4523,6 +4541,12 @@
     return isEn()
       ? `30 min ${won(r[30])} · 50 min ${won(r[50])}`
       : `30분 ${won(r[30])} · 50분 ${won(r[50])}`;
+  }
+  /* 선생님 카드·상세 모달용 — 할인 전 정가 취소선 + 할인중 배지 포함 */
+  function teacherRateTextHTML(t) {
+    const tt = (CFG.teacherTypes || []).find(x => x.id === (t && t.type));
+    if (!tt || !tt.rate) return '';
+    return [30, 50].map(m => (isEn() ? `${m} min ` : `${m}분 `) + rateHTML(m, tt.id)).join(' · ');
   }
 
   function renderTeacher() {
@@ -7046,7 +7070,7 @@
       const rate = teacherOf(curType).rate || {};
       return `<div class="field"><label>${L('희망 강사', 'Preferred teacher')} <span class="req">*</span></label>
             <select id="lt-type">${CFG.teacherTypes.map(t => `<option value="${t.id}" ${t.id === curType ? 'selected' : ''}>${esc(typeName(t))}</option>`).join('')}</select>
-            <span class="hint" id="lt-teacher-rate">${L('회당', 'Per class')} 30 ${L('분', 'min')} ${won(rate[30])} · 50 ${L('분', 'min')} ${won(rate[50])}</span>
+            <span class="hint" id="lt-teacher-rate">${L('회당', 'Per class')} 30 ${L('분', 'min')} ${rateHTML(30, curType)} · 50 ${L('분', 'min')} ${rateHTML(50, curType)}</span>
           </div>
           <div class="field"><label>${L('선생님 고르기', 'Choose a teacher')}</label>
             <select id="lt-teacher">
