@@ -6725,7 +6725,34 @@
   /* ------------------------------------------------------------------ */
   /* 모달 공통                                                           */
   /* ------------------------------------------------------------------ */
+  /* ------------------------------------------------------------------ */
+  /* 모바일 화면 높이                                                     */
+  /* ------------------------------------------------------------------ */
+  /* 삼성 브라우저·크롬 휴대폰은 주소창·하단 툴바가 화면 일부를 덮습니다.
+     100vh(레이아웃 높이)로 모달 시트를 띄우면 맨 아래 신청 버튼이 툴바 뒤로
+     숨고 스크롤해도 닿지 않습니다. 지금 눈에 보이는 높이(visualViewport)를
+     CSS 변수 --vvh 로 넘겨 시트가 보이는 화면 안에만 놓이게 합니다. */
+  function syncViewportHeight() {
+    const vv = window.visualViewport;
+    const h = Math.round((vv && vv.height) || window.innerHeight || document.documentElement.clientHeight || 0);
+    const top = Math.round((vv && vv.offsetTop) || 0);
+    const root = document.documentElement;
+    if (h > 0) root.style.setProperty('--vvh', h + 'px');
+    root.style.setProperty('--vv-top', (top > 0 ? top : 0) + 'px');
+  }
+  function initViewportHeight() {
+    syncViewportHeight();
+    window.addEventListener('resize', syncViewportHeight);
+    window.addEventListener('orientationchange', () => setTimeout(syncViewportHeight, 120));
+    const vv = window.visualViewport;
+    if (vv) {
+      vv.addEventListener('resize', syncViewportHeight);
+      vv.addEventListener('scroll', syncViewportHeight);
+    }
+  }
+
   function openModal(html, opts = {}) {
+    syncViewportHeight();
     const root = $('#modal-root');
     root.innerHTML = `<div class="modal-back ${opts.center ? 'mid' : ''}"><div class="modal ${opts.wide ? 'wide' : ''} ${opts.center ? 'centered' : ''} ${opts.cls || ''}">${html}</div></div>`;
     document.body.style.overflow = 'hidden';
@@ -7835,6 +7862,7 @@
     });
 
     window.addEventListener('hashchange', router);
+    initViewportHeight();
     applyChannelLinks();
     router();
     registerServiceWorker();
