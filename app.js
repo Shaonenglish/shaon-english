@@ -446,7 +446,6 @@
       cancelledToast: '당일 수업을 취소했습니다. 1,000원 쿠폰이 발행되고 정산에 반영되었습니다.',
       needPick: '처리 방법을 골라 주세요.',
       loginSub: '강사 계정 ID와 PIN으로 들어갑니다.', teacherId: '강사 ID', pin: 'PIN', loginBtn: '강사 포털 들어가기',
-      demoAccounts: '데모 강사 계정', demoHint: '마리아 / 1900 · 데이비드 / 1900',
       loginFail: '강사 ID 또는 PIN이 맞지 않습니다.', loginOk: '강사 포털에 들어왔습니다.',
       loginPromptTitle: '강사 포털', loginPromptSub: '강사 계정 ID와 PIN으로 들어와 가능 시간과 정산서를 확인하세요.',
       upcomingNote: '다가오는 수업은 수강생에게 안내 후 변경해 주세요. (수업 하루 전까지)',
@@ -500,7 +499,6 @@
       cancelledToast: 'Class cancelled. A ₩1,000 coupon was issued and your settlement was updated.',
       needPick: 'Please choose an option.',
       loginSub: 'Sign in with your teacher ID and PIN.', teacherId: 'Teacher ID', pin: 'PIN', loginBtn: 'Open teacher portal',
-      demoAccounts: 'Demo teacher accounts', demoHint: 'maria / 1900 · david / 1900',
       loginFail: 'Teacher ID or PIN is incorrect.', loginOk: 'Welcome to the teacher portal.',
       loginPromptTitle: 'Teacher Portal', loginPromptSub: 'Sign in with your teacher ID and PIN to manage availability and payroll.',
       upcomingNote: 'For upcoming classes, please coordinate with the student first (up to 24 hours before).',
@@ -1649,17 +1647,18 @@
     function demoHint() {
       const el = $('#login-demo', root);
       if (!el) return;
+      el.style.display = '';
       if (tab === 'teacher' && teacherMode === 'register') {
         el.innerHTML = `<b>${L('강사 초대 등록', 'Teacher invite')}</b> — ${L('원장님께 받은 초대코드가 있어야 등록할 수 있습니다. 등록하면 바로 강사 포털로 들어갑니다.', 'You need the invite code from the director. Once registered you go straight into the teacher portal.')}`;
         return;
       }
       if (tab === 'teacher') {
-        el.innerHTML = `<b>${L('테스트 강사 계정 — 이름을 누르면 바로 들어갑니다', 'Test teacher accounts — press a name to sign in')}</b>
-          <div class="demo-chips">
-            ${CFG.teachers.map(t => `<button type="button" class="demo-chip" data-demo-teacher="${esc(t.login)}">
-              <b>${esc(t.name.ko)}</b> ${esc(t.name.en)}<span>${esc(t.login)} / ${esc(t.pin)}</span></button>`).join('')}
-          </div>`;
-      } else if (tab === 'admin') {
+        /* 강사 계정 ID·PIN 은 화면에 적지 않습니다. 계정은 config.js 에 그대로 있고, 직접 입력해 들어갑니다. */
+        el.innerHTML = '';
+        el.style.display = 'none';
+        return;
+      }
+      if (tab === 'admin') {
         el.innerHTML = `<b>${L('데모 계정', 'Demo account')}</b> — ${L('관리자 비밀번호', 'admin password')} <b>${esc(CFG.adminPin)}</b><br />
           <button data-demo="admin">${L('관리자로 둘러보기', 'Look around as the director')}</button>`;
       } else {
@@ -1686,7 +1685,7 @@
           </div>
           ${teacherMode === 'register' ? teacherInviteFormHTML(inviteDraft) : `
           <form class="modal-form" id="teacher-form">
-            <div class="field"><label>${L('강사 ID (Teacher ID)', 'Teacher ID')}</label><input id="lt-login" type="text" placeholder="${L('예) clara', 'e.g. clara')}" autocomplete="username" /></div>
+            <div class="field"><label>${L('강사 ID (Teacher ID)', 'Teacher ID')}</label><input id="lt-login" type="text" placeholder="${L('예) emma', 'e.g. emma')}" autocomplete="username" /></div>
             <div class="field"><label>PIN</label><input id="lt-pin" type="password" inputmode="numeric" placeholder="${L('PIN 4자리', '4-digit PIN')}" autocomplete="current-password" /></div>
             <button class="btn btn-navy btn-block" type="submit">${L('강사 포털 들어가기 (Teacher Login)', 'Open the teacher portal')}</button>
           </form>`}`;
@@ -2022,8 +2021,8 @@
     const desc = kind === 'admin'
       ? L('원장님 전용 화면입니다. 비밀번호를 입력해 주세요.', 'This screen is for the director. Please enter the password.')
       : kind === 'teacher'
-        ? L(`강사 ID와 PIN으로 들어와 가능 시간과 페이 정산서를 확인하세요. (테스트 계정: ${CFG.teachers.map(t => `${t.login} / ${t.pin}`).join(' · ')})`,
-            `Sign in with your teacher ID and PIN to manage availability and payroll. (test accounts: ${CFG.teachers.map(t => `${t.login} / ${t.pin}`).join(' · ')})`)
+        ? L('강사 ID와 PIN으로 들어와 가능 시간과 페이 정산서를 확인하세요.',
+            'Sign in with your teacher ID and PIN to manage availability and payroll.')
         : L('수강생 본인 확인 후 이용할 수 있습니다. 신청하신 이름과 연락처로 들어와 주세요.',
             'Students sign in with the name and phone number used in their application.');
     return `
