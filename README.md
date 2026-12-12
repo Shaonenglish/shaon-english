@@ -14,5 +14,5 @@ GitHub Pages: https://shaonenglish.github.io/shaon-english/
 라이브 Apps Script 의 `Code.gs` 는 `https://shaonenglish.github.io/shaon-english/api.js` 를 받아
 CacheService(100KB 한도)에 캐시한 뒤 실행합니다. 그래서 저장소의 `api.js` 는 **빌드 산출물**입니다.
 
-- 소스는 **`api.src.js`** 입니다. 여기를 고치고 `python3 tools/build-api.py` 로 `api.js` 를 다시 만드세요.
+- 소스는 **`backend/api.src.js`** 입니다. 여기를 고치고 `python3 tools/build-api.py` 로 `api.js` 를 다시 만드세요.
 - `api.js` 는 주석·들여쓰기를 뺀 압축본(약 97KB)이라 직접 고치면 다음 빌드에서 사라집니다.

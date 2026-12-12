@@ -13,7 +13,7 @@ import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-SRC = os.path.join(ROOT, "api.src.js")
+SRC = os.path.join(ROOT, "backend", "api.src.js")
 OUT = os.path.join(ROOT, "api.js")
 BANNER = (
     "/* 자동 생성 파일 — 원본은 api.src.js 입니다. "
@@ -39,7 +39,7 @@ def main():
     size = len(out.encode("utf-8"))
     print(f"api.js written: {len(out)} chars / {size} bytes (CacheService limit 102400)")
     if size >= 100_000:
-        print("WARNING: 100KB 에 너무 가깝습니다 — 주석/코드를 줄여 주세요.")
+        raise SystemExit("FAIL: api.js 가 100KB 에 너무 가깝습니다 — 주석/코드를 줄여 주세요.")
 
 
 if __name__ == "__main__":
