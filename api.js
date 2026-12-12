@@ -1273,7 +1273,9 @@ function deleteStudentFile_(p) {
 /*     화면에만 그립니다. 다운로드·인쇄·저장은 화면에서 막혀 있습니다. */
 /* ------------------------------------------------------------------ */
 var BOOKS_FOLDER = '샤온잉글리쉬 수업교재';
-var BOOK_CHUNK = 720000;   /* 3의 배수 — 조각을 이어 붙여도 base64 가 깨지지 않게 */
+var BOOK_CHUNK = 3600000;   /* 3의 배수 — 조각을 이어 붙여도 base64 가 깨지지 않게
+                                (2026-12-13: 720,000 → 3,600,000. 조각마다 드라이브 PDF 를 다시 읽어
+                                 내려보내므로 조각을 키우면 교재가 훨씬 빨리 열립니다.) */
 
 var BOOK_CATALOG = [
   { id: 'tb-wp1', series: 'phonics', vol: 1, title: '와우파닉스 1권 · 알파벳 음가', titleEn: 'Wow! Phonics 1 · Alphabet sounds', fileName: '와우파닉스-1권.pdf', pages: 78 },

@@ -3801,7 +3801,7 @@
   /*   · 원본 PDF는 드라이브 비공개 폴더에 있고, 서버가 조각으로 보냅니다. */
   /*   · 서버 권한 승인 전에는 와우파닉스 Unit 1 맛보기로 뷰어를 보여 줍니다. */
   /* ------------------------------------------------------------------ */
-  let teachingCache = { id: '', bytes: null };
+  let teachingCache = { id: '', bytes: null, map: {}, total: 0, max: 60 * 1024 * 1024 };
 
   function liveCreds() {
     const c = liveCache.cred;
@@ -3818,7 +3818,8 @@
     return bytes;
   }
 
-  async function fetchTeachingBookBytes(book, role, ctx) {
+  async function fetchTeachingBookBytes(book, role, ctx, onProgress) {
+    if (teachingCache.map[book.id]) { if (onProgress) onProgress(100); return teachingCache.map[book.id]; }
     if (teachingCache.id === book.id && teachingCache.bytes) return teachingCache.bytes;
     if (!liveOn()) { const e = new Error('offline'); e.code = 'offline'; throw e; }
     let base;
@@ -3830,21 +3831,31 @@
       if (!cred) { const e = new Error('offline'); e.code = 'offline'; throw e; }
       base = { login: cred.login, pin: cred.pin };
     }
-    let offset = 0, b64 = '';
+    let offset = 0, b64 = '', totalBytes = 0;
     for (let i = 0; i < 90; i++) {
       const params = Object.assign({ bookId: book.id, offset: offset }, base);
-      const res = await livePost('getBookPdf', params, { timeout: 90000 });
+      const res = await livePost('getBookPdf', params, { timeout: 120000 });
       if (!res || !res.ok) {
         const err = new Error((res && (res.message || res.error)) || 'book_fail');
         err.code = (res && res.error) || 'book_fail';
         throw err;
       }
+      if (res.total) totalBytes = Number(res.total) || totalBytes;
       b64 += String(res.base64 || '');
       offset = Number(res.offset || 0) + Number(res.length || 0);
+      /* 수업 중 얼마나 남았는지 보이게 — 퍼센트로 알려 줍니다. */
+      if (onProgress && totalBytes) onProgress(Math.min(99, Math.round((offset / totalBytes) * 100)));
       if (res.done || !res.length) break;
     }
     const bytes = b64ToBytes(b64);
-    teachingCache = { id: book.id, bytes: bytes };
+    teachingCache = { id: book.id, bytes: bytes, map: teachingCache.map, total: teachingCache.total, max: teachingCache.max };
+    /* 한 번 연 교재는 이 브라우저 세션에서 다시 열 때 바로 뜨도록 기억해 둡니다(모두 60MB 까지). */
+    teachingCache.map[book.id] = bytes;
+    teachingCache.total += bytes.length;
+    if (teachingCache.total > teachingCache.max) {
+      teachingCache.map = {}; teachingCache.map[book.id] = bytes; teachingCache.total = bytes.length;
+    }
+    if (onProgress) onProgress(100);
     return bytes;
   }
 
@@ -4019,7 +4030,11 @@
     (async () => {
       let data = null;
       try {
-        const bytes = await fetchTeachingBookBytes(book, role, { student: studentCtx });
+        const bytes = await fetchTeachingBookBytes(book, role, { student: studentCtx }, pct => {
+          if (status) status.textContent = pct >= 100
+            ? L('교재를 화면에 펼치는 중…', 'Drawing the pages…')
+            : L(`교재를 불러오는 중… ${pct}%`, `Loading the book… ${pct}%`);
+        });
         data = bytes;
         if (flag) { flag.textContent = L('전체 권', 'Full book'); flag.className = 'badge badge-mint'; }
       } catch (err) {
