@@ -6278,7 +6278,7 @@
                 <div style="display:flex;gap:6px;flex-wrap:wrap">
                   <button type="button" class="btn btn-line btn-sm" data-live-toggle-standby="${esc(t.teacherId)}" data-standby="${esc(t.standby)}">${t.standby === 'ON' ? '대기 OFF' : '대기 ON'}</button>
                   <button type="button" class="btn btn-line btn-sm" data-live-approve="${esc(t.teacherId)}" data-approved="${t.approved ? '1' : '0'}">${t.approved ? '비활성' : '활성'}</button>
-                  <button type="button" class="btn ${t.featuredOnHome ? 'btn-soft' : 'btn-line'} btn-sm" data-live-feature="${esc(t.teacherId)}" data-on="${t.featuredOnHome ? '1' : '0'}">${t.featuredOnHome ? '⭐ 첫화면 ON' : '첫화면 OFF'}</button>
+                  <button type="button" class="btn ${t.featuredOnHome ? 'btn-soft' : 'btn-line'} btn-sm" data-live-feature="${esc(t.teacherId)}" data-on="${t.featuredOnHome ? '1' : '0'}" title="${L('클릭하면 첫화면 Best Teacher 노출을 켜고 끕니다.', 'Click to turn the home-page card on or off.')}">${t.featuredOnHome ? '⭐ 첫화면 ON' : '첫화면 OFF'}</button>
                   <button type="button" class="btn btn-line btn-sm" data-live-del-teacher="${esc(t.teacherId)}">삭제</button>
                 </div>
               </div>`).join('')}` : '<div class="live-empty">아직 등재된 강사가 없습니다. 위에서 첫 강사를 등재해 주세요.</div>'}
@@ -6381,7 +6381,7 @@
               <div class="sub">${Object.keys(t.availability || {}).map(d => (CFG.weekdays.find(w => w.value === Number(d)) || {}).label || d).join(' ')}</div>
               <div><span class="live-pill ${t.standby === 'ON' ? '' : 'off'}"><span class="dot"></span>${esc(t.standby || 'OFF')}</span></div>
               <div style="display:flex;gap:6px;flex-wrap:wrap">
-                <button type="button" class="btn ${t.featuredOnHome === false ? 'btn-line' : 'btn-soft'} btn-sm" data-invite-feature="${esc(t.id)}" data-on="${t.featuredOnHome === false ? '0' : '1'}">${t.featuredOnHome === false ? '첫화면 OFF' : '⭐ 첫화면 ON'}</button>
+                <button type="button" class="btn ${t.featuredOnHome === false ? 'btn-line' : 'btn-soft'} btn-sm" data-invite-feature="${esc(t.id)}" data-on="${t.featuredOnHome === false ? '0' : '1'}" title="${L('클릭하면 첫화면 노출을 켜고 끕니다.', 'Click to turn the home-page card on or off.')}">${t.featuredOnHome === false ? '첫화면 OFF' : '⭐ 첫화면 ON'}</button>
                 <button type="button" class="btn btn-line btn-sm" data-invite-del="${esc(t.id)}">${L('삭제', 'Delete')}</button>
               </div>
             </div>`).join('')}
