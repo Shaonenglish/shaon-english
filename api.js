@@ -32,10 +32,22 @@ var PROP_INVITE = 'INVITE_CODE';       // 지인 강사가 스스로 등록할 �
 var DEFAULT_INVITE_CODE = 'SHAON1900';
 var ADMIN_PIN = '1900';          // 관리자 비밀번호 (config.js 의 adminPin 과 같게 유지)
 var ROOM_PREFIX = 'shaon';
-var VERSION = '2026-12-13-live-9';
+var VERSION = '2026-12-13-live-10';
 /* 무료 레벨테스트 신청 알림 메일 받는 곳 — 대표님 지시(2026-12-12) */
 var LEVELTEST_NOTIFY_TO = '4tutors2@gmail.com';
+/* 새 강사 등록(승인 대기) 알림·승인 안내 메일 — 대표님 지시(2026-12-13) */
+var TEACHER_NOTIFY_TO = '4tutors2@gmail.com';
+/* 두 알림 모두 카카오메일로도 함께 받습니다 — 2026-12-13 대표님("카톡메일이면 내가잘보는데") */
+var NOTIFY_CC = '4tutors@kakao.com';
+/* 샤온이 보내는 모든 메일 제목 말머리 — 메일함 자동 정리용(2026-12-13 대표님 지시) */
+var MAIL_TAG = {
+  reg: '[샤온 등록]',
+  lt: '[샤온 레벨테스트]',
+  pay: '[샤온 결제]',
+  lesson: '[샤온 수업]'
+};
 var SITE_URL = 'https://shaonenglish.github.io/shaon-english/';
+var KAKAO_CHAT_URL = 'https://pf.kakao.com/_WTkxmX/chat';   // 카카오톡 1:1 채널(문의·일정 변경)
 var BRAND = { ko: '샤온잉글리쉬', en: 'ShaOn English', email: '4tutors@kakao.com' };
 /* 와우파닉스 종이책 — 쿠팡 판매 링크 (config.js 의 bookstore.coupang 과 같은 주소)
    · 수강생 메일(학습자료·수업 리뷰) 끝에 구매 안내를 붙입니다.
@@ -65,7 +77,9 @@ var SHEETS = {
     'status', 'createdAt',
     'studentPin', 'teacherType', 'prefs', 'matchedAt', 'note', 'updatedAt',
     /* 첫화면 Best Teacher 카드에서 신청한 경우 — 어느 선생님을 골랐는지 함께 남깁니다. */
-    'requestedTeacherId', 'requestedTeacherName'
+    'requestedTeacherId', 'requestedTeacherName',
+    /* 결과지 — 학생 이메일(결과지 받을 주소) / 강사가 쓴 결과지 / 발송 시각 */
+    'email', 'reportJson', 'reportSentAt', 'reportTo'
   ],
   Files: [
     'fileId', 'studentContact', 'enrollmentId', 'name', 'mime', 'size', 'url', 'note', 'uploadedBy', 'createdAt', 'driveId',
@@ -139,6 +153,10 @@ function handle_(action, p) {
 
     /* --- 수업 리뷰 · 다음 수업 안내 메일 --- */
     case 'sendLessonReview': return sendLessonReview_(p);
+    case 'sendLevelTestReport': return sendLevelTestReport_(p);
+    case 'teacherConfirmTest': return teacherConfirmTest_(p);
+    case 'sendStudentWelcome': return sendStudentWelcome_(p);
+    case 'studentWelcomeNote': return studentWelcomeNote_(p);
 
     /* --- 주별 2줄 코멘트 · 한 달 코멘트 --- */
     case 'saveLessonComment': return saveLessonComment_(p);
@@ -154,6 +172,7 @@ function handle_(action, p) {
     case 'adminSetInviteCode': return adminSetInviteCode_(p);
     case 'adminGetInviteCode': return adminGetInviteCode_(p);
     case 'adminUpdateTeacher': return adminUpdateTeacher_(p);
+    case 'adminSendTeacherApprovalMail': return adminSendTeacherApprovalMail_(p);
     case 'adminSetFeatured': return adminSetFeatured_(p);
     case 'adminAssign': return adminAssign_(p);
     case 'adminDelete': return adminDelete_(p);
@@ -719,6 +738,12 @@ var PROGRAM_NAMES_ = {
 };
 var TEACHER_TYPE_NAMES_ = { ph: '필리핀 현지 원어민', kr: '국내 거주 원어민' };
 
+/* 메일 주소 형식 — 결과지·안내 메일 받을 곳을 확인합니다. */
+function emailOk_(v) {
+  var s = String(v == null ? '' : v).trim();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s) ? s : '';
+}
+
 function levelTestMail_(row, prefs, opt) {
   var o = opt || {};
   var programName = String(o.programName || '') || (PROGRAM_NAMES_[String(row.program || '')] || String(row.program || ''));
@@ -728,7 +753,7 @@ function levelTestMail_(row, prefs, opt) {
     if (!p || !hasDay_(p.weekday) || !p.time) return '';
     return (i + 1) + '순위 ' + dayLabel_(p.weekday) + ' ' + String(p.time);
   }).filter(function (x) { return !!x; }).join(' · ');
-  var email = String(o.email || '');
+  var email = String(o.email || row.email || '');
   var typeName = TEACHER_TYPE_NAMES_[String(row.teacherType || '')] || String(row.teacherType || '');
   var statusText = (String(row.status) === 'matched')
     ? ('자동 배정 — ' + String(row.matchedTeacherName || ''))
@@ -745,10 +770,17 @@ function levelTestMail_(row, prefs, opt) {
     ['접수 시각', timeText + ' (KST)'],
     ['상태', statusText]
   ];
-  var subject = '[' + BRAND.ko + '] 무료 레벨테스트 신청 — ' + String(row.name || '') + ' · ' + programName;
-  var text = subject + '\n\n' + rows.map(function (r) { return '· ' + r[0] + ': ' + r[1]; }).join('\n') +
+  var subject = MAIL_TAG.lt + ' 무료 레벨테스트 신청 — ' + String(row.name || '') + ' · ' + programName;
+  var text = subject + '\n\n' +
+    '[학생] ' + String(row.name || '') + ' · ' + String(row.contact || '') + ' · ' + String(row.email || email || '(이메일 없음)') + '\n\n' +
+    rows.map(function (r) { return '· ' + r[0] + ': ' + r[1]; }).join('\n') +
     '\n\n관리자 페이지 → 🎓 레벨테스트에서 확인하고 시간을 확정해 주세요.\n' + SITE_URL;
-  var bodyHtml = '<p style="margin:0 0 12px">샤온잉글리쉬에 <b>새 무료 레벨테스트 신청</b>이 들어왔습니다.</p>' +
+  var bodyHtml = '<div style="margin:0 0 14px;background:#f6f8fc;border-radius:12px;padding:12px 14px;line-height:1.7">' +
+    '<div style="font-size:11.5px;letter-spacing:.08em;color:#7a859c;font-weight:800;margin-bottom:2px">학생</div>' +
+    '<div style="font-size:15px;font-weight:800;color:#0f2547">' + esc_(String(row.name || '')) + '</div>' +
+    '<div style="color:#41506b;font-size:13.5px">' + esc_(String(row.contact || '')) + (email || row.email ? ' · ' + esc_(String(email || row.email)) : '') + '</div>' +
+    '</div>' +
+    '<p style="margin:0 0 12px">샤온잉글리쉬에 <b>새 무료 레벨테스트 신청</b>이 들어왔습니다.</p>' +
     '<table style="width:100%;border-collapse:collapse;font-size:14px">' +
     rows.map(function (r) {
       return '<tr><th style="text-align:left;padding:7px 10px 7px 0;color:#7a859c;font-weight:700;white-space:nowrap;vertical-align:top;border-bottom:1px solid #eef2f8">' +
@@ -769,7 +801,9 @@ function levelTestMail_(row, prefs, opt) {
      안 되면 MailApp 으로 한 번 더 시도합니다(2026-12-12 실측). */
   var mailOpts = {
     htmlBody: mailShell_(subject, bodyHtml, '관리자 페이지 열기'),
-    name: BRAND.ko, replyTo: BRAND.email
+    name: BRAND.ko, replyTo: BRAND.email,
+    /* 대표님 카카오메일로도 함께 받습니다("카톡메일이면 내가잘보는데", 2026-12-13). */
+    cc: NOTIFY_CC
   };
   var firstErr = null;
   try {
@@ -799,6 +833,397 @@ function adminTestNotify_(p) {
   });
   res.ok = !!res.sent;
   return res;
+}
+
+/* ------------------------------------------------------------------ */
+/* 강사 등록 알림·승인 안내 메일                                        */
+/*   · 새 강사가 초대코드로 스스로 등록하면(승인 대기) 대표님께 바로 보냅니다. */
+/*   · 대표님이 [승인]을 누르면 강사 이메일이 있을 때 그 강사에게 안내합니다.  */
+/*   · 두 함수 모두 절대 throw 하지 않습니다(등록·승인을 막지 않기 위해).     */
+/* ------------------------------------------------------------------ */
+function availSummary_(av) {
+  var days = Object.keys(av || {}).map(Number).sort(function (a, b) { return a - b; });
+  if (!days.length) return '(없음)';
+  return days.map(function (d) {
+    var slots = (av[String(d)] || []).slice().sort(function (a, b) { return toMin_(a) - toMin_(b); });
+    if (!slots.length) return '';
+    var first = String(slots[0]);
+    var last = String(slots[slots.length - 1]);
+    var endMin = toMin_(last) + 30;
+    var end = (Math.floor(endMin / 60) < 10 ? '0' : '') + Math.floor(endMin / 60) + ':' +
+      ((endMin % 60) < 10 ? '0' : '') + (endMin % 60);
+    return dayLabel_(d) + ' ' + first + '~' + end;
+  }).filter(function (x) { return !!x; }).join(' · ');
+}
+
+function subjectNames_(list) {
+  return list_(list).map(function (id) {
+    return PROGRAM_NAMES_[String(id)] || String(id);
+  }).join(' · ') || '(없음)';
+}
+
+function sendNoticeMail_(to, subject, text, bodyHtml, btnText, cc) {
+  var mailOpts = { htmlBody: mailShell_(subject, bodyHtml, btnText), name: BRAND.ko, replyTo: BRAND.email };
+  if (cc) mailOpts.cc = cc;
+  var firstErr = null;
+  try {
+    GmailApp.sendEmail(to, subject, text, mailOpts);
+    return { sent: true, to: to, cc: cc || '', via: 'GmailApp' };
+  } catch (err1) {
+    firstErr = String((err1 && err1.message) || err1);
+  }
+  try {
+    MailApp.sendEmail(to, subject, text, mailOpts);
+    return { sent: true, to: to, cc: cc || '', via: 'MailApp' };
+  } catch (err2) {
+    return { sent: false, to: to, reason: 'mail', error: String((err2 && err2.message) || err2), gmailError: firstErr };
+  }
+}
+
+function teacherPendingMail_(row, av) {
+  try {
+    var name = String(row.name || '');
+    var typeName = TEACHER_TYPE_NAMES_[String(row.type || '')] || String(row.type || '');
+    var when = availSummary_(av || {});
+    var subjects = subjectNames_(row.subjects);
+    var login = String(row.login || '');
+    var kakao = String(row.kakaoId || '');
+    var phone = String(row.phone || '');
+    var appeal = String(row.appeal || '').slice(0, 1200);
+    var strengths = String(row.strengths || '');
+    var at = Utilities.formatDate(new Date(String(row.createdAt || nowIso_())), 'Asia/Seoul', 'yyyy-MM-dd HH:mm');
+    var subject = MAIL_TAG.reg + ' 새 강사 등록 대기 — ' + name + ' (' + String(row.teacherId || '') + ')';
+    var rows = [
+      ['이름', name],
+      ['강사 ID', login],
+      ['트랙', typeName],
+      ['가능 요일·시간 (KST)', when],
+      ['분야', subjects],
+      ['강점', strengths || '(없음)'],
+      ['자기소개', appeal || '(없음)'],
+      ['카카오톡 / LINE', kakao || '(없음)'],
+      ['연락처', phone || '(없음)'],
+      ['등록 시각', at + ' (KST)'],
+      ['상태', '승인 대기 (홈페이지·시간표에 아직 노출되지 않음)']
+    ];
+    var text = subject + '\n\n' + rows.map(function (r) { return '· ' + r[0] + ': ' + r[1]; }).join('\n') +
+      '\n\n관리자 화면(🧑‍🏫 강사 등재·대기)에서 [✅ 승인]을 누르면 홈페이지·시간표에 바로 노출되고, 수업용 교재와 파닉스 수업가이드가 함께 열립니다.\n' + SITE_URL;
+    var bodyHtml = '<p style="margin:0 0 12px">샤온잉글리쉬에 <b>새 강사가 등록 대기</b>로 들어왔습니다.</p>' +
+      '<table style="width:100%;border-collapse:collapse;font-size:14px">' +
+      rows.map(function (r) {
+        return '<tr><th style="text-align:left;padding:7px 10px 7px 0;color:#7a859c;font-weight:700;white-space:nowrap;vertical-align:top;border-bottom:1px solid #eef2f8">' +
+          esc_(r[0]) + '</th><td style="padding:7px 0;color:#1c2740;border-bottom:1px solid #eef2f8">' +
+          esc_(r[1]).split('\n').join('<br />') + '</td></tr>';
+      }).join('') + '</table>' +
+      '<p style="margin:16px 0 0;color:#41506b">관리자 화면 → <b>🧑‍🏫 강사 등재·대기</b>에서 <b>[✅ 승인]</b>을 누르면 홈페이지 Best Teacher·시간표에 바로 노출되고, 그 강사의 수업용 교재(와우파닉스 1~5권)와 파닉스 수업가이드가 함께 열립니다.</p>';
+    return sendNoticeMail_(TEACHER_NOTIFY_TO, subject, text, bodyHtml, '관리자 화면 열기', NOTIFY_CC);
+  } catch (err) {
+    return { sent: false, reason: 'mail', error: String((err && err.message) || err) };
+  }
+}
+
+function teacherApprovalMail_(row) {
+  try {
+    var to = String((row && row.email) || '').trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return { sent: false, reason: 'no_email' };
+    var name = String(row.name || '');
+    var login = String(row.login || '');
+    var subject = MAIL_TAG.reg + ' 강사 등록이 승인되었습니다 — ' + name;
+    var rows = [
+      ['이름', name],
+      ['강사 ID', login],
+      ['수업용 교재', '강사 포털 → 📚 수업용 교재 (와우파닉스 1~5권 열람)'],
+      ['파닉스 수업가이드', '강사 포털 → 📚 수업용 교재 → 📘 Phonics Teaching Guide'],
+      ['로그인', SITE_URL + ' → 강사 로그인 (강사 ID와 등록할 때 정한 PIN)']
+    ];
+    var text = subject + '\n\n안녕하세요, ' + name + ' 선생님. 샤온잉글리쉬 강사 등록이 승인되었습니다.\n\n' +
+      '이제 홈페이지 Best Teacher 카드와 레벨테스트·수강신청 시간표에 선생님의 가능 시간이 노출됩니다.\n' +
+      '강사 포털 → 📚 수업용 교재에서 와우파닉스 1~5권과 파닉스 수업가이드(PDF)를 바로 열람할 수 있습니다.\n\n' +
+      rows.map(function (r) { return '· ' + r[0] + ': ' + r[1]; }).join('\n') + '\n\n감사합니다.\n' + BRAND.ko;
+    var bodyHtml = '<p style="margin:0 0 12px">안녕하세요, <b>' + esc_(name) + '</b> 선생님. 샤온잉글리쉬 강사 등록이 <b>승인</b>되었습니다.</p>' +
+      '<p style="margin:0 0 14px;color:#41506b">이제 홈페이지 Best Teacher 카드와 레벨테스트·수강신청 시간표에 선생님의 가능 시간이 노출됩니다. 강사 포털의 <b>📚 수업용 교재</b>에서 와우파닉스 1~5권과 <b>📘 Phonics Teaching Guide</b>(파닉스 수업가이드)를 바로 열람할 수 있습니다.</p>' +
+      '<table style="width:100%;border-collapse:collapse;font-size:14px">' +
+      rows.map(function (r) {
+        return '<tr><th style="text-align:left;padding:7px 10px 7px 0;color:#7a859c;font-weight:700;white-space:nowrap;vertical-align:top;border-bottom:1px solid #eef2f8">' +
+          esc_(r[0]) + '</th><td style="padding:7px 0;color:#1c2740;border-bottom:1px solid #eef2f8">' + esc_(r[1]) + '</td></tr>';
+      }).join('') + '</table>' +
+      '<p style="margin:16px 0 0;color:#7a859c;font-size:13px">PIN은 메일로 보내지 않습니다. 등록할 때 정한 4자리를 그대로 쓰시고, 잊으셨다면 원장님께 알려 주세요.</p>';
+    return sendNoticeMail_(to, subject, text, bodyHtml, '강사 포털 열기', '');
+  } catch (err) {
+    return { sent: false, reason: 'mail', error: String((err && err.message) || err) };
+  }
+}
+
+/* 관리자 — 승인된 강사에게 승인 안내 메일을 (다시) 보냅니다. */
+function adminSendTeacherApprovalMail_(p) {
+  if (!checkAdmin_(p)) return { ok: false, error: 'admin_pin' };
+  var t = findTeacherById_(String(p.teacherId || ''));
+  if (!t) return { ok: false, error: 'teacher not found' };
+  if (!isTrue_(t.approved)) return { ok: false, error: 'not_approved', message: '먼저 [승인]을 눌러 주세요.' };
+  var mail = teacherApprovalMail_(t);
+  return { ok: !!mail.sent, mail: mail, teacher: teacherView_(t) };
+}
+
+/* ------------------------------------------------------------------ */
+/* 무료 레벨테스트 결과지 — 강사가 쓰고 학생·대표님께 바로 보냅니다.  */
+/*   · 강사는 배정된 테스트만 결과지를 쓸 수 있습니다(승인 강사 한정).  */
+/*   · 학생 메일로 보내고, 대표님 두 주소(4tutors2·4tutors@kakao)에도   */
+/*     같은 결과지를 CC 로 보내 정리가 되게 합니다.                    */
+/* ------------------------------------------------------------------ */
+var REPORT_COURSES_ = {
+  'phonics1': { ko: '와우파닉스 1권', en: 'Wow! Phonics Book 1', phonics: 1 },
+  'phonics2': { ko: '와우파닉스 2권', en: 'Wow! Phonics Book 2', phonics: 2 },
+  'phonics3': { ko: '와우파닉스 3권', en: 'Wow! Phonics Book 3', phonics: 3 },
+  'phonics4': { ko: '와우파닉스 4권', en: 'Wow! Phonics Book 4', phonics: 4 },
+  'phonics5': { ko: '와우파닉스 5권', en: 'Wow! Phonics Book 5', phonics: 5 },
+  'conv-basic': { ko: '기초회화', en: 'Basic conversation' },
+  'grammar-reading': { ko: '문법·독해', en: 'Grammar & reading' },
+  'freetalk': { ko: '프리토킹', en: 'Free talking' },
+  'korean': { ko: '한국어', en: 'Korean' }
+};
+var REPORT_LEVELS_ = { low: '초급', mid: '중급', high: '상급' };
+var REPORT_AREAS_ = { pron: '발음', speak: '말하기', listen: '듣기', vocab: '어휘' };
+var REPORT_48H_KO = '※ 결과지 전송 후 48시간 이내 미등록 시 재신청은 유료 테스트(5,000원)로 진행됩니다.';
+var REPORT_48H_EN = '※ If you do not enroll within 48 hours after receiving your level test result, re-application requires a paid test (KRW 5,000).';
+/* 수강료 입금 계좌 — config.js 의 bank 와 같게 유지합니다. */
+var BANK_INFO = { bank: '신한은행', account: '110-516-687712', holder: '김은영', biz: '스토어1900' };
+var PAY_NOTICE_KO = '무료 레벨테스트 결과를 보내드립니다. 확인 후 48시간 이내 아래 계좌로 수강료 납부 및 수강신청을 부탁드립니다. (48시간 이후 재신청 시 유료 테스트 5,000원 부과)';
+var PAY_NOTICE_EN = 'Here is your free level test result. Within 48 hours, please pay the tuition to the account below and send your enrolment. (A re-application after 48 hours carries a paid test fee of KRW 5,000.)';
+
+function sendLevelTestReport_(p) {
+  var t = teacherAuth_(p);
+  var asAdmin = checkAdmin_(p);
+  if (!t && !asAdmin) {
+    var raw = findTeacherByLogin_(p.login, p.pin);
+    if (raw && !isTrue_(raw.approved)) return { ok: false, error: 'pending', message: '원장님 승인 후 결과지를 작성할 수 있습니다.' };
+    return { ok: false, error: 'teacher_login', message: '강사 로그인 후 결과지를 작성할 수 있습니다.' };
+  }
+  var testId = String(p.testId || '');
+  if (!testId) return { ok: false, error: 'testId required' };
+  var rows = readRows_('LevelTests');
+  var lt = null;
+  rows.forEach(function (r) { if (String(r.testId) === testId) lt = r; });
+  if (!lt) return { ok: false, error: 'not found', message: '레벨테스트 신청을 찾지 못했습니다.' };
+  if (!asAdmin && String(lt.matchedTeacherId) !== String(t.teacherId)) {
+    return { ok: false, error: 'not_your_test', message: '내게 배정된 레벨테스트가 아닙니다.' };
+  }
+
+  var courseId = String(p.course || '');
+  var course = REPORT_COURSES_[courseId];
+  if (!course) return { ok: false, error: 'course required', message: '추천 과정을 골라 주세요.' };
+  var minutes = Number(p.minutes) === 50 ? 50 : 30;
+  var levelsIn = (p.levels && typeof p.levels === 'object') ? p.levels : {};
+  var levels = {};
+  Object.keys(REPORT_AREAS_).forEach(function (k) {
+    var v = String(levelsIn[k] || 'mid');
+    levels[k] = REPORT_LEVELS_[v] ? v : 'mid';
+  });
+  var comment = String(p.comment || '').trim().slice(0, 300);
+  var studentName = String(lt.name || '');
+  var to = emailOk_(p.studentEmail) || emailOk_(lt.email);
+  if (!to) {
+    return {
+      ok: false, error: 'no_email',
+      message: '학생 이메일이 없습니다. 학생에게 받은 이메일을 적고 다시 보내 주세요.'
+    };
+  }
+
+  var teacherName = asAdmin ? String(p.teacherName || lt.matchedTeacherName || '원장님') : String(t.name || '');
+  var subject = MAIL_TAG.lt + ' ' + studentName + ' 님 레벨테스트 결과지 — ' + course.ko + ' / ' + minutes + '분';
+  var levelRows = Object.keys(REPORT_AREAS_).map(function (k) {
+    return REPORT_AREAS_[k] + ' ' + REPORT_LEVELS_[levels[k]];
+  }).join(' · ');
+  var bookLine;
+  if (course.phonics) {
+    bookLine = '와우파닉스 ' + course.phonics + '권 (종이책 구매: ' + PHONICS_COUPANG.all + ') · 강사가 수업 화면으로 함께 펼칩니다.';
+  } else if (courseId === 'korean') {
+    bookLine = '『안녕, 한글!』 교재(수업 진도에 맞춰 안내) · 1:1 한국어 수업';
+  } else {
+    bookLine = '샤온 추천 교재와 수업 자료를 첫 수업 전에 보내 드립니다.';
+  }
+  var applyUrl = SITE_URL + '#/apply';
+  var text = subject + '\n\n' +
+    studentName + ' 님, ' + PAY_NOTICE_KO + '\n\n' +
+    '· 담당 강사: ' + teacherName + '\n' +
+    '· 영역별 평가: ' + levelRows + '\n' +
+    '· 추천 과정: ' + course.ko + '\n' +
+    '· 추천 교재: ' + bookLine + '\n' +
+    '· 추천 수업시간: ' + minutes + '분\n' +
+    (comment ? '· 강사 한줄 코멘트: ' + comment + '\n' : '') +
+    '\n[입금 계좌] ' + BANK_INFO.bank + ' ' + BANK_INFO.account + ' (예금주 ' + BANK_INFO.holder + ' · ' + BANK_INFO.biz + ')\n' +
+    '[수강 신청] ' + applyUrl + '\n' +
+    '[카톡 채널] ' + KAKAO_CHAT_URL + '\n\n' + REPORT_48H_KO + '\n' + REPORT_48H_EN + '\n\n' + BRAND.ko + ' · ' + BRAND.email;
+
+  var levelHtml = Object.keys(REPORT_AREAS_).map(function (k) {
+    return '<tr><th style="text-align:left;padding:7px 10px 7px 0;color:#7a859c;font-weight:700;white-space:nowrap;border-bottom:1px solid #eef2f8">' +
+      REPORT_AREAS_[k] + '</th><td style="padding:7px 0;color:#1c2740;font-weight:700;border-bottom:1px solid #eef2f8">' + REPORT_LEVELS_[levels[k]] + '</td></tr>';
+  }).join('');
+  var bodyHtml =
+    '<div style="margin:0 0 14px;background:#f6f8fc;border-radius:12px;padding:12px 14px;line-height:1.7">' +
+    '<div style="font-size:11.5px;letter-spacing:.08em;color:#7a859c;font-weight:800;margin-bottom:2px">학생</div>' +
+    '<div style="font-size:15px;font-weight:800;color:#0f2547">' + esc_(studentName) + '</div>' +
+    '<div style="color:#41506b;font-size:13.5px">' + esc_(String(lt.contact || '')) + ' · ' + esc_(to) + '</div>' +
+    '</div>' +
+    '<p style="margin:0 0 12px"><b>' + esc_(studentName) + '</b> 님, 레벨테스트 결과지입니다.</p>' +
+    '<p style="margin:0 0 12px;color:#1c2740">' + esc_(PAY_NOTICE_KO) + '</p>' +
+    '<table style="width:100%;border-collapse:collapse;font-size:14px">' + levelHtml +
+    '<tr><th style="text-align:left;padding:7px 10px 7px 0;color:#7a859c;font-weight:700;white-space:nowrap">추천 과정</th><td style="padding:7px 0;color:#1c2740;font-weight:800">' + esc_(course.ko) + '</td></tr>' +
+    '<tr><th style="text-align:left;padding:7px 10px 7px 0;color:#7a859c;font-weight:700;white-space:nowrap">추천 교재</th><td style="padding:7px 0;color:#1c2740">' + esc_(bookLine) + '</td></tr>' +
+    '<tr><th style="text-align:left;padding:7px 10px 7px 0;color:#7a859c;font-weight:700;white-space:nowrap">추천 수업시간</th><td style="padding:7px 0;color:#1c2740;font-weight:800">' + minutes + '분</td></tr>' +
+    '<tr><th style="text-align:left;padding:7px 10px 7px 0;color:#7a859c;font-weight:700;white-space:nowrap">담당 강사</th><td style="padding:7px 0;color:#1c2740">' + esc_(teacherName) + '</td></tr>' +
+    '</table>' +
+    (comment ? '<div style="margin:16px 0 0;background:#f6f8fc;border-radius:12px;padding:14px 16px;color:#1c2740">“' + esc_(comment) + '”</div>' : '') +
+    '<p style="margin:16px 0 6px;color:#41506b">아래 버튼으로 수강 신청을 바로 하실 수 있습니다. 담당 강사와 시간은 신청 후 확정해 드립니다.</p>' +
+    '<div style="margin:12px 0 0;background:#f6f8fc;border-radius:12px;padding:14px 16px;color:#1c2740;line-height:1.8">' +
+    '<b style="color:#0f2547">입금 계좌</b>　' + esc_(BANK_INFO.bank + ' ' + BANK_INFO.account) + '<br />' +
+    '<span style="color:#5b6b86;font-size:13px">예금주 ' + esc_(BANK_INFO.holder) + ' · ' + esc_(BANK_INFO.biz) + '</span><br />' +
+    '<b style="color:#0f2547">수강 신청</b>　<a href="' + applyUrl + '" style="color:#1d4f91">' + applyUrl + '</a><br />' +
+    '<b style="color:#0f2547">카톡 채널</b>　<a href="' + KAKAO_CHAT_URL + '" style="color:#1d4f91">' + KAKAO_CHAT_URL + '</a></div>' +
+    '<p style="margin:10px 0 0;color:#7a859c;font-size:11.5px;line-height:1.5">' + PAY_NOTICE_EN + '</p>' +
+    '<p style="margin:0;color:#8a6410;font-size:12.5px;background:#fff8ea;border:1px solid #f3e2bd;border-radius:10px;padding:9px 12px">' + REPORT_48H_KO + '</p>' +
+    '<p style="margin:6px 0 0;color:#7a859c;font-size:11.5px;line-height:1.5">' + REPORT_48H_EN + '</p>';
+
+  var mailOpts = {
+    htmlBody: mailShell_(subject, bodyHtml, '수강 신청하기'),
+    name: BRAND.ko, replyTo: BRAND.email,
+    cc: TEACHER_NOTIFY_TO + ',' + NOTIFY_CC
+  };
+  var sent = { sent: false, reason: 'mail' };
+  try {
+    GmailApp.sendEmail(to, subject, text, mailOpts);
+    sent = { sent: true, via: 'GmailApp' };
+  } catch (err1) {
+    try {
+      MailApp.sendEmail(to, subject, text, mailOpts);
+      sent = { sent: true, via: 'MailApp' };
+    } catch (err2) {
+      return { ok: false, error: 'mail', message: '메일을 보내지 못했습니다. ' + String((err2 && err2.message) || err2) };
+    }
+  }
+
+  var report = { levels: levels, course: courseId, courseName: course.ko, minutes: minutes, comment: comment, teacherName: teacherName, sentAt: nowIso_() };
+  var patch = { reportJson: JSON.stringify(report), reportSentAt: nowIso_(), reportTo: to, updatedAt: nowIso_() };
+  if (emailOk_(p.studentEmail)) patch.email = emailOk_(p.studentEmail);
+  updateById_('LevelTests', 'testId', testId, patch);
+  return {
+    ok: true, sent: true, to: to, cc: mailOpts.cc, via: sent.via, report: report,
+    message: '결과지를 ' + to + ' 로 보냈습니다. 대표님께도 사본이 함께 갔습니다.'
+  };
+}
+
+/* 강사가 배정된 레벨테스트 시간을 본인이 확인하고 확정합니다(6시간 이내 확정 지침).
+   · 확정되면 학생 메일로 확정 안내가 가고, 대표님께도 사본이 갑니다. */
+function teacherConfirmTest_(p) {
+  var t = teacherAuth_(p);
+  if (!t) {
+    var raw = findTeacherByLogin_(p.login, p.pin);
+    if (raw && !isTrue_(raw.approved)) return { ok: false, error: 'pending', message: '원장님 승인 후 확정할 수 있습니다.' };
+    return { ok: false, error: 'login_or_pin' };
+  }
+  var testId = String(p.testId || '');
+  var rows = readRows_('LevelTests');
+  var lt = null;
+  rows.forEach(function (r) { if (String(r.testId) === testId) lt = r; });
+  if (!lt) return { ok: false, error: 'not found', message: '레벨테스트 신청을 찾지 못했습니다.' };
+  if (String(lt.matchedTeacherId) !== String(t.teacherId)) {
+    return { ok: false, error: 'not_your_test', message: '내게 배정된 레벨테스트가 아닙니다.' };
+  }
+  var saved = updateById_('LevelTests', 'testId', testId, {
+    status: 'confirmed',
+    matchedAt: String(lt.matchedAt || '') || nowIso_(),
+    updatedAt: nowIso_()
+  }) || lt;
+  var mail = null;
+  var to = emailOk_(lt.email);
+  if (to) mail = levelTestConfirmMail_(saved, t, to);
+  return { ok: true, levelTest: publicTest_(saved), mail: mail, message: '레벨테스트 시간을 확정했습니다.' };
+}
+
+/* 레벨테스트 확정 안내 — 학생에게, 대표님 두 주소에 사본. */
+function levelTestConfirmMail_(lt, t, to) {
+  try {
+    var name = String(lt.name || '');
+    var when = String(lt.preferredTime || '');
+    var subject = MAIL_TAG.lt + ' ' + name + ' 님 레벨테스트 시간이 확정되었습니다 — ' + when + ' (KST)';
+    var rows = [
+      ['이름', name],
+      ['일시', when + ' (KST)'],
+      ['담당 강사', String((t && t.name) || lt.matchedTeacherName || '')],
+      ['진행 시간', '10~15분'],
+      ['결과지', '테스트 직후 담당 강사가 이메일로 보내 드립니다.'],
+      ['안내', '결과지 수령 후 48시간 이내에 등록해 주세요. 이후 재신청은 유료 테스트(5,000원)입니다.']
+    ];
+    var text = subject + '\n\n' + rows.map(function (r) { return '· ' + r[0] + ': ' + r[1]; }).join('\n') +
+      '\n\n' + REPORT_48H_KO + '\n' + REPORT_48H_EN + '\n\n' + SITE_URL;
+    var bodyHtml = '<p style="margin:0 0 12px"><b>' + esc_(name) + '</b> 님, 레벨테스트 시간이 확정되었습니다.</p>' +
+      '<table style="width:100%;border-collapse:collapse;font-size:14px">' +
+      rows.map(function (r) {
+        return '<tr><th style="text-align:left;padding:7px 10px 7px 0;color:#7a859c;font-weight:700;white-space:nowrap;vertical-align:top;border-bottom:1px solid #eef2f8">' +
+          esc_(r[0]) + '</th><td style="padding:7px 0;color:#1c2740;border-bottom:1px solid #eef2f8">' + esc_(r[1]) + '</td></tr>';
+      }).join('') + '</table>' +
+      '<p style="margin:14px 0 0;color:#8a6410;font-size:12.5px;background:#fff8ea;border:1px solid #f3e2bd;border-radius:10px;padding:9px 12px">' + REPORT_48H_KO + '</p>';
+    return sendNoticeMail_(to, subject, text, bodyHtml, '사이트 열기', TEACHER_NOTIFY_TO + ',' + NOTIFY_CC);
+  } catch (err) {
+    return { sent: false, reason: 'mail', error: String((err && err.message) || err) };
+  }
+}
+
+/* 입금 확인·수업 시작 시 학생 개인 이메일로 보내는 ‘샤온 멤버 필독 안내’.
+   · 관리자 화면에서 입금 확인을 누를 때 자동으로 부탁니다.
+   · 학생 이메일이 없으면 보내지 않고 이유를 돌려줍니다. */
+function sendStudentWelcome_(p) {
+  if (!checkAdmin_(p)) return { ok: false, error: 'admin_pin' };
+  var to = emailOk_(p.studentEmail);
+  if (!to) return { ok: false, error: 'no_email', message: '학생 이메일이 없어 안내 메일을 보내지 않았습니다. 수강생 정보에 이메일을 넣어 주세요.' };
+  var name = String(p.studentName || '수강생').slice(0, 40);
+  var teacher = String(p.teacherName || '').slice(0, 40);
+  var first = String(p.firstClass || '').slice(0, 80);
+  var subject = MAIL_TAG.lesson + ' 샤온 멤버로서 꼭 지켜 주세요 — 첫 수업 시작 안내';
+  var rules = [
+    ['① 수업 시작 5분 전 입장', '수업 시작 5분 전에 사이트 내장 수업방에 미리 들어와 주세요. 지각하거나 당일에 참석하지 못하면 수업 1회가 차감됩니다.'],
+    ['② 일정 변경은 24시간 전까지', '일정을 바꾸려면 수업 24시간 전까지 카카오톡 채널로 알려 주세요. 당일 취소는 불가(환불 없음)합니다.'],
+    ['③ 내장 수업방만 사용', '수업은 샤온 사이트의 내장 수업방으로만 진행합니다. 외부 앱(개인 카톡·줌·구글미트 등)이나 강사 개인 연락처 교환·직거래는 금지입니다.'],
+    ['④ 파닉스는 와우파닉스 종이책', '파닉스 단계는 『와우파닉스』 1~5권으로 수업합니다. 종이책 준비를 권장하며, 수업 화면·자료를 무단으로 저장·공유할 수 없습니다.'],
+    ['⑤ 레벨테스트 결과지 후 48시간', '무료 레벨테스트 결과지를 받은 뒤 48시간 이내에 등록해 주세요. 이후 재테스트는 유료(5,000원)입니다.']
+  ];
+  var text = subject + '\n\n' + name + ' 님, 샤온잉글리쉬 수업이 시작되었습니다. 샤온 멤버로서 아래를 꼭 지켜 주세요.\n\n' +
+    rules.map(function (r) { return r[0] + '\n· ' + r[1]; }).join('\n\n') +
+    '\n\n[수업방 입장] ' + SITE_URL + ' → 내 강의실 → 수업 시간에 ‘수업방 입장’을 누르면 사이트 안에서 바로 열립니다.' +
+    '\n[카톡 채널] ' + KAKAO_CHAT_URL + '\n' +
+    (teacher ? '\n담당 강사: ' + teacher : '') + (first ? '\n첫 수업: ' + first + ' (KST)' : '') +
+    '\n\n' + BRAND.ko + ' · ' + BRAND.email;
+  var bodyHtml = '<p style="margin:0 0 12px"><b>' + esc_(name) + '</b> 님, 샤온잉글리쉬 수업이 시작되었습니다. 샤온 멤버로서 아래를 꼭 지켜 주세요.</p>' +
+    '<table style="width:100%;border-collapse:collapse;font-size:14px">' +
+    rules.map(function (r) {
+      return '<tr><th style="text-align:left;padding:8px 10px 8px 0;color:#0f2547;font-weight:800;white-space:nowrap;vertical-align:top;border-bottom:1px solid #eef2f8">' +
+        esc_(r[0]) + '</th><td style="padding:8px 0;color:#41506b;border-bottom:1px solid #eef2f8;line-height:1.65">' + esc_(r[1]) + '</td></tr>';
+    }).join('') + '</table>' +
+    (teacher || first ? '<p style="margin:14px 0 0;color:#1c2740">' + (teacher ? '담당 강사 <b>' + esc_(teacher) + '</b>' : '') +
+      (first ? (teacher ? ' · ' : '') + '첫 수업 <b>' + esc_(first) + '</b> (KST)' : '') + '</p>' : '') +
+    '<div style="margin:16px 0 0;background:#f6f8fc;border-radius:12px;padding:14px 16px;color:#41506b">' +
+    '<b style="color:#0f2547">수업방 입장</b><br />' + SITE_URL + ' → <b>내 강의실</b> → 수업 시간에 ‘수업방 입장’을 누르면 사이트 안에서 바로 열립니다.<br />' +
+    '<b style="color:#0f2547">카카오톡 채널</b> <a href="' + KAKAO_CHAT_URL + '" style="color:#1d4f91">' + KAKAO_CHAT_URL + '</a></div>' +
+    '<p style="margin:12px 0 0;color:#8a6410;font-size:12.5px;background:#fff8ea;border:1px solid #f3e2bd;border-radius:10px;padding:9px 12px">' + REPORT_48H_KO + '</p>';
+  var mail = sendNoticeMail_(to, subject, text, bodyHtml, '내 강의실 열기', '');
+  return { ok: !!mail.sent, mail: mail };
+}
+
+/* 입금 확인·수업 시작 시 학생에게 보낼 문자/카톡용 안내문 — 관리자 화면 복사 버튼이 씁니다. */
+function studentWelcomeNote_(p) {
+  var name = String(p.studentName || '수강생');
+  var teacher = String(p.teacherName || '');
+  var first = String(p.firstClass || '');
+  return {
+    ok: true,
+    text: '[샤온잉글리쉬] ' + name + ' 님, 수업이 시작되었습니다. 샤온 멤버로서 꼭 지켜 주세요.\n' +
+      '① 수업 시작 5분 전 내장 수업방 입장 (지각·당일 불참 시 회차 차감)\n' +
+      '② 일정 변경은 24시간 전까지 카카오톡 채널로\n' +
+      '③ 샤온 내장 수업방만 사용 (외부 앱·강사 개인 연락처·직거래 금지)\n' +
+      '④ 파닉스는 와우파닉스 종이책 권장, 수업 화면·자료 무단 저장·공유 금지\n' +
+      '⑤ 레벨테스트 결과지 후 48시간 이내 미등록 시 재테스트 5,000원\n' +
+      (teacher ? '담당 강사: ' + teacher + '\n' : '') + (first ? '첫 수업: ' + first + ' (KST)\n' : '') +
+      '수업방: ' + SITE_URL + ' → 내 강의실\n카톡 채널: ' + KAKAO_CHAT_URL
+  };
 }
 
 function submitLevelTest_(p) {
@@ -840,7 +1265,9 @@ function submitLevelTest_(p) {
       note: String(p.note || '').slice(0, 500),
       updatedAt: nowIso_(),
       requestedTeacherId: requested ? String(requested.teacherId) : '',
-      requestedTeacherName: requested ? String(requested.name || '') : ''
+      requestedTeacherName: requested ? String(requested.name || '') : '',
+      /* 결과지 받을 학생 이메일 — 비어 있으면 강사가 결과지 화면에서 채울 수 있습니다. */
+      email: emailOk_(p.email || p.studentEmail)
     };
     append_('LevelTests', row);
 
@@ -930,18 +1357,37 @@ function teacherTests_(teacherId) {
     return String(l.matchedTeacherId) === String(teacherId) && ACTIVE_STATUS[String(l.status)];
   }).map(function (l) {
     var o = publicTest_(l);
-    o.contact = l.contact;
+    /* 강사 화면에는 학생 연락처·이메일을 내보내지 않습니다(직거래 방지).
+       결과지는 서버가 저장된 이메일로 보내므로 강사는 주소를 몰라도 됩니다. */
+    o.hasEmail = !!emailOk_(l.email);
+    o.reportSentAt = String(l.reportSentAt || '');
+    o.reportTo = String(l.reportTo || '');
+    o.report = parseReport_(l.reportJson);
     return o;
   });
+}
+
+/* 강사가 쓴 결과지(JSON) — 잘못된 값은 빈 객체로. */
+function parseReport_(v) {
+  if (!v) return null;
+  try {
+    var o = JSON.parse(String(v));
+    return (o && typeof o === 'object') ? o : null;
+  } catch (err) { return null; }
 }
 
 function teacherLogin_(p) {
   var t = findTeacherByLogin_(p.login, p.pin);
   if (!t) return { ok: false, error: 'login_or_pin', message: '강사 ID 또는 PIN이 맞지 않습니다.' };
+  /* 승인 전(대기)에도 로그인은 됩니다 — 포털에 ‘원장님 승인 대기’ 안내만 보이고
+     수업·레벨테스트·교재는 열리지 않습니다. (학생 연락처가 담긴 목록은 내보내지 않습니다.) */
   if (!isTrue_(t.approved)) {
     return {
-      ok: false, error: 'not_approved',
-      message: '아직 정식 등재가 완료되지 않은 강사입니다. 원장님께 등재를 요청해 주세요.'
+      ok: true, pending: true,
+      teacher: teacherView_(t),
+      bookings: [],
+      levelTests: [],
+      message: '원장님 승인 대기 중입니다. 승인되면 홈페이지·시간표에 노출되고 수업용 교재와 파닉스 수업가이드가 열립니다.'
     };
   }
   return {
@@ -955,7 +1401,9 @@ function teacherLogin_(p) {
 function teacherStatus_(p) {
   var t = findTeacherByLogin_(p.login, p.pin);
   if (!t) return { ok: false, error: 'login_or_pin' };
-  if (!isTrue_(t.approved)) return { ok: false, error: 'not_approved' };
+  if (!isTrue_(t.approved)) {
+    return { ok: true, pending: true, teacher: teacherView_(t), bookings: [], levelTests: [] };
+  }
   return {
     ok: true,
     teacher: teacherView_(t),
@@ -1187,8 +1635,8 @@ function sendMaterialMail_(p, row, book) {
   /* 파닉스 교재 배정·자료 안내에는 종이책 구매 링크를 함께 보냅니다. */
   var wantCoupang = !!(p.includeCoupang || (book && book.series === 'phonics'));
   var subject = ko
-    ? '[' + BRAND.ko + '] ' + student + ' 님 ' + what + '가 도착했습니다 — ' + material
-    : '[' + BRAND.en + '] ' + what + ' for ' + student + ' — ' + material;
+    ? MAIL_TAG.lesson + ' ' + student + ' 님 ' + what + '가 도착했습니다 — ' + material
+    : MAIL_TAG.lesson + ' ' + what + ' for ' + student + ' — ' + material;
   var body = ko
     ? '<p style="margin:0 0 10px">' + esc_(student) + ' 님, 안녕하세요.</p>' +
       '<p style="margin:0 0 10px">샤온잉글리쉬에서 ' + what + ' <b>' + esc_(material) + '</b>을(를) 올렸습니다.</p>' + note +
@@ -1322,7 +1770,13 @@ function teacherAuth_(p) {
 
 function bookCatalog_(p) {
   var t = teacherAuth_(p);
-  if (!t) return { ok: false, error: 'teacher_login' };
+  if (!t) {
+    var raw = findTeacherByLogin_(p.login, p.pin);
+    if (raw && !isTrue_(raw.approved)) {
+      return { ok: false, error: 'pending', message: '원장님 승인 후 수업용 교재와 파닉스 수업가이드가 열립니다.' };
+    }
+    return { ok: false, error: 'teacher_login' };
+  }
   var list = BOOK_CATALOG.map(function (b) {
     var f = null;
     try { f = bookFile_(b); } catch (err) { f = null; }
@@ -1356,7 +1810,13 @@ function getBookPdf_(p) {
     });
     if (owns && inBookings) { allowed = true; who = 'student'; }
   }
-  if (!allowed) return { ok: false, error: 'auth', message: '교재 열람 권한이 없습니다. 강사 로그인 또는 배정된 수강생으로 다시 들어와 주세요.' };
+  if (!allowed) {
+    var rawT = findTeacherByLogin_(p.login, p.pin);
+    if (rawT && !isTrue_(rawT.approved)) {
+      return { ok: false, error: 'pending', message: '원장님 승인 후 수업용 교재와 파닉스 수업가이드가 열립니다.' };
+    }
+    return { ok: false, error: 'auth', message: '교재 열람 권한이 없습니다. 강사 로그인 또는 배정된 수강생으로 다시 들어와 주세요.' };
+  }
 
   var file = bookFile_(book);
   if (!file) return { ok: false, error: 'file_missing', message: '교재 파일이 아직 드라이브 폴더에 없습니다. (' + book.fileName + ')' };
@@ -1410,8 +1870,8 @@ function sendLessonReview_(p) {
   }).join('');
   var starsText = stars ? ('★'.repeat(stars) + '☆'.repeat(5 - stars)) : '';
   var subject = ko
-    ? '[' + BRAND.ko + '] ' + student + ' 님 수업 리뷰 · 다음 수업 안내 (' + dateText + ')'
-    : '[' + BRAND.en + '] Class review & next lesson for ' + student + ' (' + dateText + ')';
+    ? MAIL_TAG.lesson + ' ' + student + ' 님 수업 리뷰 · 다음 수업 안내 (' + dateText + ')'
+    : MAIL_TAG.lesson + ' Class review & next lesson for ' + student + ' (' + dateText + ')';
 
   var html = '';
   if (ko) {
@@ -1545,7 +2005,10 @@ function adminGetInviteCode_(p) {
   return { ok: true, inviteCode: inviteCode_() };
 }
 
-/* 초대코드가 맞으면 바로 정식 강사(approved=TRUE)로 등재하고 그 강사를 돌려줍니다. */
+/* 초대코드가 맞으면 강사를 approved=FALSE(원장님 승인 대기)로 명부에 바로 올립니다.
+   · 관리자 화면(🧑‍🏫 강사 등재·대기)에 즉시 나타나고, 대표님이 [승인]을 눌러야
+     홈페이지 Best Teacher·레벨테스트/수강신청 시간표·수업용 교재가 열립니다.
+   · 등록되는 순간 대표님(TEACHER_NOTIFY_TO)께 알림 메일을 보냅니다(실패해도 등록은 그대로). */
 function inviteRegisterTeacher_(p) {
   if (codeKey_(p.code) !== inviteCode_()) return { ok: false, error: 'invite_code', message: '초대코드가 맞지 않습니다.' };
   var lock = LockService.getScriptLock();
@@ -1575,14 +2038,15 @@ function inviteRegisterTeacher_(p) {
     var row = {
       teacherId: teacherId,
       name: name,
-      email: '',
+      /* 이메일 — 승인 안내 메일을 보낼 주소(강사가 직접 적은 경우). */
+      email: String(p.email || '').trim().slice(0, 120),
       type: p.type || 'ph',
       subjects: list_(p.subjects).join(','),
       availableDays: Object.keys(av).map(Number).sort(function (a, b) { return a - b; }).join(','),
       availableSlots: Object.keys(allSlots).sort(function (a, b) { return toMin_(a) - toMin_(b); }).join(','),
       standby: isOn_(p.standby === undefined ? 'ON' : p.standby) ? 'ON' : 'OFF',
       pin: pin,
-      approved: true,
+      approved: false,
       activeCount: 0,
       createdAt: nowIso_(),
       login: login,
@@ -1590,7 +2054,7 @@ function inviteRegisterTeacher_(p) {
       phone: String(p.phone || '').slice(0, 30),
       availabilityJson: JSON.stringify(av),
       place: p.place || '',
-      note: '초대코드로 직접 등록',
+      note: '초대코드로 직접 등록 — 원장님 승인 대기',
       updatedAt: nowIso_(),
       photo: String(p.photo || '').slice(0, PHOTO_LIMIT),
       strengths: String(p.strengths || '').slice(0, 160),
@@ -1599,7 +2063,12 @@ function inviteRegisterTeacher_(p) {
     };
     append_('Teachers', row);
     var v = teacherView_(row);
-    return { ok: true, teacher: v, message: '초대코드 확인 — 정식 강사로 등록했습니다.' };
+    /* 대표님 알림 — 새 강사가 등록 대기로 들어왔다는 메일(레벨테스트 알림과 같은 방식). */
+    var notified = teacherPendingMail_(row, av);
+    return {
+      ok: true, pending: true, teacher: v, notify: notified,
+      message: '초대코드 확인 — 강사 등록을 접수했습니다. 원장님 승인 후 홈페이지와 시간표에 노출됩니다.'
+    };
   } finally {
     try { lock.releaseLock(); } catch (err) {}
   }
@@ -1626,6 +2095,9 @@ function adminState_(p) {
   var levelTests = readRows_('LevelTests').map(function (l) {
     var o = publicTest_(l);
     o.contact = l.contact;
+    o.email = l.email || '';
+    o.reportSentAt = l.reportSentAt || '';
+    o.reportTo = l.reportTo || '';
     o.requestedTeacherId = l.requestedTeacherId || '';
     o.requestedTeacherName = l.requestedTeacherName || '';
     return o;
@@ -1634,12 +2106,22 @@ function adminState_(p) {
   return {
     ok: true,
     teachers: teachers,
+    /* 승인 대기(approved=false) 명부 — 관리자 화면과 외부 감시(check.sh)가 바로 쓰도록 따로 내려줍니다. */
+    pendingTeachers: teachers.filter(function (t) { return !t.approved; }).map(function (t) {
+      return {
+        teacherId: t.teacherId, name: t.name, login: t.login, type: t.type,
+        email: t.email || '', phone: t.phone || '', kakaoId: t.kakaoId || '',
+        subjects: t.subjects || [], availableDays: t.availableDays || [], availableSlots: t.availableSlots || [],
+        createdAt: t.createdAt || '', approved: false
+      };
+    }),
     bookings: bookings,
     levelTests: levelTests,
     inviteCode: inviteCode_(),
     stats: {
       teachers: teachers.length,
       approved: teachers.filter(function (t) { return t.approved; }).length,
+      pending: teachers.filter(function (t) { return !t.approved; }).length,
       standby: teachers.filter(function (t) { return t.standby === 'ON' && t.approved; }).length,
       waiting: bookings.filter(function (b) { return b.status === 'waiting'; }).length,
       booked: bookings.filter(function (b) { return ACTIVE_STATUS[b.status]; }).length
@@ -1715,6 +2197,7 @@ function adminUpdateTeacher_(p) {
   if (!checkAdmin_(p)) return { ok: false, error: 'admin_pin' };
   var id = String(p.teacherId || '');
   if (!id) return { ok: false, error: 'teacherId required' };
+  var before = findTeacherById_(id);
   var patch = {};
   if (p.name !== undefined && String(p.name).trim()) patch.name = String(p.name).trim();
   if (p.email !== undefined) patch.email = String(p.email);
@@ -1757,7 +2240,14 @@ function adminUpdateTeacher_(p) {
   }
   var saved = updateById_('Teachers', 'teacherId', id, patch);
   if (!saved) return { ok: false, error: 'teacher not found' };
-  return { ok: true, teacher: teacherView_(saved) };
+  /* 승인 대기 → 승인으로 바뀌는 순간: 그 강사에게 교재·파닉스 수업가이드가 함께 열립니다
+     (교재는 teacherAuth_ 가 approved 만 확인 — 승인 즉시 일괄 개방).
+     대표님이 메일까지 보내길 고른 경우(notifyEmail)에만 승인 안내 메일을 보냅니다. */
+  var wasApproved = !!(before && isTrue_(before.approved));
+  var nowApproved = isTrue_(saved.approved);
+  var mail = null;
+  if (nowApproved && !wasApproved && p.notifyEmail) mail = teacherApprovalMail_(saved);
+  return { ok: true, teacher: teacherView_(saved), approved: nowApproved, mail: mail };
 }
 
 /* 관리자가 매칭 강사를 직접 바꾸거나(teacherId), 배정을 비웁니다(teacherId 없음). */
@@ -1828,13 +2318,14 @@ function setup() {
   var ss = getDb_();
   var info = ss.getSheetByName('안내');
   if (!info) info = ss.insertSheet('안내');
-  info.getRange(1, 1, 11, 2).setValues([
+  info.getRange(1, 1, 12, 2).setValues([
     ['샤온잉글리쉬 실시간 운영 DB', ''],
     ['만든 날', nowIso_()],
-    ['Teachers', '정식 강사 명부 — 관리자 화면에서 등재한 강사와 초대코드로 직접 등록한 강사(approved=TRUE)'],
+    ['Teachers', '강사 명부 — 관리자 화면에서 등재한 강사(approved=TRUE)와 초대코드로 직접 등록한 강사(승인 대기 approved=FALSE → 관리자 [승인] 후 홈페이지·시간표 노출)'],
     ['Bookings', '학생 수강 신청과 자동 매칭 결과 (status: matched 자동배정 / confirmed 관리자 확정 / waiting 매칭 대기 / cancelled)'],
     ['LevelTests', '무료 레벨테스트 신청과 자동 매칭 결과'],
     ['매칭 규칙', 'approved=TRUE + standby=ON + 강사유형 일치 + 분야 일치 + 희망 1·2·3순위 중 가능 시간 + 그 시간에 미배정 → 배정 건수(activeCount)가 가장 적은 강사'],
+    ['강사 승인', '초대코드로 등록하면 approved=FALSE(승인 대기)로 명부·관리자 화면에 바로 올라가고 대표님께 알림 메일이 갑니다. 관리자 화면 🧑‍🏫 강사 등재·대기에서 [✅ 승인]을 누르면 홈페이지·시간표 노출과 함께 수업용 교재(와우파닉스 1~5권)·파닉스 수업가이드가 일괄 개방됩니다.'],
     ['초대코드', inviteCode_() + ' — 지인 강사가 스스로 등록할 때 쓰는 코드(관리자 화면에서 변경)'],
     ['시간 기준', '모든 수업·대기 시간은 한국 시간(KST, UTC+9) 기준입니다.'],
     ['웹앱', '배포 > 웹앱 > 실행 계정: 나 / 액세스: 모든 사용자'],

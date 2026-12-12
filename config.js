@@ -179,6 +179,24 @@ window.TALKTALK = {
     defaultTo: '21:00'
   },
 
+  /* ------------------------------------------------------------------
+     📘 파닉스 수업가이드 (Phonics Teaching Guide)
+     · 강사 포털 → 📚 수업용 교재 맨 위 카드입니다.
+     · 대표님이 주시는 영문 수업가이드 파일(PDF)이나 링크를 url 에 넣으면
+       승인된 강사에게 바로 열립니다. 비워 두면 ‘준비 중’으로 나옵니다.
+     · 승인 전(approved=false) 강사에게는 교재와 함께 잠겨 있습니다.
+     ------------------------------------------------------------------ */
+  teachingGuide: {
+    title: 'Phonics Teaching Guide',
+    titleEn: 'Phonics Teaching Guide',
+    subtitle: '파닉스 수업가이드 — 수업 흐름·발음 포인트·활동 예시',
+    subtitleEn: 'Phonics teaching guide — lesson flow, sound points and activity ideas',
+    note: '와우파닉스 1~5권과 함께 쓰는 수업안내서입니다. 수업 중 화면으로 함께 펼쳐 두세요.',
+    noteEn: 'Use it alongside Wow! Phonics 1–5 — keep it open on screen during class.',
+    kind: 'pdf',        // 'pdf' | 'link' — 표시 배지에만 쓰입니다
+    url: ''             // 예) 드라이브 공유 링크 또는 사이트에 올린 PDF 주소
+  },
+
   /* 기간 할인 (months 개월 / discount 비율) */
   termOptions: [
     { months: 1, label: '1개월', labelEn: '1 month', discount: 0 },

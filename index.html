@@ -10,7 +10,7 @@
   <meta property="og:type" content="website" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23ff6a4d'/%3E%3Cpath d='M18 24h28a4 4 0 0 1 4 4v12a4 4 0 0 1-4 4H32l-8 7v-7h-6a4 4 0 0 1-4-4V28a4 4 0 0 1 4-4z' fill='white'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-  <link rel="stylesheet" href="styles.css?v=20261213f" />
+  <link rel="stylesheet" href="styles.css?v=20261213g" />
 
   <!-- 홈 화면 앱(PWA) -->
   <link rel="manifest" href="manifest.webmanifest" />
@@ -220,6 +220,7 @@
             <span class="sec-tag" data-en="How it works">수업 진행</span>
             <h2 data-en="Four steps from applying to your first class">신청부터 첫 수업까지 4단계</h2>
             <p data-en="The level test is free, and you can decide afterwards.">레벨테스트는 무료입니다. 상담 후 결정하셔도 됩니다.</p>
+            <p class="lt-48h" data-en="※ If you do not enroll within 48 hours after receiving your level test result, re-application requires a paid test (KRW 5,000).">※ 결과지 전송 후 48시간 이내 미등록 시 재신청은 유료 테스트(5,000원)로 진행됩니다.</p>
           </div>
           <ol class="steps">
             <li><span class="step-no">01</span><h3 data-en="Free level test">무료 레벨테스트</h3><p data-en="Leave up to three times that suit you and we confirm one within 24 hours. It takes about 15–20 minutes.">가능한 시간을 1·2·3순위로 남겨 주시면 24시간 안에 확정해 연락드립니다. 15~20분 정도 걸립니다.</p></li>
@@ -292,6 +293,27 @@
         </div>
       </section>
 
+      <!-- 학생 필독사항 (2026-12-13 대표님 지시) -->
+      <section class="section" id="member-rules">
+        <div class="wrap narrow">
+          <details class="member-rules" open>
+            <summary>
+              <span class="mr-ico">📌</span>
+              <span class="mr-title" data-en="ShaOn member guide (class rules)">샤온 멤버 필독사항 (수업 안내)</span>
+              <span class="mr-toggle" data-en="Open / close">접기 / 펼치기</span>
+            </summary>
+            <ol class="mr-list">
+              <li data-en-html="① Join the built-in classroom <b>5 minutes before</b> class — being late or missing the same day uses up one class credit.">① 수업 시작 <b>5분 전</b> 내장 수업방 미리 입장 (지각·당일 불참 시 회차 차감)</li>
+              <li data-en-html="② To change a time, message the KakaoTalk channel at least <b>24 hours before</b> the class.">② 일정 변경은 수업 <b>24시간 전</b>까지 카카오톡 채널로 사전 요청</li>
+              <li data-en-html="③ Use <b>only the ShaOn built-in classroom</b> — outside apps, teachers’ personal contacts and private deals are not allowed.">③ 반드시 <b>샤온 내장 수업방</b>만 이용 (외부 앱·강사 개인 연락처 교환/직거래 금지)</li>
+              <li data-en-html="④ For phonics, please have the <b>Wow! Phonics paper book</b>. Saving or sharing class screens and materials is not allowed.">④ 파닉스 단계 수강 시 <b>와우파닉스 종이책</b> 준비 권장, 수업 화면·자료 무단 저장/공유 금지</li>
+              <li data-en-html="⑤ If you do not enrol <b>within 48 hours</b> of receiving your free level test result, a retest is charged (KRW 5,000).">⑤ 무료 레벨테스트 결과지 수령 후 <b>48시간 이내</b> 미등록 시 재테스트 유료(5,000원)</li>
+            </ol>
+            <p class="mr-note" data-en="Questions? Message the KakaoTalk channel and we answer within a day.">문의는 카카오톡 채널로 남겨 주시면 하루 안에 답장드립니다. · <a class="kakao-link" data-kakao-channel href="https://pf.kakao.com/_WTkxmX" target="_blank" rel="noopener">카카오톡 채널</a></p>
+          </details>
+        </div>
+      </section>
+
       <!-- FAQ -->
       <section class="section" id="faq">
         <div class="wrap narrow">
@@ -350,6 +372,7 @@
           <div>
             <h2 data-en="Start with a free level test">첫 수업 전에, 무료로 레벨테스트부터</h2>
             <p data-en="Leave up to three times that suit you and we confirm one within 24 hours. No obligation.">영어울렁증? 샤온에서 해결하세요. 가능한 시간을 1·2·3순위로 남겨 주시면 24시간 안에 확정해 연락드립니다.</p>
+            <p class="lt-48h lt-48h-cta" data-en="※ If you do not enroll within 48 hours after receiving your level test result, re-application requires a paid test (KRW 5,000).">※ 결과지 전송 후 48시간 이내 미등록 시 재신청은 유료 테스트(5,000원)로 진행됩니다.</p>
           </div>
           <div class="cta-actions">
             <button class="btn btn-white btn-lg" data-action="leveltest" data-en="Book a free level test">무료 레벨테스트 신청</button>
@@ -437,7 +460,7 @@
   <div class="toast-wrap" id="toast-wrap" aria-live="polite"></div>
   <div id="modal-root"></div>
 
-  <script src="config.js?v=20261213f"></script>
-  <script src="app.js?v=20261213f"></script>
+  <script src="config.js?v=20261213g"></script>
+  <script src="app.js?v=20261213g"></script>
 </body>
 </html>
