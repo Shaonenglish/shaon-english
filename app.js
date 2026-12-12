@@ -370,7 +370,9 @@
   function bestModelFromTeacher(t) {
     if (!t) return null;
     const nm = t.name && typeof t.name === 'object' ? t.name : { ko: t.name || '', en: t.name || '' };
-    const pl = t.place && typeof t.place === 'object' ? (t.place.ko || t.place.en || '') : (t.place || '');
+    const pl = t.place && typeof t.place === 'object'
+      ? { ko: t.place.ko || t.place.en || '', en: t.place.en || t.place.ko || '' }
+      : { ko: t.place || '', en: t.place || '' };
     return {
       id: t.id || t.teacherId,
       login: t.login || '',
@@ -1295,6 +1297,7 @@
       const ty = teacherOf(t.type);
       const times = teacherTimesText(t);
       const strengths = bestTeacherStrengths(t);
+      const placeText = t.place ? (isEn() ? (t.place.en || t.place.ko) : (t.place.ko || t.place.en)) : '';
       const initial = (nm || '?').slice(0, 1);
       const photo = t.photo
         ? `<img src="${esc(t.photo)}" alt="${esc(nm)}" loading="lazy" />`
@@ -1311,7 +1314,7 @@
               ${times.length
                 ? times.map(l => `<span>${esc(l)}</span>`).join('')
                 : `<span>${L('가능 시간은 확정 후 안내드립니다.', 'Times are confirmed with you first.')}</span>`}
-              ${t.place ? `<em>${esc(t.place)}</em>` : ''}
+              ${placeText ? `<em>${esc(placeText)}</em>` : ''}
             </div>
             <button type="button" class="btn btn-primary bt-cta" data-bt-request="${esc(t.id)}">${L('무료 레벨테스트', 'Free level test')}</button>
           </div>
