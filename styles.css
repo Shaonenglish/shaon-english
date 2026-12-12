@@ -1381,7 +1381,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px;min-width:720px}
   transition:transform .2s ease,box-shadow .2s ease;
 }
 .bt-card:hover{transform:translateY(-4px);box-shadow:var(--shadow)}
-.bt-photo{position:relative;aspect-ratio:4/3.4;background:linear-gradient(135deg,#f4f6fd,#fff3ee);overflow:hidden}
+.bt-photo{position:relative;aspect-ratio:1/1;background:linear-gradient(135deg,#f4f6fd,#fff3ee);overflow:hidden}
 .bt-photo img{width:100%;height:100%;object-fit:cover;object-position:center top}
 .bt-initials{
   position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
