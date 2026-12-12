@@ -197,6 +197,8 @@
     const t = CFG.termOptions.find(x => x.months === months);
     return t ? Math.round(t.discount * 100) : 0;
   }
+  /* 요일 값이 실제로 골라졌는지 — 일요일은 0이라 거짓으로 보이므로 따로 판단합니다. */
+  function hasDay(v) { return v !== '' && v !== null && v !== undefined && !Number.isNaN(Number(v)); }
   function weekdayLabel(wd) {
     const w = CFG.weekdays.find(x => x.value === Number(wd));
     if (!w) return '-';
@@ -212,6 +214,16 @@
   function typeName(t) { return t ? bi(t, 'name') : ''; }
   function lengthLabel(len) { return bi(len, 'label'); }
   function termLabel(t) { return bi(t, 'label'); }
+  function subjectIdsOf(e) {
+    if (!e) return [];
+    if (Array.isArray(e.subjectIds) && e.subjectIds.length) return e.subjectIds.slice();
+    return e.subjectId ? [e.subjectId] : [];
+  }
+  function subjectNameOfId(id, custom) {
+    if (id === 'etc') return custom || L('기타', 'Other');
+    const s = CFG.subjects.find(x => x.id === id);
+    return s ? bi(s, 'name') : (id || '');
+  }
   function subjectOf(e) {
     const s = CFG.subjects.find(x => x.id === e.subjectId);
     if (s) return s;
@@ -219,13 +231,17 @@
   }
   function subjectText(e) {
     if (!e) return '';
-    const s = CFG.subjects.find(x => x.id === e.subjectId);
-    if (e.subjectId === 'etc') return `${L('기타', 'Other')} · ${e.subjectName || L('직접 작성', 'written by student')}`;
-    return s ? bi(s, 'name') : (e.subjectName || '');
+    const ids = subjectIdsOf(e);
+    if (!ids.length) return e.subjectName || '';
+    const names = ids.map(id => subjectNameOfId(id, e.subjectName));
+    return names.join(' · ');
   }
   function isKoreanSubject(id) {
-    const s = CFG.subjects.find(x => x.id === id);
-    return !!(s && s.korean);
+    const list = Array.isArray(id) ? id : [id];
+    return list.some(x => {
+      const s = CFG.subjects.find(y => y.id === x);
+      return !!(s && s.korean);
+    });
   }
   function teacherTypesFor(subjectId) {
     const all = CFG.teacherTypes;
@@ -238,11 +254,11 @@
   function minutesOf(e) { return Number(e && e.minutes) || CFG.rules.lessonMinutes; }
   function prefsOf(e) {
     const list = (e && Array.isArray(e.prefs) && e.prefs.length) ? e.prefs : (e && e.fixed ? [e.fixed] : []);
-    return list.filter(p => p && p.weekday && p.time);
+    return list.filter(p => p && hasDay(p.weekday) && p.time);
   }
   function prefLabel(p) { return `${weekdayLabel(p.weekday)} ${fmtTime(p.time)}`; }
   function prefRows(list) {
-    return (list || []).map((p, i) => ({ ...p, rank: i + 1 })).filter(p => p && p.weekday && p.time);
+    return (list || []).map((p, i) => ({ ...p, rank: i + 1 })).filter(p => p && hasDay(p.weekday) && p.time);
   }
   function prefSummary(e) {
     const list = prefsOf(e);
@@ -282,7 +298,7 @@
   /* 요일·시간 가능 시간 — state.teachers[].availability = { '1': ['10:00', ...], ... } */
   function buildAvailability(tpl) {
     const out = {};
-    const weekdays = (tpl && tpl.weekdays) || [1, 2, 3, 4, 5, 6];
+    const weekdays = (tpl && tpl.weekdays) || [0, 1, 2, 3, 4, 5, 6];
     const from = toMin((tpl && tpl.from) || '10:00');
     const to = toMin((tpl && tpl.to) || '21:00');
     weekdays.forEach(wd => { out[wd] = timeSlots().filter(t => toMin(t) >= from && toMin(t) <= to); });
@@ -329,7 +345,17 @@
 
   /* 정산 — 회차 수강료(studentRate)와 강사 기준 페이(baseRate)를 구분해 기록합니다. */
   function lessonFee(e) { return rateFor(minutesOf(e), teacherIdOf(e)); }
-  function teacherBasePay(t, minutes) { return Number((t && t.pay && t.pay[Number(minutes)]) || 0); }
+  /* 강사 유형별 지급 페이 — 수강료(config.js teacherTypes[].rate)와 별개인 강사 페이표입니다. */
+  function payOfType(typeId, minutes) {
+    const p = ((CFG.live || {}).payByType || {})[typeId] || {};
+    return Number(p[Number(minutes)] || 0);
+  }
+  function teacherBasePay(t, minutes) {
+    const own = Number((t && t.pay && t.pay[Number(minutes)]) || 0);
+    if (own) return own;
+    /* 강사 정보에 페이가 비어 있으면 같은 유형의 페이표를 씁니다. 수강료로 계산하지 않습니다. */
+    return (t && t.type) ? payOfType(t.type, minutes) : 0;
+  }
   function settlementOfBooking(id) { return (state.settlements || []).find(s => s.bookingId === id); }
   function addSettlement(rec) {
     const s = { id: uid('st'), createdAt: new Date().toISOString(), deduction: 0, couponAmount: 0, note: '', ...rec };
@@ -346,7 +372,7 @@
       if (!e) return;
       const t = teacherOfEnrollment(e);
       const fee = lessonFee(e);
-      const base = teacherBasePay(t, minutesOf(e)) || Math.round(fee * 0.7);
+      const base = teacherBasePay(t, minutesOf(e));
       const pay = Math.round(base * CFG.payroll.normalPayRate);
       addSettlement({
         bookingId: b.id, enrollmentId: e.id, teacherId: t ? t.id : '', date: b.date, time: b.time,
@@ -368,7 +394,15 @@
     const cfgTeacher = id => CFG.teachers.find(t => t.id === id) || null;
     s.teachers.forEach(t => {
       const c = cfgTeacher(t.id);
-      if (!c) return;
+      if (!c) {
+        /* 설정에 없는 강사(서버·초대 등록)도 유형별 페이표가 비어 있으면 반드시 채웁니다. */
+        const base = t.type ? { 30: payOfType(t.type, 30), 50: payOfType(t.type, 50) } : null;
+        if (base && (!t.pay || !Number(t.pay[30]) || !Number(t.pay[50]))) {
+          t.pay = { ...(t.pay || {}), ...base };
+          changed = true;
+        }
+        return;
+      }
       const minutes = Object.keys(c.pay || {});
       const same = minutes.every(m => Number((t.pay || {})[m]) === Number(c.pay[m]));
       if (!same) { t.pay = { ...(t.pay || {}), ...c.pay }; changed = true; }
@@ -419,6 +453,7 @@
       availLegend: '초록색 = 수업 가능 시간 · 회색 = 수업 불가',
       availSummary: '주 {n}칸 가능', availNote: '수업은 30분 단위로 열립니다. 50분 수업은 시작 시간부터 50분이 모두 가능해야 예약됩니다.',
       payTitle: '페이 정산서 (Payroll / Settlement)', month: '정산 월',
+      payBasis: '내 페이 기준', payBasisNote: '아래 금액은 모두 강사님께 지급되는 페이입니다. 수강료(회차 수강료)는 강사 화면에 표시하지 않습니다.',
       payNormal: '정상 수업 지급', payStudentLate: '학생 당일취소 50% 지급', payDeduction: '공제', payTotal: '이번 달 정산액', payCount: '건',
       payTable: '건별 정산 내역', date: '날짜', type: '구분', studentRate: '회차 수강료', baseRate: '기준 페이', payRate: '지급률', payout: '지급액', net: '정산액', note: '비고',
       payEmpty: '이 달의 정산 내역이 없습니다.',
@@ -472,6 +507,7 @@
       availLegend: 'Green = available · Grey = unavailable',
       availSummary: '{n} slots available per week', availNote: 'Slots are 30 minutes. A 50-minute class needs the whole 50 minutes to be available.',
       payTitle: 'Payroll / Settlement', month: 'Month',
+      payBasis: 'My pay rate', payBasisNote: 'Every amount below is what you are paid. The student’s lesson fee is not shown on the teacher screens.',
       payNormal: 'Regular classes paid', payStudentLate: 'Student late cancel (50%)', payDeduction: 'Deductions', payTotal: 'Monthly total payout', payCount: ' classes',
       payTable: 'Settlement details', date: 'Date', type: 'Type', studentRate: 'Lesson fee', baseRate: 'Base pay', payRate: 'Rate', payout: 'Payout', net: 'Net', note: 'Note',
       payEmpty: 'No settlement records for this month.',
@@ -614,11 +650,13 @@
   let session = null;
   const emptyPrefs = () => [{ weekday: '', time: '' }, { weekday: '', time: '' }, { weekday: '', time: '' }];
   const applyState = {
-    step: 1, subjectId: 'conv', subjectCustom: '', minutes: CFG.rules.lessonMinutes,
+    step: 1, subjectId: 'conv', subjectIds: ['conv'], subjectCustom: '', minutes: CFG.rules.lessonMinutes,
     weekly: 2, months: 1, teacherType: CFG.defaultTeacherType, prefs: emptyPrefs(), student: {}
   };
   function resetApply() {
     applyState.step = 1;
+    applyState.subjectIds = ['conv'];
+    applyState.subjectId = 'conv';
     applyState.subjectCustom = '';
     applyState.prefs = emptyPrefs();
     applyState.student = {};
@@ -643,11 +681,19 @@
   function applyTotal() {
     return Math.max(0, priceFor(applyState.weekly, applyState.months, applyState.minutes, applyState.teacherType) - applyDiscount());
   }
+  /* 수강 신청에서 고른 분야 이름들 — 여러 개면 ‘ · ’로 이어 보여 줍니다. */
+  function applySubjectText() {
+    const ids = applyState.subjectIds || [];
+    if (!ids.length) return '';
+    const custom = applyState.subjectCustom || L('기타 (직접 작성)', 'Other (write your own)');
+    return ids.map(id => subjectNameOfId(id, custom)).join(' · ');
+  }
   let homeTerm = 1;
   let homeTeacher = CFG.defaultTeacherType;
   let myTab = 'dashboard';
   let adminTab = 'payments';
   let adminSettleMonth = '';
+  let adminFileEnroll = '';
   let bookingDate = null;
   let makeupMode = false;
   let teacherTab = 'today';
@@ -856,6 +902,7 @@
       teachers: CFG.teachers.map(t => ({ ...t, availability: buildAvailability(t.availabilityTemplate), policyAgreedAt: t.id === 't_maria' ? now : null })),
       coupons: [],
       settlements: [],
+      files: [],
       enrollments: [e1, e2, p1, p2, clara.enrollment],
       bookings,
       levelTests: [
@@ -933,6 +980,8 @@
         try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) { console.warn(e); }
       }
     }
+    /* 2026-12-12 학습자료(파일) 목록을 담을 자리 —예전 저장값에는 없으므로 비어 있으면 만듭니다. */
+    if (!Array.isArray(s.files)) { s.files = []; try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) { console.warn(e); } }
     if (syncPayTable(s)) { try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) { console.warn(e); } }
     return s;
   }
@@ -1157,12 +1206,9 @@
       view.innerHTML = renderApplyDone();
       return;
     }
-    const types = teacherTypesFor(applyState.subjectId);
+    const types = teacherTypesFor(applyState.subjectIds);
     if (!types.some(t => t.id === applyState.teacherType)) applyState.teacherType = types[0].id;
-    const subject = CFG.subjects.find(s => s.id === applyState.subjectId) || CFG.subjects[0];
-    const subjectName = subject.id === 'etc'
-      ? (applyState.subjectCustom || L('기타 (직접 작성)', 'Other (write your own)'))
-      : bi(subject, 'name');
+    const subjectName = applySubjectText();
     const total = applyTotal();
     const discount = applyDiscount();
     const credits = creditsFor(applyState.weekly, applyState.months);
@@ -1226,15 +1272,16 @@
     const main = $('#apply-main');
     if (!main) return;
     if (applyState.step === 1) {
-      const subject = CFG.subjects.find(s => s.id === applyState.subjectId) || CFG.subjects[0];
-      const types = teacherTypesFor(applyState.subjectId);
+      const types = teacherTypesFor(applyState.subjectIds);
       if (!types.some(t => t.id === applyState.teacherType)) applyState.teacherType = types[0].id;
+      const pickedEtc = applyState.subjectIds.indexOf('etc') >= 0;
       main.innerHTML = `
         <div class="panel panel-pad">
-          <h2 style="font-size:17px;margin-bottom:14px">1. ${L('수업 분야', 'Subject')} <span class="req">*</span></h2>
+          <h2 style="font-size:17px;margin-bottom:4px">1. ${L('수업 분야', 'Subject')} <span class="req">*</span></h2>
+          <p style="font-size:13px;color:var(--muted);margin-bottom:14px">${L('여러 분야를 함께 고르셔도 됩니다. (한 개 이상)', 'You can pick more than one subject — choose at least one.')}</p>
           <div class="choose-plans">
             ${CFG.subjects.map(s => `
-              <div class="choose-plan ${s.id === applyState.subjectId ? 'on' : ''}" data-pick-subject="${s.id}">
+              <div class="choose-plan ${applyState.subjectIds.indexOf(s.id) >= 0 ? 'on' : ''}" data-pick-subject="${s.id}" role="checkbox" aria-checked="${applyState.subjectIds.indexOf(s.id) >= 0 ? 'true' : 'false'}" tabindex="0">
                 <span class="cp-emoji">${s.emoji}</span>
                 <div>
                   <strong>${esc(bi(s, 'name'))}${s.korean ? `<span class="badge badge-mint" style="margin-left:6px">${L('한국어', 'Korean')}</span>` : ''}</strong>
@@ -1244,16 +1291,17 @@
                 <span class="cp-radio"></span>
               </div>`).join('')}
           </div>
-          ${subject.custom ? `
+          ${pickedEtc ? `
             <div class="field" style="margin-top:14px">
-              <label>${esc(isEn() ? (subject.customLabelEn || 'Subject (write your own)') : (subject.customLabel || '수업 분야 직접 작성'))} <span class="req">*</span></label>
+              <label>${esc(L('수업 분야 직접 작성', 'Subject (write your own)'))} <span class="req">*</span></label>
               <input id="f-subject-custom" type="text" placeholder="${L('예) 비즈니스 이메일, 내신 서술형 대비', 'e.g. business email, K-drama conversation')}" value="${esc(applyState.subjectCustom || '')}" />
             </div>` : ''}
+          <p class="note-line" style="margin-top:12px">${L('선택한 분야', 'Selected')}: <b>${esc(applySubjectText() || L('아직 없음', 'none yet'))}</b></p>
         </div>
         <div class="panel panel-pad">
           <h2 style="font-size:17px;margin-bottom:4px">2. ${L('강사 유형', 'Teacher')} <span class="req">*</span></h2>
           <p style="font-size:13px;color:var(--muted);margin-bottom:14px">${L('강사 유형에 따라 회당 단가가 다릅니다. 수업 내용·교재는 같습니다.', 'The rate per class depends on the teacher type. Class content and materials are the same.')}</p>
-          ${isKoreanSubject(applyState.subjectId) ? `<p class="note-line" style="margin-bottom:12px">🇰🇷 ${esc(isEn() ? CFG.notes.koreanClassEn : CFG.notes.koreanClass)}</p>` : ''}
+          ${isKoreanSubject(applyState.subjectIds) ? `<p class="note-line" style="margin-bottom:12px">🇰🇷 ${esc(isEn() ? CFG.notes.koreanClassEn : CFG.notes.koreanClass)}</p>` : ''}
           <div class="opt-row">
             ${types.map(t => `
               <button type="button" class="opt ${applyState.teacherType === t.id ? 'on' : ''}" data-pick-teacher="${t.id}">
@@ -1300,12 +1348,21 @@
         </div>`;
 
       const grabCustom = () => { const el = $('#f-subject-custom'); if (el) applyState.subjectCustom = el.value.trim(); };
-      $$('[data-pick-subject]').forEach(el => el.addEventListener('click', () => {
+      /* 분야는 여러 개를 고를 수 있습니다. 다시 누르면 빠집니다. */
+      const toggleSubject = id => {
         grabCustom();
-        applyState.subjectId = el.dataset.pickSubject;
-        const list = teacherTypesFor(applyState.subjectId);
+        const i = applyState.subjectIds.indexOf(id);
+        if (i >= 0) applyState.subjectIds.splice(i, 1);
+        else applyState.subjectIds.push(id);
+        applyState.subjectIds = CFG.subjects.map(s => s.id).filter(x => applyState.subjectIds.indexOf(x) >= 0);
+        applyState.subjectId = applyState.subjectIds[0] || '';
+        const list = teacherTypesFor(applyState.subjectIds);
         if (!list.some(t => t.id === applyState.teacherType)) applyState.teacherType = list[0].id;
         renderApply();
+      };
+      $$('[data-pick-subject]').forEach(el => el.addEventListener('click', () => toggleSubject(el.dataset.pickSubject)));
+      $$('[data-pick-subject]').forEach(el => el.addEventListener('keydown', ev => {
+        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggleSubject(el.dataset.pickSubject); }
       }));
       $$('[data-pick-teacher]').forEach(el => el.addEventListener('click', () => {
         grabCustom();
@@ -1329,7 +1386,11 @@
       }));
       $('#apply-next1').addEventListener('click', () => {
         grabCustom();
-        if (applyState.subjectId === 'etc' && applyState.subjectCustom.length < 2) {
+        if (!applyState.subjectIds.length) {
+          toast(L('수업 분야를 하나 이상 골라 주세요.', 'Please choose at least one subject.'), 'err');
+          return;
+        }
+        if (applyState.subjectIds.indexOf('etc') >= 0 && applyState.subjectCustom.length < 2) {
           const f = $('#f-subject-custom')?.closest('.field');
           if (f) f.classList.add('err');
           toast(L('기타 분야에 수업 내용을 적어 주세요.', 'Please describe the subject you want.'), 'err');
@@ -1407,9 +1468,10 @@
         const box = $('#pref-avail-' + i);
         if (!box) return;
         const wSel = $('#f-pref-w' + i), tSel = $('#f-pref-t' + i);
-        const wd = Number(wSel && wSel.value), time = tSel && tSel.value;
+        const wd = wSel && wSel.value !== '' ? Number(wSel.value) : '';
+        const time = tSel && tSel.value;
         const t = teacherPicker(applyState.teacherType);
-        if (!t || !wd || !time) { box.textContent = ''; box.className = 'pref-avail'; return; }
+        if (!t || !hasDay(wd) || !time) { box.textContent = ''; box.className = 'pref-avail'; return; }
         const ok = teacherFreeForWeekday(t, wd, time, applyState.minutes);
         box.textContent = ok ? L('✓ 강사 가능', '✓ available') : L('강사 불가 시간', 'teacher unavailable');
         box.className = `pref-avail ${ok ? 'ok' : 'no'}`;
@@ -1418,7 +1480,7 @@
         const wSel = $('#f-pref-w' + i), tSel = $('#f-pref-t' + i);
         if (!wSel || !tSel) return;
         const sync = () => {
-          applyState.prefs[i] = { weekday: Number(wSel.value) || '', time: tSel.value };
+          applyState.prefs[i] = { weekday: wSel.value === '' ? '' : Number(wSel.value), time: tSel.value };
           paintPrefAvail(i);
         };
         wSel.addEventListener('change', sync);
@@ -1440,8 +1502,7 @@
       const total = applyTotal();
       const discount = applyDiscount();
       const s = applyState.student;
-      const subject = CFG.subjects.find(x => x.id === applyState.subjectId) || CFG.subjects[0];
-      const subjectName = subject.id === 'etc' ? (applyState.subjectCustom || L('기타', 'Other')) : bi(subject, 'name');
+      const subjectName = applySubjectText();
       main.innerHTML = `
         ${changePolicyBox(L('입금 후에는 수업 하루 전까지 ‘내 강의실 → 수업 예약’에서 강사 가능 시간표를 보고 다른 요일·시간을 클릭해 변경해 주세요.',
           'After paying, you can change a class up to one day before it starts: My Classroom → Book a class, check the teacher’s available times and click another day and time.'))}
@@ -1502,7 +1563,7 @@
     s.note = val('f-note');
     if ($('#f-pref-w0')) {
       applyState.prefs = [0, 1, 2].map(i => ({
-        weekday: Number(val('f-pref-w' + i)) || '',
+        weekday: val('f-pref-w' + i) === '' ? '' : Number(val('f-pref-w' + i)),
         time: val('f-pref-t' + i)
       }));
     }
@@ -1529,14 +1590,14 @@
     if (marks.length) { toast(L('필수 항목을 확인해 주세요.', 'Please check the required fields.'), 'err'); return false; }
 
     const first = applyState.prefs[0];
-    if (!first.weekday || !first.time) { toast(L('1순위 희망 요일과 시간을 골라 주세요.', 'Please choose a day and time for your first choice.'), 'err'); return false; }
+    if (!hasDay(first.weekday) || !first.time) { toast(L('1순위 희망 요일과 시간을 골라 주세요.', 'Please choose a day and time for your first choice.'), 'err'); return false; }
     const allowed = slotsFor(applyState.minutes);
     if (applyState.prefs.some(p => p.time && !allowed.includes(p.time))) {
       toast(L(`${applyState.minutes}분 수업은 늦어도 ${fmtTime(allowed[allowed.length - 1])}에 시작합니다. 희망 시간을 다시 골라 주세요.`,
         `A ${applyState.minutes}-minute class starts no later than ${fmtTime(allowed[allowed.length - 1])}. Please choose another time.`), 'err');
       return false;
     }
-    const halfFilled = applyState.prefs.some((p, i) => i > 0 && ((p.weekday && !p.time) || (!p.weekday && p.time)));
+    const halfFilled = applyState.prefs.some((p, i) => i > 0 && ((hasDay(p.weekday) && !p.time) || (!hasDay(p.weekday) && p.time)));
     if (halfFilled) { toast(L('2·3순위는 요일과 시간을 함께 골라 주세요.', 'For the second and third choices, please choose both the day and the time.'), 'err'); return false; }
     const filled = prefRows(applyState.prefs);
     const keys = filled.map(p => `${p.weekday}|${p.time}`);
@@ -1546,15 +1607,19 @@
 
   function submitApplication() {
     const s = applyState.student;
-    const subject = CFG.subjects.find(x => x.id === applyState.subjectId) || CFG.subjects[0];
-    const subjectName = subject.id === 'etc' ? (applyState.subjectCustom || '기타') : subject.name;
+    const subjectIds = (applyState.subjectIds || []).slice();
+    const subjectNames = subjectIds.map(id => subjectNameOfId(id, applyState.subjectCustom || '기타'));
+    const subjectName = subjectNames.join(', ');
+    const subjectId = subjectIds[0] || 'conv';
     const usableCoupons = applyState.useCoupon ? applyCoupons() : [];
     const couponDiscount = usableCoupons.reduce((n, c) => n + Number(c.amount || 0), 0);
     const assignedTeacher = teacherPicker(applyState.teacherType);
     const e = {
       id: uid('en'),
       code: `TT-${String(new Date().getFullYear()).slice(2)}${pad2(new Date().getMonth() + 1)}-${String(state.enrollments.length + 1).padStart(3, '0')}`,
-      subjectId: subject.id,
+      subjectId: subjectId,
+      subjectIds: subjectIds,
+      subjectNames: subjectNames,
       subjectName,
       teacherType: applyState.teacherType,
       teacherTypeName: teacherOf(applyState.teacherType).name,
@@ -1700,6 +1765,17 @@
           const codeInput = $('#inv-code', el);
           if (codeInput) codeInput.addEventListener('input', () => { inviteDraft = codeInput.value; });
           $('#invite-form', el).addEventListener('submit', ev => { ev.preventDefault(); submitInviteRegistration(el); });
+          /* 강사 유형을 바꾸면 지급 페이(수강료가 아닌 강사 페이)를 바로 보여 줍니다. */
+          const typeSel = $('#inv-type', el);
+          const payHint = $('#inv-pay', el);
+          if (typeSel && payHint) {
+            const paintPay = () => {
+              const ty = typeSel.value;
+              payHint.textContent = `${L('페이', 'Pay')} 30${L('분', ' min')} ${won(payOfType(ty, 30))} · 50${L('분', ' min')} ${won(payOfType(ty, 50))}`;
+            };
+            typeSel.addEventListener('change', paintPay);
+            paintPay();
+          }
           return;
         }
         $('#teacher-form', el).addEventListener('submit', async ev => {
@@ -1857,6 +1933,7 @@
           </div>
           <div class="field"><label>${L('강사 유형', 'Teacher type')}</label>
             <select id="inv-type">${CFG.teacherTypes.map(tt => `<option value="${esc(tt.id)}">${esc(typeName(tt))}</option>`).join('')}</select>
+            <span class="hint" id="inv-pay">${L('페이', 'Pay')} 30분 ${won(payOfType('ph', 30))} · 50분 ${won(payOfType('ph', 50))}</span>
           </div>
         </div>
         <div class="field full">
@@ -2192,6 +2269,7 @@
               ${menuBtn('pass', '🎟️', L('내 수강권', 'My credits'))}
               ${menuBtn('coupons', '🎫', L('할인 쿠폰함', 'Coupons'), unusedCouponsOf(e).length)}
               ${menuBtn('books', '📚', L('내 교재', 'My textbooks'), assignedBooks(e).length)}
+              ${menuBtn('files', '📎', L('학습자료', 'Materials'), filesOf(e).length)}
               ${menuBtn('profile', '👤', L('내 정보', 'My details'))}
               <button class="mp-logout" data-action="logout">${L('로그아웃', 'Log out')}</button>
             </div>
@@ -2214,12 +2292,14 @@
     else if (myTab === 'pass') body.innerHTML = renderPassTab(e);
     else if (myTab === 'coupons') body.innerHTML = renderCouponsTab(e);
     else if (myTab === 'books') body.innerHTML = renderBooksTab(e);
+    else if (myTab === 'files') body.innerHTML = renderFilesTab(e);
     else if (myTab === 'profile') body.innerHTML = renderProfileTab(e);
     else body.innerHTML = renderDashboard(e);
 
     wireLessonActions(e);
     if (myTab === 'booking') wireBooking(e);
     if (myTab === 'books') wireBookOpen();
+    if (myTab === 'files') { wireFilePanels($('#mp-body'), ''); livePullStudentFiles(e); }
   }
 
   function wireBookOpen() {
@@ -2650,6 +2730,22 @@
     return (e.assignedTextbooks || []).map(bookById).filter(Boolean);
   }
 
+  /* 수강생 — 내 수업 → 학습자료 (강사·관리자가 올린 파일 내려받기) */
+  function renderFilesTab(e) {
+    const list = filesOf(e);
+    return `
+      <div class="panel panel-pad">
+        <div class="book-hd">
+          <div>
+            <h2 style="font-size:17px">${L('학습자료 · 숙제', 'Materials & homework')}</h2>
+            <p style="font-size:13px;color:#6b7891;margin-top:4px">${L('선생님이 올려 주신 학습자료와 숙제입니다. ‘내려받기’를 누르면 바로 열립니다.', 'Materials and homework from your teacher. Press Download to open it.')}</p>
+          </div>
+          <span class="badge badge-gray">${list.length}${L('개', ' files')}</span>
+        </div>
+        ${fileListHTML(list, 'student')}
+      </div>`;
+  }
+
   function renderBooksTab(e) {
     const books = assignedBooks(e);
     return `
@@ -2983,6 +3079,7 @@
             ${teacherTabBtn('today', '📅', T('tabToday'))}
             ${teacherTabBtn('avail', '🕒', T('tabAvail'))}
             ${teacherTabBtn('pay', '💰', T('tabPay'))}
+            ${teacherTabBtn('files', '📎', L('학습자료', 'Materials'))}
             ${teacherTabBtn('policy', '📄', T('tabPolicy'))}
           </div>
         </div>
@@ -3002,12 +3099,14 @@
     if (teacherTab === 'live') return teacherLiveTab(t);
     if (teacherTab === 'avail') return teacherAvailTab(t);
     if (teacherTab === 'pay') return teacherPayTab(t);
+    if (teacherTab === 'files') return teacherFilesTab(t);
     if (teacherTab === 'policy') return teacherPolicyTab(t);
     return teacherTodayTab(t);
   }
 
   function wireTeacher(t) {
     if (teacherTab === 'live') { wireTeacherLive(t); liveStartTeacherPoll(); }
+    if (teacherTab === 'files') wireFilePanels($('#view-teacher'), isEn() ? 'Teacher' : '강사');
     $$('[data-tteacher-tab]').forEach(b => b.addEventListener('click', () => { teacherTab = b.dataset.tteacherTab; renderTeacher(); }));
     $$('[data-tlang]').forEach(b => b.addEventListener('click', () => {
       setLang(b.dataset.tlang === 'en' ? 'en' : 'ko');
@@ -3230,6 +3329,8 @@
     const total = sumPay(rows) - sumDed(rows);
     const typeLabel = r => r.type === 'student_late_cancel' ? T('payStudentLateRow') : r.type === 'teacher_late_cancel' ? T('payTeacherLateRow') : T('payNormalRow');
     const rateText = r => r.type === 'teacher_late_cancel' ? '0%' : `${Math.round(Number(r.payRate || 0) * 100)}%`;
+    /* 기준 페이는 저장값 대신 지금 config 의 강사 페이 표를 씁니다(수강료가 섞여 보이지 않게). */
+    const baseOf = r => teacherBasePay(t, r.minutes) || Number(r.baseRate || 0);
     const monthOptions = months.length ? months : [teacherMonth];
 
     return `
@@ -3246,20 +3347,24 @@
           <div class="tp-kpi"><span>${T('payDeduction')}</span><strong style="color:${sumDed(rows) ? '#cf3b3b' : 'inherit'}">${sumDed(rows) ? '−' : ''}${money(sumDed(rows))}</strong><small>${tcRows.length}${classSuffix(tcRows.length)}</small></div>
           <div class="tp-kpi total"><span>${T('payTotal')}</span><strong>${money(total)}</strong></div>
         </div>
+        <div class="pay-basis">
+          <div><span>${T('payBasis')}</span><strong>30${L('분 ', ' min ')}${money(teacherBasePay(t, 30))} · 50${L('분 ', ' min ')}${money(teacherBasePay(t, 50))}</strong></div>
+          <p>${T('payBasisNote')}</p>
+        </div>
       </div>
 
       <div class="panel">
         <div class="panel-head"><div><h2>${T('payTable')}</h2><p>${teacherMonth.replace('-', '. ')}</p></div><span class="badge badge-gray">${rows.length}${classSuffix(rows.length)}</span></div>
         <div class="table-wrap">
           <table class="tbl tp-tbl" style="min-width:760px">
-            <thead><tr><th>${T('date')}</th><th>${T('type')}</th><th>${T('student')}</th><th>${T('studentRate')}</th><th>${T('payRate')}</th><th>${T('payout')}</th><th>${T('payDeduction')}</th><th>${T('net')}</th></tr></thead>
+            <thead><tr><th>${T('date')}</th><th>${T('type')}</th><th>${T('student')}</th><th>${T('baseRate')}</th><th>${T('payRate')}</th><th>${T('payout')}</th><th>${T('payDeduction')}</th><th>${T('net')}</th></tr></thead>
             <tbody>
               ${rows.length ? rows.map(r => `
                 <tr>
                   <td>${fmtDateLang(r.date)}<span class="sub">${fmtTimeLang(r.time)}</span></td>
                   <td><span class="badge ${r.type === 'normal' ? 'badge-gray' : r.type === 'student_late_cancel' ? 'badge-blue' : 'badge-red'}">${typeLabel(r)}</span></td>
                   <td>${esc(r.studentName)}</td>
-                  <td class="num">${money(r.studentRate)}</td>
+                  <td class="num">${money(baseOf(r))}</td>
                   <td class="num">${rateText(r)}</td>
                   <td class="num">${money(r.teacherPay)}</td>
                   <td class="num">${r.deduction ? `−${money(r.deduction)}` : '-'}</td>
@@ -3302,6 +3407,246 @@
       </div>`;
   }
 
+  /* ------------------------------------------------------------------ */
+  /* 학습자료 — 강사·관리자가 학생에게 파일/링크를 올리고, 학생이 내려받기 */
+  /* ------------------------------------------------------------------ */
+  const FILE_MAX_BYTES = 2 * 1024 * 1024;
+  const FILE_ACCEPT = '.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.hwp,.hwpx,.txt,.png,.jpg,.jpeg,.gif,.webp,.mp3,.m4a,.zip';
+  function fileBytesText(n) {
+    const b = Number(n || 0);
+    if (b >= 1048576) return `${(b / 1048576).toFixed(1)}MB`;
+    if (b >= 1024) return `${Math.round(b / 1024)}KB`;
+    return `${b}B`;
+  }
+  function filesForStudent(student) {
+    const key = phoneKey(student && student.phone);
+    if (!key) return [];
+    return (state.files || []).filter(f => phoneKey(f.phone) === key)
+      .sort((a, b) => String(b.uploadedAt || '').localeCompare(String(a.uploadedAt || '')));
+  }
+  function filesOf(e) { return filesForStudent(e && e.student); }
+
+  /* 서버(드라이브)에 올라온 학습자료를 받아 로컬 목록에 합칩니다 — 학생이 다른 기기로 열어도 보이게. */
+  let filesPullBusy = false;
+  async function livePullStudentFiles(e) {
+    if (!liveOn() || filesPullBusy || !e || !e.student) return;
+    filesPullBusy = true;
+    try {
+      const res = await liveCall('studentFiles', { studentContact: phoneKey(e.student.phone) }, { timeout: 15000 });
+      if (res && res.ok && Array.isArray(res.files)) {
+        let added = 0;
+        res.files.forEach(f => {
+          if (!f || !f.url) return;
+          if ((state.files || []).some(x => x.url && x.url === f.url)) return;
+          state.files.push({
+            id: f.fileId || uid('file'), phone: phoneKey(e.student.phone), enrollmentId: f.enrollmentId || '',
+            name: f.name || 'material', mime: f.mime || '', size: Number(f.size || 0),
+            note: f.note || '', url: f.url, dataUrl: '',
+            uploadedAt: f.createdAt || new Date().toISOString(), uploadedBy: f.uploadedBy || '', source: 'server'
+          });
+          added++;
+        });
+        if (added) { save(); if (myTab === 'files') renderMyPage(); }
+      }
+    } catch (err) { /* 서버에 닿지 않으면 로컬 목록만 */ }
+    finally { filesPullBusy = false; }
+  }
+  function fileHref(f) { return f.dataUrl || f.url || ''; }
+  function readAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(String(fr.result || ''));
+      fr.onerror = () => reject(fr.error || new Error('read_failed'));
+      fr.readAsDataURL(file);
+    });
+  }
+
+  /* 파일 하나 또는 링크 하나를 학생에게 붙입니다.
+     · 실시간 DB가 살아 있으면 서버(구글 드라이브)에 올리고 링크를 받습니다.
+     · 서버에 못 올리면 이 브라우저에 저장합니다(같은 브라우저로 열었을 때 바로 받아집니다). */
+  async function addStudentFile(opts) {
+    const phone = phoneKey(opts.phone);
+    if (!phone) { toast(L('학생 연락처가 없어 파일을 붙일 수 없습니다.', 'This student has no phone number, so files cannot be attached.'), 'err'); return false; }
+    const file = opts.file || null;
+    const link = String(opts.url || '').trim();
+    if (!file && !link) { toast(L('파일을 고르거나 링크를 넣어 주세요.', 'Choose a file or paste a link.'), 'err'); return false; }
+    if (file && file.size > FILE_MAX_BYTES) {
+      toast(L(`파일은 ${fileBytesText(FILE_MAX_BYTES)} 이하만 올릴 수 있습니다. 큰 파일은 링크로 넣어 주세요.`, `Files up to ${fileBytesText(FILE_MAX_BYTES)} only. For bigger files, paste a link.`), 'err');
+      return false;
+    }
+    const entry = {
+      id: uid('file'),
+      phone,
+      enrollmentId: opts.enrollmentId || '',
+      name: file ? file.name : (opts.name || L('링크 자료', 'Shared link')),
+      mime: file ? (file.type || '') : '',
+      size: file ? file.size : 0,
+      note: String(opts.note || '').trim(),
+      url: link,
+      dataUrl: '',
+      uploadedAt: new Date().toISOString(),
+      uploadedBy: opts.uploadedBy || '',
+      source: link ? 'link' : 'local'
+    };
+    if (file) {
+      try { entry.dataUrl = await readAsDataUrl(file); }
+      catch (err) { toast(L('파일을 읽지 못했습니다. 다시 시도해 주세요.', 'Could not read the file. Please try again.'), 'err'); return false; }
+      if (liveOn()) {
+        try {
+          const res = await liveCall('uploadStudentFile', {
+            studentContact: phone, enrollmentId: entry.enrollmentId, name: entry.name,
+            mime: entry.mime, size: entry.size, note: entry.note,
+            uploadedBy: entry.uploadedBy, dataUrl: entry.dataUrl
+          }, { timeout: 45000 });
+          if (res && res.ok && res.file && res.file.url) {
+            entry.url = String(res.file.url);
+            entry.source = 'server';
+            entry.dataUrl = '';
+          }
+        } catch (err) { /* 서버에 못 올리면 브라우저 저장으로 */ }
+      }
+    }
+    state.files.unshift(entry);
+    const saved = save();
+    if (!saved && entry.dataUrl) {
+      /* 저장 공간이 부족하면 큰 파일은 붙이지 않고 되돌립니다. */
+      state.files = state.files.filter(f => f.id !== entry.id);
+      toast(L('브라우저 저장 공간이 부족합니다. 더 작은 파일이나 링크를 써 주세요.', 'Browser storage is full. Use a smaller file or a link.'), 'err');
+      return false;
+    }
+    if (entry.source === 'local') {
+      toast(L('이 브라우저에 저장했습니다. 학생이 다른 기기로 열면 링크로 올려 주세요.', 'Saved in this browser. If the student uses another device, upload the file as a link instead.'), 'ok');
+    } else {
+      toast(L('학습자료를 올렸습니다. 학생이 내 수업 화면에서 바로 내려받을 수 있습니다.', 'File uploaded — the student can download it right away in My Classroom.'), 'ok');
+    }
+    return true;
+  }
+
+  function removeStudentFile(id) {
+    const f = (state.files || []).find(x => x.id === id);
+    if (!f) return;
+    state.files = state.files.filter(x => x.id !== id);
+    save();
+    if (liveOn() && f.source === 'server' && f.url) {
+      liveCall('deleteStudentFile', { fileId: f.id, studentContact: f.phone, url: f.url }, { timeout: 15000 }).catch(() => { });
+    }
+    toast(L('학습자료를 삭제했습니다.', 'File removed.'), 'ok');
+  }
+
+  function fileUploadFormHTML(e) {
+    const phone = phoneKey(e && e.student && e.student.phone);
+    return `
+      <form class="file-form" data-file-form data-enroll="${esc(e ? e.id : '')}" data-phone="${esc(phone)}">
+        <div class="ff-row">
+          <label class="ff-file"><input type="file" data-file-input accept="${FILE_ACCEPT}" />
+            <span>${L('파일 고르기', 'Choose file')}</span></label>
+          <input type="text" data-file-note maxlength="120" placeholder="${L('메모 (선택) 예) 이번 주 숙제', 'Note (optional) e.g. this week’s homework')}" />
+        </div>
+        <div class="ff-row">
+          <input type="url" data-file-link placeholder="${L('또는 링크 (구글 드라이브·유튜브 등)', 'or a link (Google Drive, YouTube…)')}" />
+          <button type="submit" class="btn btn-primary btn-sm">${L('올리기', 'Upload')}</button>
+        </div>
+        <p class="ff-hint">${L(`파일은 ${fileBytesText(FILE_MAX_BYTES)}까지 · PDF·이미지·문서·음원`, `Files up to ${fileBytesText(FILE_MAX_BYTES)} · PDF, images, documents, audio`)}</p>
+      </form>`;
+  }
+
+  function fileListHTML(list, mode) {
+    if (!list.length) {
+      return `<div class="file-empty">${L('아직 올린 학습자료가 없습니다.', 'No materials uploaded yet.')}</div>`;
+    }
+    return `<ul class="file-list">${list.map(f => {
+      const href = fileHref(f);
+      const isLink = !f.dataUrl;
+      return `<li class="file-item" data-file-row="${esc(f.id)}">
+        <span class="fi-ico">${f.mime && f.mime.indexOf('image/') === 0 ? '🖼️' : isLink ? '🔗' : '📎'}</span>
+        <span class="fi-main">
+          <b>${esc(f.name || L('자료', 'Material'))}</b>
+          <span class="fi-sub">${f.size ? fileBytesText(f.size) + ' · ' : ''}${fmtDate(String(f.uploadedAt || '').slice(0, 10))}${f.note ? ' · ' + esc(f.note) : ''}${f.uploadedBy ? ' · ' + esc(f.uploadedBy) : ''}</span>
+        </span>
+        ${href ? `<a class="btn btn-line btn-sm" href="${esc(href)}" ${isLink ? 'target="_blank" rel="noopener"' : `download="${esc(f.name || 'material')}"`}>${L('내려받기', 'Download')}</a>` : `<span class="badge badge-red">${L('링크 없음', 'No link')}</span>`}
+        ${mode === 'student' ? '' : `<button type="button" class="btn btn-line btn-sm" data-file-del="${esc(f.id)}">${L('삭제', 'Remove')}</button>`}
+      </li>`;
+    }).join('')}</ul>`;
+  }
+
+  /* 학습자료 폼·삭제 버튼 연결 (강사·관리자 화면 공통) */
+  function wireFilePanels(root, uploader) {
+    const scope = root || document;
+    $$('[data-file-form]', scope).forEach(form => {
+      form.addEventListener('submit', async ev => {
+        ev.preventDefault();
+        const input = $('[data-file-input]', form);
+        const noteEl = $('[data-file-note]', form);
+        const linkEl = $('[data-file-link]', form);
+        const btn = form.querySelector('button[type=submit]');
+        const file = input && input.files && input.files[0] ? input.files[0] : null;
+        if (btn) btn.disabled = true;
+        const ok = await addStudentFile({
+          phone: form.dataset.phone, enrollmentId: form.dataset.enroll, file,
+          note: noteEl ? noteEl.value : '', url: linkEl ? linkEl.value : '', uploadedBy: uploader || ''
+        });
+        if (btn) btn.disabled = false;
+        if (ok) { if (input) input.value = ''; if (noteEl) noteEl.value = ''; if (linkEl) linkEl.value = ''; router(); }
+      });
+    });
+    $$('[data-file-del]', scope).forEach(b => b.addEventListener('click', () => {
+      removeStudentFile(b.dataset.fileDel);
+      router();
+    }));
+  }
+
+  /* 강사 포털 — 내 수강생별 학습자료 올리기 */
+  function teacherFilesTab(t) {
+    const enr = teacherEnrollments(t);
+    return `
+      <div class="panel panel-pad">
+        <div class="tp-sec-head">
+          <div><h2>${L('학습자료 · 숙제', 'Materials & homework')}</h2><p>${L('수강생에게 학습자료나 숙제 파일을 올리면 그 학생의 ‘내 수업 → 학습자료’에 바로 나타납니다.', 'Upload a file for a student and it appears right away in their My Classroom.')}</p></div>
+        </div>
+        <p class="note-line">${L(`파일은 ${fileBytesText(FILE_MAX_BYTES)}까지 올릴 수 있고, 그보다 큰 파일은 구글 드라이브 링크로 넣어 주세요.`, `Files up to ${fileBytesText(FILE_MAX_BYTES)}; for anything bigger, paste a Google Drive link.`)}</p>
+      </div>
+      ${enr.length ? enr.map(e => `
+        <div class="panel panel-pad file-student">
+          <div class="fs-head">
+            <b>${esc(e.student.name)}</b>
+            <span>${esc(subjectText(e))} · ${minutesOf(e)}${L('분', ' min')} · ${esc(e.student.phone)}</span>
+          </div>
+          ${fileUploadFormHTML(e)}
+          ${fileListHTML(filesOf(e), 'teacher')}
+        </div>`).join('') : `<div class="panel panel-pad"><div class="empty">${L('아직 담당 수강생이 없습니다.', 'No students assigned yet.')}</div></div>`}`;
+  }
+
+  /* 관리자 — 수강생 선택해서 학습자료 올리기 */
+  function adminFilesTab() {
+    const list = (state.enrollments || []).slice().sort((a, b) => String(a.student.name).localeCompare(String(b.student.name)));
+    const cur = list.find(e => e.id === adminFileEnroll) || list[0] || null;
+    return `
+      <div class="panel panel-pad">
+        <div class="tp-sec-head">
+          <div><h2>📎 학습자료 · 숙제 올리기</h2><p>수강생을 골라 학습자료 파일이나 링크를 올립니다. 학생은 ‘내 수업 → 학습자료’에서 바로 내려받습니다.</p></div>
+        </div>
+        ${list.length ? `
+          <label class="tp-month" style="display:inline-flex;gap:8px;align-items:center;margin-bottom:12px">수강생
+            <select id="admin-file-enroll">${list.map(e => `<option value="${esc(e.id)}" ${cur && cur.id === e.id ? 'selected' : ''}>${esc(e.student.name)} · ${esc(subjectText(e))} · ${esc(e.student.phone)}</option>`).join('')}</select>
+          </label>` : `<div class="empty">수강생이 없습니다.</div>`}
+        <p class="note-line">${L(`파일은 ${fileBytesText(FILE_MAX_BYTES)}까지 · 큰 파일은 링크로`, `Files up to ${fileBytesText(FILE_MAX_BYTES)} · bigger files as links`)}</p>
+      </div>
+      ${cur ? `
+        <div class="panel panel-pad file-student">
+          <div class="fs-head"><b>${esc(cur.student.name)}</b><span>${esc(subjectText(cur))} · ${esc(cur.student.phone)}</span></div>
+          ${fileUploadFormHTML(cur)}
+          ${fileListHTML(filesOf(cur), 'admin')}
+        </div>` : ''}
+      <div class="panel panel-pad">
+        <h3 style="font-size:15px;margin-bottom:10px">학생별 올린 자료</h3>
+        ${list.filter(e => filesOf(e).length).map(e => `
+          <div class="file-student-block">
+            <b>${esc(e.student.name)}</b> <span class="sub">${esc(e.student.phone)} · ${filesOf(e).length}개</span>
+            ${fileListHTML(filesOf(e), 'admin')}
+          </div>`).join('') || `<div class="file-empty">아직 올린 자료가 없습니다.</div>`}
+      </div>`;
+  }
+
   /* 강사 당일 취소 — ① 1회권 보강 / ② 차감 선택 → 1,000원 쿠폰 발행 + 강사 페이 차감 */
   function openTeacherCancel(bookingId) {
     const b = findBooking(bookingId);
@@ -3321,7 +3666,6 @@
       <div class="receipt" style="margin:0 0 14px">
         <div class="sum-row"><span>${T('student')}</span><b>${esc(e.student.name)}</b></div>
         <div class="sum-row"><span>${T('time')}</span><b>${fmtDateLang(b.date)} ${fmtTimeLang(b.time)}</b></div>
-        <div class="sum-row"><span>${T('studentRate')}</span><b>${money(fee)}</b></div>
         <div class="sum-row"><span>${T('baseRate')}</span><b>${money(base)}</b></div>
       </div>
       <div class="tc-options">
@@ -3408,6 +3752,7 @@
             ${adminTabBtn('students', '👥 수강생 · 피드백', noFb.length)}
             ${adminTabBtn('live', '🧑‍🏫 강사 등재·대기', (liveCache.admin && liveCache.admin.stats) ? liveCache.admin.stats.waiting : 0)}
             ${adminTabBtn('settlements', '💳 강사 정산')}
+            ${adminTabBtn('files', '📎 학습자료')}
           </div>
 
           <div class="kpi-grid">
@@ -3428,9 +3773,15 @@
     else if (adminTab === 'schedule') body.innerHTML = adminSchedule();
     else if (adminTab === 'students') body.innerHTML = adminStudents();
     else if (adminTab === 'settlements') body.innerHTML = adminSettlements();
+    else if (adminTab === 'files') body.innerHTML = adminFilesTab();
     else body.innerHTML = adminPayments();
 
     wireAdmin();
+    if (adminTab === 'files') {
+      const sel = $('#admin-file-enroll');
+      if (sel) sel.addEventListener('change', () => { adminFileEnroll = sel.value; renderAdmin(); });
+      wireFilePanels(body, '원장님');
+    }
     if (adminTab === 'live') { wireInviteAdmin(); wireLiveAdmin(); liveLoadInviteCode(true); if (!liveCache.admin && !liveCache.adminError) liveLoadAdmin(true); }
   }
 
@@ -4331,8 +4682,9 @@
       studentName: e.student.name,
       studentContact: e.student.phone,
       studentAge: e.student.age || '',
-      program: e.subjectId,
-      subject: e.subjectName || '',
+      program: e.subjectId || ((e.subjectIds || [])[0] || ''),
+      subject: (e.subjectNames && e.subjectNames.length ? e.subjectNames.join(', ') : (e.subjectName || '')),
+      subjects: e.subjectIds || [],
       duration: minutesOf(e),
       teacherType: e.teacherType,
       prefs: (e.prefs || []).map(p => ({ weekday: Number(p.weekday), time: p.time })),

@@ -37,11 +37,17 @@ var SHEETS = {
     'testId', 'name', 'contact', 'preferredTime', 'program', 'matchedTeacherId', 'matchedTeacherName',
     'status', 'createdAt',
     'studentPin', 'teacherType', 'prefs', 'matchedAt', 'note', 'updatedAt'
+  ],
+  Files: [
+    'fileId', 'studentContact', 'enrollmentId', 'name', 'mime', 'size', 'url', 'note', 'uploadedBy', 'createdAt', 'driveId'
   ]
 };
 
 var ACTIVE_STATUS = { matched: 1, confirmed: 1, active: 1 };
 var DAY_LABEL = { 1: '월', 2: '화', 3: '수', 4: '목', 5: '금', 6: '토', 0: '일' };
+/* 요일 값이 실제로 골라졌는지 — 일요일은 0이라 거짓으로 판정되므로 따로 봅니다. */
+function hasDay_(v) { return v !== '' && v !== null && v !== undefined && !isNaN(Number(v)); }
+function dayLabel_(v) { return hasDay_(v) ? (DAY_LABEL[Number(v)] || '') : ''; }
 
 function route_(action, p, callback) {
   var res;
@@ -83,6 +89,11 @@ function handle_(action, p) {
     case 'setStandby': return setStandby_(p);
     case 'setAvailability': return setAvailability_(p);
 
+    /* --- 학습자료 (파일) --- */
+    case 'studentFiles': return studentFiles_(p);
+    case 'uploadStudentFile': return uploadStudentFile_(p);
+    case 'deleteStudentFile': return deleteStudentFile_(p);
+
     /* --- 관리자 --- */
     case 'adminState': return adminState_(p);
     case 'adminRegisterTeacher': return adminRegisterTeacher_(p);
@@ -91,7 +102,6 @@ function handle_(action, p) {
     case 'adminUpdateTeacher': return adminUpdateTeacher_(p);
     case 'adminAssign': return adminAssign_(p);
     case 'adminDelete': return adminDelete_(p);
-
     default: return { ok: false, error: 'unknown action: ' + action };
   }
 }
@@ -280,7 +290,7 @@ function availabilityOf_(t) {
       }
     } catch (err) { /* 아래 기본값으로 */ }
   }
-  var days = list_(t.availableDays).map(Number).filter(function (d) { return d !== 0 || true; });
+  var days = list_(t.availableDays).map(Number).filter(function (n) { return !isNaN(n); });
   var slots = list_(t.availableSlots);
   days.forEach(function (wd) { out[String(wd)] = slots.slice(); });
   return out;
@@ -347,26 +357,29 @@ function refreshCounts_() {
 /* ------------------------------------------------------------------ */
 /* 자동 매칭                                                          */
 /* ------------------------------------------------------------------ */
-function candidates_(type, subject) {
+function candidates_(type, subject, subjects) {
+  /* subjects 가 오면(수강 신청에서 분야를 여러 개 골랐을 때) 그중 하나라도 가르칠 수 있는 강사를 고릅니다. */
+  var wanted = list_(subjects).map(String).filter(function (s) { return s && s !== 'etc'; });
+  if (!wanted.length && subject && subject !== 'etc') wanted = [String(subject)];
   var rows = readRows_('Teachers');
   return rows.filter(function (t) {
     if (!isTrue_(t.approved)) return false;
     if (!isOn_(t.standby)) return false;
     if (String(t.type) !== String(type)) return false;
     var subs = list_(t.subjects);
-    if (subject && subject !== 'etc' && subs.length && subs.indexOf(String(subject)) < 0) return false;
+    if (wanted.length && subs.length && !wanted.some(function (w) { return subs.indexOf(w) >= 0; })) return false;
     return true;
   });
 }
 
 /* 희망 1·2·3순위를 차례로 보며, 가능 시간이 있고 그 시간에 비어 있는 강사 중
    배정 건수가 가장 적은 강사를 고릅니다. */
-function matchTeacher_(type, subject, prefs, minutes) {
-  var cands = candidates_(type, subject);
+function matchTeacher_(type, subject, prefs, minutes, subjects) {
+  var cands = candidates_(type, subject, subjects);
   if (!cands.length) return null;
   for (var i = 0; i < prefs.length; i++) {
     var p = prefs[i];
-    if (!p || !p.weekday || !p.time) continue;
+    if (!p || !hasDay_(p.weekday) || !p.time) continue;
     var wd = Number(p.weekday);
     var time = String(p.time);
     var free = cands.filter(function (t) {
@@ -486,12 +499,12 @@ function submitBooking_(p) {
     if (digits_(contact).length < 4) return { ok: false, error: 'studentContact required' };
 
     var prefs = parsePrefs_(p.prefs);
-    if (!prefs.length && p.weekday && p.time) prefs = [{ weekday: Number(p.weekday), time: String(p.time) }];
+    if (!prefs.length && hasDay_(p.weekday) && p.time) prefs = [{ weekday: Number(p.weekday), time: String(p.time) }];
     var minutes = Number(p.duration) || 30;
 
     var bookingId = seqId_('Bookings', 'bookingId', 'BK', 'bookingId');
     var secret = rand_(6);
-    var match = matchTeacher_(p.teacherType, p.program, prefs, minutes);
+    var match = matchTeacher_(p.teacherType, p.program, prefs, minutes, p.subjects);
     var teacher = match ? match.teacher : null;
     var pref = match ? match.pref : (prefs[0] || {});
 
@@ -503,7 +516,7 @@ function submitBooking_(p) {
       program: p.program || '',
       subject: p.subject || '',
       duration: minutes,
-      days: teacher ? DAY_LABEL[pref.weekday] : (pref.weekday ? DAY_LABEL[pref.weekday] : ''),
+      days: dayLabel_(pref.weekday),
       time: pref.time || '',
       teacherType: p.teacherType || '',
       matchedTeacherId: teacher ? teacher.teacherId : '',
@@ -552,7 +565,7 @@ function submitLevelTest_(p) {
     var prefs = parsePrefs_(p.prefs);
     var minutes = Number(p.duration) || 30;
     var testId = seqId_('LevelTests', 'testId', 'LT', 'testId');
-    var match = matchTeacher_(p.teacherType, p.program, prefs, minutes);
+    var match = matchTeacher_(p.teacherType, p.program, prefs, minutes, p.subjects);
     var teacher = match ? match.teacher : null;
     var pref = match ? match.pref : (prefs[0] || {});
 
@@ -560,7 +573,7 @@ function submitLevelTest_(p) {
       testId: testId,
       name: name,
       contact: contact,
-      preferredTime: pref.weekday ? (DAY_LABEL[pref.weekday] + ' ' + pref.time) : '',
+      preferredTime: dayLabel_(pref.weekday) ? (dayLabel_(pref.weekday) + ' ' + pref.time) : '',
       program: p.program || '',
       matchedTeacherId: teacher ? teacher.teacherId : '',
       matchedTeacherName: teacher ? teacher.name : '',
@@ -708,6 +721,104 @@ function setAvailability_(p) {
   if (p.subjects) patch.subjects = list_(p.subjects).join(',');
   var saved = updateById_('Teachers', 'teacherId', t.teacherId, patch) || t;
   return { ok: true, teacher: teacherView_(saved) };
+}
+
+/* ------------------------------------------------------------------ */
+/* 학습자료 — 강사·관리자가 학생에게 파일/링크를 올리고 학생이 내려받기 */
+/*   · 파일은 구글 드라이브 「샤온잉글리쉬 학습자료」 폴더에 저장합니다. */
+/*   · 파일 메타정보는 시트 Files 탭에 남기고, 학생은 연락처로 찾습니다.  */
+/* ------------------------------------------------------------------ */
+var FILES_FOLDER = '샤온잉글리쉬 학습자료';
+
+function filesFolder_() {
+  var it = DriveApp.getFoldersByName(FILES_FOLDER);
+  if (it.hasNext()) return it.next();
+  return DriveApp.createFolder(FILES_FOLDER);
+}
+
+function samePhone_(a, b) {
+  var x = digits_(a), y = digits_(b);
+  if (!x || !y) return false;
+  if (x === y) return true;
+  if (x.length >= 8 && y.length >= 8) return x.slice(-8) === y.slice(-8);
+  return x.slice(-4) === y.slice(-4);
+}
+
+function fileRow_(r) {
+  return {
+    fileId: r.fileId, name: r.name, mime: r.mime, size: Number(r.size || 0),
+    url: r.url, note: r.note, uploadedBy: r.uploadedBy, createdAt: r.createdAt,
+    enrollmentId: r.enrollmentId
+  };
+}
+
+/* 학생 화면 — 내 연락처로 올라온 자료 목록 */
+function studentFiles_(p) {
+  var contact = digits_(p.studentContact);
+  if (!contact) return { ok: false, error: 'studentContact required' };
+  var rows = readRows_('Files').filter(function (r) { return samePhone_(r.studentContact, contact); });
+  rows.sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
+  return { ok: true, files: rows.map(fileRow_) };
+}
+
+/* 강사·관리자 화면 — 파일(또는 링크) 하나를 학생에게 올리기 */
+function uploadStudentFile_(p) {
+  var contact = digits_(p.studentContact);
+  if (!contact) return { ok: false, error: 'studentContact required' };
+  var name = String(p.name || 'material').slice(0, 120);
+  var note = String(p.note || '').slice(0, 200);
+  var who = String(p.uploadedBy || '').slice(0, 40);
+  var fileId = 'F' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMddHHmmss') + rand_(4);
+
+  /* 링크만 올리는 경우 — 파일 저장 없이 주소만 남깁니다. */
+  if (!p.dataUrl && p.url) {
+    var linkRow = {
+      fileId: fileId, studentContact: contact, enrollmentId: String(p.enrollmentId || ''),
+      name: name, mime: '', size: 0, url: String(p.url), note: note, uploadedBy: who, createdAt: nowIso_()
+    };
+    append_('Files', linkRow);
+    return { ok: true, file: fileRow_(linkRow) };
+  }
+
+  var dataUrl = String(p.dataUrl || '');
+  var m = /^data:([^;]*);base64,([\s\S]*)$/.exec(dataUrl);
+  if (!m) return { ok: false, error: 'dataUrl required' };
+  try {
+    var bytes = Utilities.base64Decode(m[2]);
+    if (bytes.length > 5 * 1024 * 1024) return { ok: false, error: 'file too large (max 5MB)' };
+    var mime = String(p.mime || m[1] || 'application/octet-stream');
+    var blob = Utilities.newBlob(bytes, mime, name);
+    var folder = filesFolder_();
+    var file = folder.createFile(blob);
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    var row = {
+      fileId: fileId, studentContact: contact, enrollmentId: String(p.enrollmentId || ''),
+      name: name, mime: mime, size: bytes.length,
+      url: 'https://drive.google.com/uc?export=download&id=' + file.getId(),
+      note: note, uploadedBy: who, createdAt: nowIso_(), driveId: file.getId()
+    };
+    append_('Files', row);
+    return { ok: true, file: fileRow_(row) };
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+}
+
+function deleteStudentFile_(p) {
+  var id = String(p.fileId || '');
+  if (!id) return { ok: false, error: 'fileId required' };
+  var rows = readRows_('Files');
+  var hit = null;
+  for (var i = 0; i < rows.length; i++) { if (String(rows[i].fileId) === id) { hit = rows[i]; break; } }
+  if (!hit) return { ok: false, error: 'not found' };
+  try {
+    if (hit.url) {
+      var mm = /[?&]id=([^&]+)/.exec(String(hit.url));
+      if (mm) { try { DriveApp.getFileById(mm[1]).setTrashed(true); } catch (e1) {} }
+    }
+  } catch (e2) {}
+  deleteById_('Files', 'fileId', id);
+  return { ok: true };
 }
 
 /* ------------------------------------------------------------------ */

@@ -409,8 +409,10 @@ a.nav-link{display:inline-block;line-height:1.4}
 .choose-plan strong{display:block;font-size:15px}
 .choose-plan .cp-target{font-size:12.5px;color:var(--muted)}
 .choose-plan .cp-sum{font-size:13px;color:var(--ink2);margin-top:4px}
-.choose-plan .cp-radio{margin-left:auto;width:20px;height:20px;border-radius:50%;border:2px solid #d5dbe7;flex-shrink:0;display:grid;place-items:center}
+.choose-plan .cp-radio{margin-left:auto;width:20px;height:20px;border-radius:6px;border:2px solid #d5dbe7;flex-shrink:0;display:grid;place-items:center}
 .choose-plan.on .cp-radio{border-color:var(--brand);background:var(--brand)}
+.choose-plan.on .cp-radio::after{content:'✓';color:#fff;font-size:13px;font-weight:900;line-height:1}
+.choose-plan:focus-visible{outline:3px solid var(--brand-soft);outline-offset:2px}
 .choose-plan.on .cp-radio::after{content:"";width:7px;height:7px;border-radius:50%;background:#fff}
 
 .opt-row{display:flex;gap:10px;flex-wrap:wrap}
@@ -898,6 +900,11 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px;min-width:720px}
 .tp-kpi.total{background:linear-gradient(150deg,#101c38,#26406e);border-color:#26406e;color:#fff}
 .tp-kpi.total span{color:#b9c8e4}
 .tp-kpi.total strong{color:#fff}
+.pay-basis{margin-top:14px;padding:14px 16px;border:1px dashed var(--line);border-radius:var(--r);background:#fbfcfe}
+.pay-basis div{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline}
+.pay-basis span{font-size:12.5px;color:var(--muted);font-weight:700}
+.pay-basis strong{font-size:15px;letter-spacing:-.02em}
+.pay-basis p{font-size:12.5px;color:var(--muted);margin-top:6px;line-height:1.6}
 
 .tp-sec-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:6px}
 .tp-sec-head h2{font-size:17px}
@@ -1188,4 +1195,35 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px;min-width:720px}
 @media (max-width: 560px) {
   .invite-now strong { font-size: 21px; }
   .invite-admin-edit .btn { width: 100%; }
+}
+
+/* ------------------------------------------------------------------ */
+/* 학습자료 (강사·관리자 업로드 → 수강생 내려받기)                      */
+/* ------------------------------------------------------------------ */
+.file-student{margin-top:14px}
+.file-student .fs-head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline;margin-bottom:12px}
+.file-student .fs-head b{font-size:15px}
+.file-student .fs-head span{font-size:12.5px;color:var(--muted);font-weight:600}
+.file-form{border:1px dashed var(--line);border-radius:var(--r);padding:12px 14px;background:#fbfcfe;display:grid;gap:8px}
+.file-form .ff-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.file-form input[type=text],.file-form input[type=url]{flex:1 1 220px;min-width:0;padding:9px 12px;border:1px solid var(--line);border-radius:10px;font-size:13.5px;font-family:inherit}
+.file-form input[type=file]{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+.file-form .ff-file{display:inline-flex;align-items:center;gap:6px;padding:9px 14px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:13px;font-weight:700;color:var(--ink2);cursor:pointer}
+.file-form .ff-file:hover{border-color:var(--brand)}
+.file-form .ff-file:focus-within{outline:3px solid var(--brand-soft);outline-offset:2px}
+.file-form .ff-hint{font-size:11.5px;color:var(--muted);margin:0}
+.file-list{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
+.file-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fff;flex-wrap:wrap}
+.file-item .fi-ico{font-size:18px}
+.file-item .fi-main{flex:1 1 180px;min-width:0;display:grid}
+.file-item .fi-main b{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file-item .fi-sub{font-size:12px;color:var(--muted)}
+.file-item .btn{flex-shrink:0}
+.file-empty{font-size:13px;color:var(--muted);padding:10px 2px 0}
+.file-student-block{padding:12px 0;border-bottom:1px solid var(--line)}
+.file-student-block:last-child{border-bottom:0}
+.file-student-block .sub{font-size:12px;color:var(--muted)}
+@media (max-width:560px){
+  .file-item .fi-main b{white-space:normal}
+  .file-form .ff-file{width:100%;justify-content:center}
 }

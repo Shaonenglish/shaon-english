@@ -179,7 +179,7 @@ window.TALKTALK = {
   /* 강사 계정 — 강사 포털 로그인·가능 시간·정산서에 쓰입니다.
      login + pin 으로 들어가며, type 은 위 teacherTypes 의 id 입니다.
      pay 는 1회 수업당 강사 기준 페이(정산 기준)입니다. 회차 수강료와는 별개입니다.
-     availabilityTemplate 은 처음 상태의 가능 시간(요일 value 1=월 … 6=토, 30분 간격).
+     availabilityTemplate 은 처음 상태의 가능 시간(요일 value 0=일, 1=월 … 6=토, 30분 간격).
 
      강사 1회 페이 (2026-12-02 확정 · 수업 완료 기준)
      ┌───────────────┬──────┬──────────┬──────────┬──────────┬────────┐
@@ -207,7 +207,7 @@ window.TALKTALK = {
         ko: '필리핀 현지에서 8년째 어린이·성인 회화를 가르치고 있습니다. 천천히, 끝까지 말할 수 있게 기다려 주는 수업을 합니다.',
         en: 'Teaching kids and adults in Cebu for 8 years. I wait until you finish your sentence — slowly and kindly.'
       },
-      availabilityTemplate: { weekdays: [1, 2, 3, 4, 5, 6], from: '10:00', to: '21:00' }
+      availabilityTemplate: { weekdays: [0, 1, 2, 3, 4, 5, 6], from: '10:00', to: '21:00' }
     },
     {
       id: 't_david',
@@ -223,7 +223,7 @@ window.TALKTALK = {
         ko: '서울에 거주하며 국내 학습자에게 회화·발음 교정을 가르칩니다. 시차 없이 저녁 시간에 수업합니다.',
         en: 'Based in Seoul, teaching conversation and pronunciation. Evening classes, no time difference.'
       },
-      availabilityTemplate: { weekdays: [1, 2, 3, 4, 5, 6], from: '10:00', to: '21:00' }
+      availabilityTemplate: { weekdays: [0, 1, 2, 3, 4, 5, 6], from: '10:00', to: '21:00' }
     },
     /* 대표님(클라라) 테스트 계정 — 사이트에서 바로 로그인해 강사 화면을 확인하는 용도입니다.
        PIN 2524 는 대표님 휴대폰 뒷자리입니다. 실제 강사로 활동할 때는 PIN 을 바꿔 주세요. */
@@ -241,7 +241,7 @@ window.TALKTALK = {
         ko: '샤온잉글리쉬 운영용 테스트 계정입니다. 강사 포털 화면을 확인할 때 씁니다.',
         en: 'A test account for running ShaOn English — used to check the teacher portal screens.'
       },
-      availabilityTemplate: { weekdays: [1, 2, 3, 4, 5, 6], from: '10:00', to: '21:00' }
+      availabilityTemplate: { weekdays: [0, 1, 2, 3, 4, 5, 6], from: '10:00', to: '21:00' }
     }
   ],
 
@@ -367,8 +367,9 @@ window.TALKTALK = {
     }
   ],
 
-  /* 요일 (0=일 … 6=토) — 수업은 월~토 운영 */
+  /* 요일 (0=일 … 6=토) — 일요일부터 토요일까지 모두 선택할 수 있습니다 */
   weekdays: [
+    { value: 0, label: '일', labelEn: 'Sun', fullEn: 'Sunday' },
     { value: 1, label: '월', labelEn: 'Mon', fullEn: 'Monday' },
     { value: 2, label: '화', labelEn: 'Tue', fullEn: 'Tuesday' },
     { value: 3, label: '수', labelEn: 'Wed', fullEn: 'Wednesday' },
