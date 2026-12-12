@@ -4983,6 +4983,7 @@
             <div class="field"><label>초기 PIN (4자리) <span class="req">*</span></label><input name="pin" type="text" inputmode="numeric" placeholder="예) 4821" maxlength="4" required /></div>
             <div class="field"><label>강사 유형</label>
               <select name="type">${CFG.teacherTypes.map(tt => `<option value="${tt.id}">${esc(tt.name)}</option>`).join('')}</select>
+              <span class="hint" id="live-new-pay">강사 페이 30분 ${won(payOfType('ph', 30))} · 50분 ${won(payOfType('ph', 50))}</span>
             </div>
             <div class="field"><label>거주지</label><input name="place" type="text" placeholder="예) 필리핀 세부 / 서울" /></div>
             <div class="field"><label>카카오톡 ID</label><input name="kakaoId" type="text" placeholder="보조 연결용(선택)" /></div>
@@ -5242,6 +5243,14 @@
       const newDays = () => $$('#live-new-days [data-new-day]').filter(b => b.classList.contains('on')).map(b => Number(b.dataset.newDay));
       $$('#live-new-subjects [data-new-subject]').forEach(b => b.addEventListener('click', () => b.classList.toggle('on')));
       $$('#live-new-days [data-new-day]').forEach(b => b.addEventListener('click', () => b.classList.toggle('on')));
+      /* 강사 유형을 바꾸면 지급 페이(수강료가 아닌 강사 페이)를 보여 줍니다. */
+      const newType = form.querySelector('select[name=type]');
+      const newPay = $('#live-new-pay');
+      if (newType && newPay) {
+        const paintPay = () => { newPay.textContent = `강사 페이 30분 ${won(payOfType(newType.value, 30))} · 50분 ${won(payOfType(newType.value, 50))}`; };
+        newType.addEventListener('change', paintPay);
+        paintPay();
+      }
       form.addEventListener('submit', async ev => {
         ev.preventDefault();
         const f = new FormData(form);
