@@ -109,7 +109,7 @@
     if (route === 'teacher') return L('강사 포털', 'Teacher Portal') + ' | ' + b;
     return isEn()
       ? `${CFG.brand.en} | 1:1 Korean & English online classes`
-      : `${CFG.brand.ko} | 원어민 1:1 화상영어 · 한국어`;
+      : `${CFG.brand.ko} | 원어민 1:1 화상영어`;
   }
   const STORE_KEY = 'talktalk.state.v1';
   const SESSION_KEY = 'talktalk.session.v1';
