@@ -12,8 +12,8 @@ window.TALKTALK = {
     ko: '샤온잉글리쉬',
     en: 'ShaOn English',
     sub: 'Shalom & On',
-    teacher: '클라라 선생님',
-    teacherEn: 'Clara',
+    teacher: '원어민 선생님',
+    teacherEn: 'Native teacher',
     tagline: '마음이 평안해야 영어가 켜집니다',
     taglineEn: 'A calm mind opens the door to language',
     slogan: '영어울렁증? 샤온에서 해결하세요',
@@ -238,8 +238,8 @@ window.TALKTALK = {
       pay: { 30: 9000, 50: 20000 },
       kakaoId: '',
       bio: {
-        ko: '샤온잉글리쉬를 운영하며 직접 1:1 수업을 합니다. 회화·문법·파닉스까지 학생 수준에 맞춰 차근차근 이끌어 갑니다.',
-        en: 'Runs ShaOn English and teaches 1:1 classes herself — conversation, grammar and phonics, step by step at your level.'
+        ko: '샤온잉글리쉬 운영용 테스트 계정입니다. 강사 포털 화면을 확인할 때 씁니다.',
+        en: 'A test account for running ShaOn English — used to check the teacher portal screens.'
       },
       availabilityTemplate: { weekdays: [1, 2, 3, 4, 5, 6], from: '10:00', to: '21:00' }
     }

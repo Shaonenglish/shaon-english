@@ -94,6 +94,7 @@ ul,ol{margin:0;padding:0;list-style:none}
 .logo-img{width:42px;height:42px;object-fit:contain;flex-shrink:0}
 .nav{display:flex;align-items:center;gap:2px;margin-left:8px}
 .nav-link{padding:8px 12px;border-radius:9px;font-size:14.5px;font-weight:600;color:var(--ink2);transition:.15s;white-space:nowrap}
+a.nav-link{display:inline-block;line-height:1.4}
 .nav-link:hover{background:var(--cream);color:var(--brand-d)}
 .hdr-actions{margin-left:auto;display:flex;align-items:center;gap:8px}
 .hdr-burger{display:none;margin-left:auto;font-size:22px;padding:6px 10px;border-radius:10px}
@@ -341,7 +342,19 @@ ul,ol{margin:0;padding:0;list-style:none}
 .mobile-bar{display:none;position:fixed;left:0;right:0;bottom:0;z-index:55;background:rgba(255,255,255,.96);backdrop-filter:blur(12px);border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
 .mb-item{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;font-weight:700;color:var(--muted);padding:6px 2px;border-radius:10px}
 .mb-item span{font-size:18px}
+.mb-item em{font-style:normal;white-space:nowrap;letter-spacing:-.02em}
 .mb-cta{background:var(--brand);color:#fff;border-radius:12px;justify-content:center;flex:1.2}
+/* 모바일 하단 바 — 강사 로그인 바로가기 (헤더에서는 좁은 화면에 숨겨져 있음) */
+#mb-teacher{color:var(--ink2)}
+#mb-teacher:hover{color:var(--brand-d)}
+@media (max-width:600px){
+  .mb-item{font-size:10.5px;padding:6px 1px}
+  .mb-item span{font-size:16px}
+  .mb-cta{font-size:11.5px}
+}
+/* 강사 로그인은 한 곳에서만 보이게: 넓은 화면은 헤더 버튼, 좁은 화면은 하단 바(버거 메뉴는 보조) */
+@media (min-width:1251px){ #nav-teacher{display:none} }
+@media (max-width:960px){ .hdr-teacher-mini{display:none!important} }
 @media (max-width:960px){
   .mobile-bar{display:flex}
   body{padding-bottom:64px}

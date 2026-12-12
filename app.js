@@ -65,7 +65,7 @@
     if (md) {
       if (!md.dataset.ko) md.dataset.ko = md.getAttribute('content') || '';
       md.setAttribute('content', isEn()
-        ? 'Learn Korean or English one to one with Clara — 30 or 50 minute online classes in a video room built into the site. Hangul, conversation, grammar, free level test, fixed weekly time.'
+        ? 'Learn Korean or English one to one with a native teacher — 30 or 50 minute online classes in a video room built into the site. Choose a Filipino native teacher or a teacher based in Korea. Hangul, conversation, grammar, free level test, fixed weekly time.'
         : md.dataset.ko);
     }
     const ogt = document.querySelector('meta[property="og:title"]');
@@ -83,7 +83,7 @@
     if (route === 'teacher') return L('강사 포털', 'Teacher Portal') + ' | ' + b;
     return isEn()
       ? `${CFG.brand.en} | 1:1 Korean & English online classes`
-      : `${CFG.brand.ko} | 1:1 화상영어 · ${CFG.brand.teacher} 직강`;
+      : `${CFG.brand.ko} | 원어민 1:1 화상영어 · 한국어`;
   }
   const STORE_KEY = 'talktalk.state.v1';
   const SESSION_KEY = 'talktalk.session.v1';
