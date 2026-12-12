@@ -4512,6 +4512,32 @@
           <button type="button" class="btn btn-line" id="tp-profile-home">${L('첫화면 카드 보기', 'See the home card')}</button>
         </div>
         <p class="note-line">${L('첫화면 노출은 원장님이 관리자 화면(🧑‍🏫 강사 등재·대기)에서 켜고 끌 수 있습니다.', 'The director can turn the home-page card on or off in the admin screen.')}</p>
+      </div>
+      <div class="panel panel-pad" style="margin-top:16px">
+        <div class="tp-sec-head">
+          <div>
+            <h2>🔑 ${L('PIN 변경', 'Change PIN')}</h2>
+            <p>${L('강사 포털에 들어올 때 쓰는 4자리 PIN을 직접 바꿀 수 있습니다. 바꾸면 바로 새 PIN으로 로그인됩니다.',
+              'You can change the 4-digit PIN you use to sign in to the teacher portal. The new PIN works right away.')}</p>
+          </div>
+        </div>
+        <div class="field full" style="margin-top:6px">
+          <label>${L('현재 PIN', 'Current PIN')}</label>
+          <input id="tp-pin-cur" type="password" inputmode="numeric" maxlength="4" autocomplete="current-password"
+            placeholder="${L('지금 쓰는 PIN 4자리', 'Your current 4-digit PIN')}" />
+        </div>
+        <div class="form-row">
+          <div class="field"><label>${L('새 PIN (4자리 숫자)', 'New PIN (4 digits)')}</label>
+            <input id="tp-pin-new" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" placeholder="0000" />
+          </div>
+          <div class="field"><label>${L('새 PIN 확인', 'Confirm new PIN')}</label>
+            <input id="tp-pin-new2" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" placeholder="0000" />
+          </div>
+        </div>
+        <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap;align-items:center">
+          <button type="button" class="btn btn-navy" id="tp-pin-save">${L('PIN 변경', 'Change PIN')}</button>
+          <span class="hint">${L('숫자 4자리입니다. 0으로 시작해도 됩니다 (예: 0225).', 'Four digits — a leading zero is fine (e.g. 0225).')}</span>
+        </div>
       </div>`;
   }
 
@@ -4563,6 +4589,64 @@
     });
     const home = $('#tp-profile-home');
     if (home) home.addEventListener('click', () => { location.hash = '#/home'; setTimeout(() => { const el = $('#best-teacher'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 200); });
+    wireTeacherPinChange(t);
+  }
+
+  /* 강사 본인이 4자리 PIN 을 바꿉니다 — 현재 PIN 확인 → 새 PIN(숫자 4자리) → 서버 저장.
+     서버에는 시트 PIN 칸을 텍스트로 잡고 저장하므로 '0225' 처럼 0으로 시작해도 그대로 유지됩니다. */
+  function wireTeacherPinChange(t) {
+    const cur = $('#tp-pin-cur');
+    const n1 = $('#tp-pin-new');
+    const n2 = $('#tp-pin-new2');
+    const btn = $('#tp-pin-save');
+    if (!cur || !n1 || !n2 || !btn) return;
+    /* PIN 칸은 숫자만 4자리까지 */
+    [cur, n1, n2].forEach(inp => inp.addEventListener('input', () => {
+      const v = String(inp.value || '').replace(/[^0-9]/g, '').slice(0, 4);
+      if (inp.value !== v) inp.value = v;
+    }));
+    const pin4 = /^[0-9]{4}$/;
+    btn.addEventListener('click', async () => {
+      const c = String(cur.value || '').trim();
+      const a = String(n1.value || '').trim();
+      const b = String(n2.value || '').trim();
+      if (!pin4.test(c)) { toast(L('현재 PIN 4자리를 입력해 주세요.', 'Please enter your current 4-digit PIN.'), 'err'); cur.focus(); return; }
+      if (!pin4.test(a)) { toast(L('새 PIN은 숫자 4자리로 입력해 주세요.', 'The new PIN must be 4 digits.'), 'err'); n1.focus(); return; }
+      if (a !== b) { toast(L('새 PIN 확인이 서로 다릅니다. 다시 입력해 주세요.', 'The two new PIN entries do not match.'), 'err'); n2.focus(); return; }
+      if (a === c) { toast(L('지금 쓰는 PIN과 다른 번호로 바꿔 주세요.', 'Please choose a PIN different from the current one.'), 'err'); n1.focus(); return; }
+
+      btn.disabled = true;
+      const cred = liveCache.cred;
+      if (liveOn() && cred && t.live) {
+        try {
+          const res = await livePost('changeTeacherPin', { login: cred.login, pin: c, newPin: a }, { timeout: 30000 });
+          if (res && res.ok) {
+            liveCache.cred.pin = a;
+            if (session && session.role === 'teacher') setSession(Object.assign({}, session, { livePin: a }));
+            cur.value = ''; n1.value = ''; n2.value = '';
+            toast(L('PIN을 바꿨습니다. 다음 로그인부터 새 PIN으로 들어오세요.', 'PIN changed — use the new PIN from your next sign-in.'), 'ok');
+          } else {
+            const code = String((res && res.error) || '');
+            const msg = code === 'login_or_pin' ? L('현재 PIN이 맞지 않습니다. 다시 확인해 주세요.', 'The current PIN is not correct — please check it again.')
+              : code === 'pin_same' ? L('지금 쓰는 PIN과 다른 번호로 바꿔 주세요.', 'Please choose a PIN different from the current one.')
+                : code === 'not_approved' ? L('아직 정식 등재 전인 강사입니다. 원장님께 문의해 주세요.', 'Your account is not registered yet — please ask the director.')
+                  : ((res && res.message) || L('PIN을 바꾸지 못했습니다. 잠시 후 다시 시도해 주세요.', 'Could not change the PIN — please try again in a moment.'));
+            toast(msg, 'err');
+          }
+        } catch (err) {
+          toast(L('서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.', 'Could not reach the server — please try again in a moment.'), 'err');
+        }
+        btn.disabled = false;
+        return;
+      }
+      /* 데모·오프라인 계정 — 이 브라우저에만 저장합니다. */
+      if (String(t.pin || '') !== c) { toast(L('현재 PIN이 맞지 않습니다. 다시 확인해 주세요.', 'The current PIN is not correct — please check it again.'), 'err'); btn.disabled = false; return; }
+      t.pin = a;
+      save();
+      cur.value = ''; n1.value = ''; n2.value = '';
+      toast(L('PIN을 바꿨습니다. (이 브라우저에 저장)', 'PIN changed (saved in this browser).'), 'ok');
+      btn.disabled = false;
+    });
   }
 
   /* 가능 시간 — 요일·시간대를 한 번에 정하는 줄（가능 시간 탭·내 프로필 둘 다에 나옵니다） */

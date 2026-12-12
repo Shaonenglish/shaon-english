@@ -32,7 +32,7 @@ var PROP_INVITE = 'INVITE_CODE';       // 지인 강사가 스스로 등록할 �
 var DEFAULT_INVITE_CODE = 'SHAON1900';
 var ADMIN_PIN = '1900';          // 관리자 비밀번호 (config.js 의 adminPin 과 같게 유지)
 var ROOM_PREFIX = 'shaon';
-var VERSION = '2026-12-12-live-7';
+var VERSION = '2026-12-12-live-8';
 /* 무료 레벨테스트 신청 알림 메일 받는 곳 — 대표님 지시(2026-12-12) */
 var LEVELTEST_NOTIFY_TO = '4tutors2@gmail.com';
 var SITE_URL = 'https://shaonenglish.github.io/shaon-english/';
@@ -115,6 +115,7 @@ function handle_(action, p) {
     case 'setStandby': return setStandby_(p);
     case 'setAvailability': return setAvailability_(p);
     case 'setTeacherProfile': return setTeacherProfile_(p);
+    case 'changeTeacherPin': return changeTeacherPin_(p);
     /* --- 공용: 첫화면 Best Teacher (민감 정보 없이 사진·강점·가능 시간만) --- */
     case 'publicTeachers': return publicTeachers_(p);
 
@@ -210,6 +211,23 @@ function headerOf_(sh) {
   return sh.getRange(1, 1, 1, last).getValues()[0].map(String);
 }
 
+/* PIN 은 '0225' 처럼 0 으로 시작할 수 있습니다. 셀 서식을 텍스트(@)로 잡아 두지 않으면
+   시트가 숫자 225 로 바꿔 저장해 로그인이 막힙니다. rowIndex 를 주면 그 행의 PIN 칸만,
+   주지 않으면 PIN 열 전체를 텍스트로 바꿉니다. */
+function pinColumn_(sh) {
+  var head = headerOf_(sh);
+  for (var i = 0; i < head.length; i++) { if (String(head[i]).trim() === 'pin') return i + 1; }
+  return 0;
+}
+function pinCellAsText_(sh, rowIndex) {
+  var col = pinColumn_(sh);
+  if (!col) return;
+  try {
+    if (rowIndex && rowIndex > 1) sh.getRange(rowIndex, col).setNumberFormat('@');
+    else sh.getRange(2, col, Math.max(sh.getMaxRows() - 1, 1), 1).setNumberFormat('@');
+  } catch (err) { /* 서식 지정이 막혀도 저장 자체는 계속합니다 */ }
+}
+
 function readRows_(name) {
   var sh = sheet_(name);
   var values = sh.getDataRange().getValues();
@@ -240,6 +258,9 @@ function append_(name, obj) {
     var v = obj[h];
     return (v === undefined || v === null) ? '' : v;
   });
+  /* PIN 칸은 텍스트 서식으로 먼저 잡아 둡니다 — appendRow 는 사용자가 입력한 것처럼
+     해석해서 '0225' 를 숫자 225 로 바꿔 저장하기 때문입니다. */
+  if (obj && obj.pin !== undefined) pinCellAsText_(sh, sh.getLastRow() + 1);
   sh.appendRow(row);
   return obj;
 }
@@ -255,6 +276,8 @@ function updateById_(name, key, id, patch) {
   head.forEach(function (h) { merged[h] = hit[h]; });
   Object.keys(patch).forEach(function (k) { if (head.indexOf(k) >= 0) merged[k] = patch[k]; });
   merged.updatedAt = nowIso_();
+  /* PIN 을 함께 저장할 때는 그 칸을 텍스트(@)로 먼저 바꿉니다 — 앞자리 0 보존. */
+  if (patch && patch.pin !== undefined) pinCellAsText_(sh, hit._row);
   sh.getRange(hit._row, 1, 1, head.length).setValues([head.map(function (h) { return merged[h]; })]);
   return merged;
 }
@@ -966,6 +989,29 @@ function setTeacherProfile_(p) {
   }
   var saved = updateById_('Teachers', 'teacherId', t.teacherId, patch) || t;
   return { ok: true, teacher: teacherView_(saved) };
+}
+
+/* 강사가 스스로 PIN 을 바꿉니다 — 강사 ID + 지금 쓰는 PIN 이 맞아야 합니다.
+   · 새 PIN 은 숫자 4자리. 앞자리 0('0225')이 사라지지 않도록 시트 PIN 칸을 텍스트로 먼저 잡습니다.
+   · 관리자(원장님)가 모르는 사이에 바뀌지 않도록 현재 PIN 을 반드시 함께 받습니다. */
+function changeTeacherPin_(p) {
+  var t = findTeacherByLogin_(p.login, p.pin);
+  if (!t) return { ok: false, error: 'login_or_pin', message: '강사 ID 또는 현재 PIN이 맞지 않습니다.' };
+  if (!isTrue_(t.approved)) return { ok: false, error: 'not_approved', message: '아직 정식 등재가 완료되지 않은 강사입니다. 원장님께 등재를 요청해 주세요.' };
+  var newPin = String(p.newPin === undefined || p.newPin === null ? '' : p.newPin).trim();
+  if (!/^[0-9]{4}$/.test(newPin)) return { ok: false, error: 'pin_format', message: '새 PIN은 숫자 4자리입니다.' };
+  if (newPin === String(t.pin === undefined || t.pin === null ? '' : t.pin).trim()) {
+    return { ok: false, error: 'pin_same', message: '지금 쓰는 PIN과 다른 번호로 바꿔 주세요.' };
+  }
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var saved = updateById_('Teachers', 'teacherId', t.teacherId, { pin: newPin });
+    if (!saved) return { ok: false, error: 'teacher not found' };
+    return { ok: true, pinChanged: true, message: 'PIN을 바꿨습니다. 다음 로그인부터 새 PIN으로 들어오세요.' };
+  } finally {
+    try { lock.releaseLock(); } catch (err) {}
+  }
 }
 
 /* 관리자가 강사별로 첫화면 노출을 켜고 끕니다. */
