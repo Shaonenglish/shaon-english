@@ -32,11 +32,19 @@ var PROP_INVITE = 'INVITE_CODE';       // 지인 강사가 스스로 등록할 �
 var DEFAULT_INVITE_CODE = 'SHAON1900';
 var ADMIN_PIN = '1900';          // 관리자 비밀번호 (config.js 의 adminPin 과 같게 유지)
 var ROOM_PREFIX = 'shaon';
-var VERSION = '2026-12-12-live-8';
+var VERSION = '2026-12-13-live-9';
 /* 무료 레벨테스트 신청 알림 메일 받는 곳 — 대표님 지시(2026-12-12) */
 var LEVELTEST_NOTIFY_TO = '4tutors2@gmail.com';
 var SITE_URL = 'https://shaonenglish.github.io/shaon-english/';
 var BRAND = { ko: '샤온잉글리쉬', en: 'ShaOn English', email: '4tutors@kakao.com' };
+/* 와우파닉스 종이책 — 쿠팡 판매 링크 (config.js 의 bookstore.coupang 과 같은 주소)
+   · 수강생 메일(학습자료·수업 리뷰) 끝에 구매 안내를 붙입니다.
+   · 주소가 바뀌면 config.js 와 이 값을 함께 고쳐 주세요. */
+var PHONICS_COUPANG = {
+  all: 'https://www.coupang.com/vp/products/16504361161',
+  set: 'https://www.coupang.com/vp/products/16504383280',
+  v5: 'https://www.coupang.com/vp/products/16504458373'
+};
 
 var SHEETS = {
   Teachers: [
@@ -714,6 +722,7 @@ var TEACHER_TYPE_NAMES_ = { ph: '필리핀 현지 원어민', kr: '국내 거주
 function levelTestMail_(row, prefs, opt) {
   var o = opt || {};
   var programName = String(o.programName || '') || (PROGRAM_NAMES_[String(row.program || '')] || String(row.program || ''));
+  var isPhonics = String(row.program || '') === 'phonics' || programName.indexOf('파닉스') >= 0;
   var teacherName = String(o.requestedName || row.requestedTeacherName || row.matchedTeacherName || '');
   var when = (prefs || []).map(function (p, i) {
     if (!p || !hasDay_(p.weekday) || !p.time) return '';
@@ -747,6 +756,14 @@ function levelTestMail_(row, prefs, opt) {
         esc_(r[1]).split('\n').join('<br />') + '</td></tr>';
     }).join('') + '</table>' +
     '<p style="margin:16px 0 0;color:#41506b">관리자 페이지 → <b>🎓 레벨테스트</b>에서 확인하고 1·2·3순위 중 시간을 확정해 주세요.</p>';
+  /* 파닉스 신청이면 대표님이 학생에게 바로 보낼 수 있는 교재 링크를 함께 넣습니다. */
+  if (isPhonics) {
+    bodyHtml += '<div style="margin:16px 0 0;background:#fff8e8;border:1px solid #f0dfb6;border-radius:12px;padding:14px 16px">' +
+      '<div style="font-size:12px;font-weight:800;color:#8a6410;letter-spacing:.08em;margin-bottom:6px">파닉스 수업 — 학생에게 보낼 교재 링크</div>' +
+      '<p style="margin:0 0 6px;color:#41506b">파닉스 단계 수업은 『와우파닉스』 1~5권으로 진행합니다. 강사는 <b>강사 포털 → 📚 수업용 교재</b>에서 무료로 열람하고, 학생에게는 아래 종이책 링크를 보내 주세요.</p>' +
+      '<p style="margin:0;font-size:13px;line-height:1.8">· 1~5권(권 선택): ' + PHONICS_COUPANG.all + '<br />· 1~4권 전권 세트: ' + PHONICS_COUPANG.set + '<br />· 5권 속성 파닉스: ' + PHONICS_COUPANG.v5 + '</p></div>';
+    text += '\n\n[파닉스 교재 링크]\n· 1~5권: ' + PHONICS_COUPANG.all + '\n· 1~4권 세트: ' + PHONICS_COUPANG.set + '\n· 5권: ' + PHONICS_COUPANG.v5;
+  }
   /* GmailApp 이 이 프로젝트에서 이미 승인돼 있습니다(gmail: ok). MailApp 은
      script.send_mail 권한이 없어 실패할 수 있으므로 GmailApp 을 먼저 쓰고,
      안 되면 MailApp 으로 한 번 더 시도합니다(2026-12-12 실측). */
@@ -1167,6 +1184,8 @@ function sendMaterialMail_(p, row, book) {
   var material = row.name;
   var what = book ? (ko ? '수업 교재' : 'Class textbook') : (ko ? '학습자료' : 'Learning material');
   var note = row.note ? ('<p style="margin:8px 0 0;color:#41506b;font-size:14px">' + esc_(row.note) + '</p>') : '';
+  /* 파닉스 교재 배정·자료 안내에는 종이책 구매 링크를 함께 보냅니다. */
+  var wantCoupang = !!(p.includeCoupang || (book && book.series === 'phonics'));
   var subject = ko
     ? '[' + BRAND.ko + '] ' + student + ' 님 ' + what + '가 도착했습니다 — ' + material
     : '[' + BRAND.en + '] ' + what + ' for ' + student + ' — ' + material;
@@ -1181,6 +1200,7 @@ function sendMaterialMail_(p, row, book) {
       '<p style="margin:0 0 10px">Open the site and go to <b>My Classroom → Materials</b> to read it.</p>' +
       '<p style="margin:0 0 4px;color:#7a859c;font-size:12.5px">· Downloading and printing are disabled — please read it on screen.</p>' +
       '<p style="margin:0;color:#7a859c;font-size:12.5px">· Contact: ' + BRAND.email + '</p>';
+  if (wantCoupang && body.indexOf('coupang.com/vp/products/') < 0) body += coupangBlock_(ko);
   try {
     GmailApp.sendEmail(to, subject, subject + '\n' + SITE_URL, {
       htmlBody: mailShell_(subject, body, ko ? '학습자료 열기' : 'Open my materials'),
@@ -1191,6 +1211,23 @@ function sendMaterialMail_(p, row, book) {
   } catch (err) {
     return { sent: false, reason: 'gmail', error: String((err && err.message) || err) };
   }
+}
+
+/* 파닉스 교재 구매 안내 블록 — 본문에 이미 링크가 있으면 두 번 붙이지 않습니다. */
+function coupangBlock_(ko) {
+  if (!PHONICS_COUPANG.all) return '';
+  var rows = [];
+  if (PHONICS_COUPANG.all) rows.push([ko ? '와우파닉스 1~5권 (권 선택)' : 'Wow! Phonics 1–5 (choose a level)', PHONICS_COUPANG.all]);
+  if (PHONICS_COUPANG.set) rows.push([ko ? '와우파닉스 1~4권 전권 세트' : 'Wow! Phonics 1–4 full set', PHONICS_COUPANG.set]);
+  if (PHONICS_COUPANG.v5) rows.push([ko ? '와우파닉스 5권 속성 파닉스' : 'Wow! Phonics 5 · Speed Phonics', PHONICS_COUPANG.v5]);
+  var lis = rows.map(function (r) {
+    return '<li style="margin:5px 0"><a href="' + r[1] + '" style="color:#1d4f91;font-weight:700">' + esc_(r[0]) + '</a>' +
+      '<br /><span style="color:#7a859c;font-size:12px">' + r[1] + '</span></li>';
+  }).join('');
+  return '<div style="margin:16px 0 0;background:#fff8e8;border:1px solid #f0dfb6;border-radius:12px;padding:14px 16px">' +
+    '<div style="font-size:12px;font-weight:800;color:#8a6410;letter-spacing:.08em;margin-bottom:6px">' + (ko ? '교재 구매 · 쿠팡' : 'BUY THE BOOKS · COUPANG') + '</div>' +
+    '<ul style="margin:0;padding-left:18px">' + lis + '</ul>' +
+    '<p style="margin:8px 0 0;color:#7a859c;font-size:12px">' + (ko ? '쿠팡에서 ‘와우파닉스’로 검색하셔도 됩니다.' : 'You can also search “와우파닉스” in Coupang.') + '</p></div>';
 }
 
 /* 공통 메일 틀 — 네이비·골드 */
@@ -1396,6 +1433,7 @@ function sendLessonReview_(p) {
       (next ? '<div style="background:#fff8e8;border:1px solid #f0dfb6;border-radius:12px;padding:14px 16px;margin:0 0 6px"><div style="font-size:12px;font-weight:800;color:#8a6410;letter-spacing:.08em;margin-bottom:4px">NEXT LESSON</div><div>' + esc_(next).split('\n').join('<br />') + '</div></div>' : '') +
       '<p style="margin:14px 0 0;color:#41506b">See you in the next class — well done today!</p>';
   }
+  if (p.includeCoupang && html.indexOf('coupang.com/vp/products/') < 0) html += coupangBlock_(ko);
   try {
     GmailApp.sendEmail(to, subject, subject + '\n' + SITE_URL, {
       htmlBody: mailShell_(subject, html, ko ? '내 수업 보기' : 'Open my classroom'),

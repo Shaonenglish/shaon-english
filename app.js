@@ -815,7 +815,7 @@
       payNormalRow: '정상 수업', payStudentLateRow: '학생 당일취소 (50%)', payTeacherLateRow: '강사 당일취소 (공제)',
       policyTitle: '강사 약관 (Teacher Policy)', policyAgreed: '동의함', policyNotAgreed: '미동의',
       policyAgreedAt: '동의 일시', policyAgreeBtn: '약관에 동의합니다', policyAgreedToast: '강사 약관에 동의했습니다.',
-      policyDesc: '샤온잉글리쉬 강사로 수업하며 지켜야 할 당일 취소·정산 규정입니다.',
+      policyDesc: '샤온잉글리쉬 강사로 수업하며 지켜야 할 당일 취소·정산 규정과 교재 원칙입니다.',
       p1: '1. 수업 시간', p1b: '수업은 30분 또는 50분이며, 시작 10분 전부터 담당 강사의 카카오톡 페이스톡(화상통화)으로 연결할 수 있습니다. 수업 시작 시각에 맞춰 연결해 주세요.',
       p2: '2. 수업 변경', p2b: '수업 하루 전(24시간 전)까지는 수강생과 시간을 바꿀 수 있습니다. 가능 시간(Availability)에 없는 시간에는 수업이 잡히지 않습니다.',
       p3: '3. 강사 당일 취소', p3b: '당일 취소는 원칙적으로 없어야 합니다. 불가피한 경우 강사 포털에서 취소하고 ① 1회권 보강 또는 ② 차감 중 하나를 선택합니다. 수강생에게 1,000원 할인 쿠폰이 발행되고, 해당 회차 수업료는 지급되지 않으며 1,000원이 공제됩니다.',
@@ -826,6 +826,8 @@
       p7b: '매월 1일부터 말일까지 완료한 수업을 기준으로 마감하고, 다음 달 5일에 한 번에 정산·송금합니다. 월 중간에 합류하셨어도 그 달에 완료한 수업만 세어 다음 달 5일에 지급합니다. (예: 12월 15일 시작 → 12월 15일~31일 완료 수업 → 1월 5일 송금) 금액은 강사 포털 ‘페이 정산서’에서 언제든 확인하실 수 있습니다.',
       p8: '8. 수업 스케줄 변경·인수인계',
       p8b: '아직 수업이 잡히지 않은 빈 타임은 강사 포털 ‘가능 시간’에서 언제든 자유롭게 바꾸실 수 있습니다. 다만 한번 학생 수업이 잡혀 진행 중인 시간은 임의로 중지·취소할 수 없습니다. 변경이나 중단이 필요하면 최소 2주 전에 대표(원장)에게 먼저 알리고, 대체 강사 인수인계를 함께 논의해 주세요.',
+      p9: '9. 파닉스 수업 교재 — 샤온 공식 교재(와우파닉스 1~5권)',
+      p9b: '파닉스 단계 수업은 반드시 샤온 공식 교재 『와우파닉스』 1~5권으로 진행합니다. 교재는 강사 포털 → 📚 수업용 교재에서 무료로 열람해 수업에 바로 쓰실 수 있습니다(화면 열람 전용 · 다운로드·인쇄·저장 불가). 수강생에게는 같은 교재의 종이책 구매 링크를 함께 안내해 주세요.',
       cancelTitle: '오늘 수업을 취소할까요?', cancelSub: '강사 사정으로 당일 수업을 취소합니다. 아래 처리 방법을 하나 골라 주세요.',
       cancelWarnTitle: '정산 안내 (두 방법 공통)',
       optMakeup: '① 1회권 보강', optMakeupDesc: '수강생의 수업권 1회를 보강으로 돌려드립니다. 수업은 다음 시간에 다시 잡을 수 있습니다.',
@@ -877,7 +879,7 @@
       payNormalRow: 'Regular', payStudentLateRow: 'Student late cancel (50%)', payTeacherLateRow: 'Teacher late cancel (deduction)',
       policyTitle: 'Teacher Policy', policyAgreed: 'Agreed', policyNotAgreed: 'Not agreed',
       policyAgreedAt: 'Agreed at', policyAgreeBtn: 'I agree to the policy', policyAgreedToast: 'You have agreed to the teacher policy.',
-      policyDesc: 'The same-day cancellation and settlement rules for teaching at ShaOn English.',
+      policyDesc: 'The same-day cancellation and settlement rules, and the textbook rule, for teaching at ShaOn English.',
       p1: '1. Class hours', p1b: 'Classes are 30 or 50 minutes. You can connect on KakaoTalk FaceTalk (video call) with the student from 10 minutes before the start. Please be ready on time.',
       p2: '2. Rescheduling', p2b: 'Classes can be moved with the student up to 24 hours in advance. Classes are not booked outside your availability.',
       p3: '3. Teacher same-day cancel', p3b: 'Same-day cancellations should be avoided. If unavoidable, cancel in the portal and choose ① make-up credit or ② deduction. A ₩1,000 discount coupon is issued to the student, that class is unpaid, and ₩1,000 is deducted.',
@@ -888,6 +890,8 @@
       p7b: 'We close the books on the classes you completed from the 1st to the last day of each month and settle and pay them in one transfer on the 5th of the following month. If you join mid-month, only the classes you completed that month are counted and paid on the 5th. (Example: start on 15 December → classes completed 15–31 December → paid on 5 January.) You can check the amount any time in the portal’s Payroll tab.',
       p8: '8. Schedule changes and handover',
       p8b: 'Slots with no class booked yet can be changed freely in the portal’s Availability tab at any time. Once a student’s class is booked and running, however, that time cannot be stopped or cancelled at will. If you need to change or step back from it, tell the director at least 2 weeks in advance so we can arrange a handover to a substitute teacher.',
+      p9: '9. Phonics materials — the official ShaOn textbooks (Wow! Phonics 1–5)',
+      p9b: 'Phonics classes must be taught with ShaOn’s official “Wow! Phonics” books 1–5. Every book can be opened free of charge in Teacher Portal → 📚 Class textbooks and used in class straight away (on-screen reading only — download, print and save are blocked). Please also send students the purchase link for the printed copy of the same book.',
       cancelTitle: 'Cancel today’s class?', cancelSub: 'This is a same-day cancellation by the teacher. Choose how to handle the student’s lesson.',
       cancelWarnTitle: 'Settlement note (both options)',
       optMakeup: '① Make-up credit', optMakeupDesc: 'The student gets one lesson credit back and can rebook that class.',
@@ -1040,6 +1044,65 @@
   const teachingSeries = b => b.series === 'hangeul'
     ? L('안녕, 한글!', 'Annyeong, Hangeul!')
     : L('와우파닉스', 'Wow! Phonics');
+
+  /* ------------------------------------------------------------------ */
+  /* 와우파닉스 종이책 — 쿠팡 구매 링크 (config.js bookstore.coupang)     */
+  /*   · 학생 ‘내 교재’, 수강 신청·레벨테스트 완료 화면, 강사·관리자 발송  */
+  /*     버튼, 안내 메일이 모두 이 주소를 씁니다.                         */
+  /* ------------------------------------------------------------------ */
+  function coupangLinks() {
+    const c = (CFG.bookstore && CFG.bookstore.coupang) || {};
+    return {
+      all: String(c.phonics || ''),
+      set: String(c.phonicsSet || ''),
+      v5: String(c.phonics5 || '')
+    };
+  }
+  function coupangReady() { const c = coupangLinks(); return !!(c.all || c.set || c.v5); }
+  function isPhonicsId(id) { return String(id || '') === 'phonics'; }
+  function isPhonicsEnrollment(e) {
+    if (!e) return false;
+    if (subjectIdsOf(e).some(isPhonicsId)) return true;
+    return (e.assignedTextbooks || []).some(id => /^tb-wp/.test(String(id)));
+  }
+  function coupangRows() {
+    const c = coupangLinks();
+    const rows = [];
+    if (c.all) rows.push({ title: L('와우파닉스 1~5권 (권 선택)', 'Wow! Phonics 1–5 (choose a level)'), sub: L('권당 16,000원 · 5권 속성 파닉스 18,000원 · 배송비 3,000원', '₩16,000 per book · Book 5 ₩18,000 · ₩3,000 shipping'), href: c.all });
+    if (c.set) rows.push({ title: L('와우파닉스 1~4권 전권 세트', 'Wow! Phonics 1–4 full set'), sub: L('62,000원 (2,000원 할인) · 배송비 3,000원', '₩62,000 (₩2,000 off) · ₩3,000 shipping'), href: c.set });
+    if (c.v5) rows.push({ title: L('와우파닉스 5권 속성 파닉스', 'Wow! Phonics 5 · Speed Phonics'), sub: L('18,000원 · 배송비 3,000원', '₩18,000 · ₩3,000 shipping'), href: c.v5 });
+    return rows;
+  }
+  /* 문자·카톡·메일에 그대로 붙는 구매 안내문 */
+  function coupangNoteText() {
+    const rows = coupangRows();
+    if (!rows.length) return '';
+    const head = L('📘 와우파닉스 교재 구매 (쿠팡)', '📘 Wow! Phonics textbooks (Coupang)');
+    const lines = rows.map(r => `· ${r.title}\n  ${r.href}`);
+    const tail = L('쿠팡에서 ‘와우파닉스’로 검색하셔도 됩니다.', 'You can also search “와우파닉스” in Coupang.');
+    return [head].concat(lines).concat(['', tail]).join('\n');
+  }
+  /* 어디에나 끼워 넣는 구매 카드 — 학생 내 교재·수강 신청 완료·레벨테스트 완료 */
+  function phonicsBuyCard() {
+    const rows = coupangRows();
+    if (!rows.length) return '';
+    return `<div class="pb-card">
+      <div class="pb-head">
+        <strong>📘 ${L('와우파닉스 교재 구매', 'Buy the Wow! Phonics books')}</strong>
+        <span>${L('파닉스 수업에서 쓰는 종이책입니다. 아래 링크에서 바로 주문하실 수 있어요.', 'The printed books we use in phonics classes — order from the links below.')}</span>
+      </div>
+      <ul class="pb-list">
+        ${rows.map(r => `<li>
+          <span class="pb-txt"><b>${esc(r.title)}</b><span>${esc(r.sub)}</span></span>
+          <a class="btn btn-primary btn-sm" href="${esc(r.href)}" target="_blank" rel="noopener">${L('쿠팡에서 보기', 'Open in Coupang')}</a>
+        </li>`).join('')}
+      </ul>
+      <div class="pb-foot">
+        <button type="button" class="btn btn-line btn-sm" data-copy-coupang="1">📋 ${L('구매 링크 복사', 'Copy the links')}</button>
+        <span class="pb-hint">${L('쿠팡에서 ‘와우파닉스’로 검색하셔도 됩니다.', 'You can also search “와우파닉스” in Coupang.')}</span>
+      </div>
+    </div>`;
+  }
 
   /* 결제 확인(수강 승인)된 수강생인지 — 미결제(pending)에게는 메일을 보내지 않습니다. */
   function isPaidEnrollment(e) {
@@ -2344,6 +2407,7 @@
               <div class="sum-row"><span>${L('상태', 'Status')}</span><b><span class="badge badge-yellow">${L('입금 대기', 'Awaiting payment')}</span></b></div>
             </div>` : ''}
             ${liveMatchBox(e)}
+            ${e && isPhonicsEnrollment(e) ? `<div style="margin:18px 0 0;text-align:left">${phonicsBuyCard()}</div>` : ''}
             <div class="done-actions">
               <a class="btn btn-primary" href="#/mypage" id="done-mypage">${L('내 강의실에서 확인', 'Open My Classroom')}</a>
               <a class="btn btn-line" href="#/home" data-scroll="#bookstore">${L('온라인서점 보기', 'See the bookstore')}</a>
@@ -3646,6 +3710,7 @@
         </div>`
         : `<div class="empty" style="padding:26px"><span class="empty-ico">📚</span>${L('아직 배정된 교재가 없습니다. 레벨테스트 후 선생님이 배정해 드립니다.', 'No textbook assigned yet. Your teacher assigns one after the level test.')}</div>`}
       </div>
+      ${phonicsBuyCard() ? `<div class="panel panel-pad">${phonicsBuyCard()}</div>` : ''}
       <div class="panel panel-pad">
         <h3 style="font-size:15px;margin-bottom:10px">${L('이번 주 수업 준비', 'Getting ready for class')}</h3>
         <ul class="pay-steps">
@@ -3797,26 +3862,68 @@
         </div>
         <div class="tbookv-tools">
           <span class="badge badge-gray" id="tbookv-flag">${L('불러오는 중…', 'Loading…')}</span>
+          <button type="button" class="btn btn-line btn-sm" id="tbookv-wide" aria-pressed="false">${L('넓게 보기', 'Wide view')}</button>
+          <button type="button" class="btn btn-line btn-sm" id="tbookv-full">${L('전체화면', 'Full screen')}</button>
         </div>
       </div>
       <div class="tbookv-bar">
         <button type="button" class="btn btn-line btn-sm" id="tbookv-prev" aria-label="${L('이전 쪽', 'Previous page')}">‹</button>
-        <span class="tbookv-page"><b id="tbookv-now">1</b> / <span id="tbookv-total">${book.pages}</span></span>
+        <span class="tbookv-page"><input id="tbookv-jump" type="number" min="1" step="1" inputmode="numeric" value="1" aria-label="${L('쪽 번호', 'Page number')}" /> / <span id="tbookv-total">${book.pages}</span></span>
         <button type="button" class="btn btn-line btn-sm" id="tbookv-next" aria-label="${L('다음 쪽', 'Next page')}">›</button>
+        <span class="tbookv-zoom" role="group" aria-label="${L('화면 확대', 'Zoom')}">
+          <button type="button" class="btn btn-line btn-sm" id="tbookv-zoom-out" aria-label="${L('축소', 'Zoom out')}">−</button>
+          <b id="tbookv-zoom-val">100%</b>
+          <button type="button" class="btn btn-line btn-sm" id="tbookv-zoom-in" aria-label="${L('확대', 'Zoom in')}">＋</button>
+        </span>
         <span class="tbookv-status" id="tbookv-status">${L('교재를 불러오는 중…', 'Loading the book…')}</span>
       </div>
       <div class="tbookv-stage" id="tbookv-stage" tabindex="0" oncontextmenu="return false">
         <div class="tbookv-loading">${L('잠시만 기다려 주세요.', 'One moment, please.')}</div>
       </div>
-      <p class="note-line tbookv-note">${L('다운로드·인쇄·저장은 막혀 있습니다. 수업 준비와 수업 중 화면 확인에만 쓰고, 파일을 밖으로 내보내지 말아 주세요.', 'Download, print and save are blocked. Use it to prepare and teach; please do not share the file.')}</p>`, { center: true, wide: true, cls: 'tbookv' });
+      <p class="note-line tbookv-note">${L('‹ › 또는 페이지 번호로 넘기고, ＋ − 로 확대합니다. ‘전체화면’을 누르면 수업 화면에 크게 띄울 수 있습니다. 다운로드·인쇄·저장은 막혀 있으니 수업 준비와 수업 중 화면 확인에만 쓰고, 파일을 밖으로 내보내지 말아 주세요.', 'Turn pages with ‹ › or the page number and zoom with ＋ −. Press Full screen to show it large in class. Download, print and save are blocked — use it to prepare and teach, and please do not share the file.')}</p>`, { center: true, wide: true, cls: 'tbookv' });
+    const modalEl = $('.modal.tbookv', $('#modal-root'));
+    if (opts && opts.full) setTimeout(() => { try { enterFull(); } catch (e) { /* 사용자가 버튼으로 */ } }, 0);
 
     if ('oncontextmenu' in root) root.oncontextmenu = ev => { ev.preventDefault(); toast(L('이 교재는 화면 열람 전용입니다.', 'This book is for on-screen reading only.'), 'err'); return false; };
     const stage = $('#tbookv-stage', root);
     const status = $('#tbookv-status', root);
     const flag = $('#tbookv-flag', root);
-    const nowEl = $('#tbookv-now', root);
+    const jumpEl = $('#tbookv-jump', root);
     const totalEl = $('#tbookv-total', root);
-    let doc = null, pageNo = 1, sample = false;
+    const zoomVal = $('#tbookv-zoom-val', root);
+    const fullBtn = $('#tbookv-full', root);
+    const wideBtn = $('#tbookv-wide', root);
+    let doc = null, pageNo = 1, sample = false, zoom = 1;
+
+    function setZoom(z) {
+      zoom = Math.max(1, Math.min(3, Math.round(z * 100) / 100));
+      if (zoomVal) zoomVal.textContent = Math.round(zoom * 100) + '%';
+      renderPage();
+    }
+    /* 전체화면 — 수업 중 교재를 화면 가득 띄웁니다(브라우저가 막으면 버튼 안내). */
+    function enterFull() {
+      if (!modalEl || document.fullscreenElement) return;
+      const req = modalEl.requestFullscreen || modalEl.webkitRequestFullscreen;
+      if (!req) { toast(L('이 브라우저에서는 전체화면이 막혀 있습니다. ‘넓게 보기’를 써 주세요.', 'This browser blocks full screen here — use Wide view.'), 'err'); return; }
+      const p = req.call(modalEl);
+      if (p && p.catch) p.catch(() => toast(L('전체화면이 막혔습니다. 브라우저 메뉴의 전체화면을 써 주세요.', 'Full screen was blocked — use your browser’s full-screen menu.'), 'err'));
+    }
+    function exitFull() {
+      if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => { });
+    }
+    function toggleFull() { if (document.fullscreenElement) exitFull(); else enterFull(); }
+    function toggleWide() {
+      if (!modalEl) return;
+      modalEl.classList.toggle('is-wide');
+      if (wideBtn) wideBtn.setAttribute('aria-pressed', modalEl.classList.contains('is-wide') ? 'true' : 'false');
+      renderPage();
+    }
+    const onFullChange = () => {
+      if (fullBtn) fullBtn.textContent = document.fullscreenElement ? L('전체화면 닫기', 'Exit full screen') : L('전체화면', 'Full screen');
+      setTimeout(() => { try { renderPage(); } catch (e) { /* 무시 */ } }, 60);
+    };
+    document.addEventListener('fullscreenchange', onFullChange);
+    document.addEventListener('webkitfullscreenchange', onFullChange);
 
     const blockKeys = ev => {
       const k = String(ev.key || '').toLowerCase();
@@ -3825,8 +3932,12 @@
         toast(L('이 교재는 저장·인쇄할 수 없습니다.', 'This book cannot be saved or printed.'), 'err');
         return;
       }
-      if (k === 'arrowright') { ev.preventDefault(); goto(pageNo + 1); }
-      if (k === 'arrowleft') { ev.preventDefault(); goto(pageNo - 1); }
+      /* 페이지 번호 칸에 글을 칠 때는 방향키·확대 단축키를 막지 않습니다. */
+      if (ev.target === jumpEl) return;
+      if (k === 'arrowright' || k === 'pagedown') { ev.preventDefault(); goto(pageNo + 1); }
+      if (k === 'arrowleft' || k === 'pageup') { ev.preventDefault(); goto(pageNo - 1); }
+      if (k === '+' || k === '=') { ev.preventDefault(); setZoom(zoom + 0.25); }
+      if (k === '-' || k === '_') { ev.preventDefault(); setZoom(zoom - 0.25); }
     };
     const blockDrag = ev => ev.preventDefault();
     const blockCopy = ev => { ev.preventDefault(); return false; };
@@ -3836,6 +3947,8 @@
     root.addEventListener('selectstart', blockCopy);
     const cleanup = () => {
       document.removeEventListener('keydown', blockKeys, true);
+      document.removeEventListener('fullscreenchange', onFullChange);
+      document.removeEventListener('webkitfullscreenchange', onFullChange);
     };
     const closeBtn = $('[data-close]', root);
     if (closeBtn) closeBtn.addEventListener('click', cleanup);
@@ -3851,20 +3964,24 @@
       </div>`;
     }
 
+    let renderToken = 0;
     async function renderPage() {
       if (!doc || !stage) return;
+      const my = ++renderToken;
       const page = await doc.getPage(pageNo);
+      if (my !== renderToken || !stage.isConnected) return;
       const base = page.getViewport({ scale: 1 });
       const avail = Math.max(240, (stage.clientWidth || 360) - 24);
       const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const vp = page.getViewport({ scale: (avail / base.width) * dpr });
+      const vp = page.getViewport({ scale: (avail / base.width) * dpr * zoom });
       stage.innerHTML = '';
       const wrap = document.createElement('div');
       wrap.className = 'tbookv-pagewrap';
       const canvas = document.createElement('canvas');
       canvas.width = Math.floor(vp.width);
       canvas.height = Math.floor(vp.height);
-      canvas.style.width = '100%';
+      canvas.style.width = `${Math.round(zoom * 100)}%`;
+      canvas.style.maxWidth = 'none';
       wrap.appendChild(canvas);
       const wm = document.createElement('div');
       wm.className = 'tbookv-wm';
@@ -3872,19 +3989,32 @@
       wrap.appendChild(wm);
       stage.appendChild(wrap);
       await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
-      if (nowEl) nowEl.textContent = String(pageNo);
+      if (jumpEl) jumpEl.value = String(pageNo);
     }
 
-    async function goto(n) {
+    async function goto(n, keepScroll) {
       if (!doc) return;
       pageNo = Math.max(1, Math.min(doc.numPages, n));
       if (status) status.textContent = '';
-      try { await renderPage(); } catch (err) { console.warn('render', err); }
+      try {
+        await renderPage();
+        if (!keepScroll && stage) stage.scrollTo({ left: 0, top: 0 });
+      } catch (err) { console.warn('render', err); }
     }
 
     const prevBtn = $('#tbookv-prev', root), nextBtn = $('#tbookv-next', root);
     if (prevBtn) prevBtn.addEventListener('click', () => goto(pageNo - 1));
     if (nextBtn) nextBtn.addEventListener('click', () => goto(pageNo + 1));
+    if (jumpEl) {
+      const jump = () => { const n = Number(jumpEl.value); if (n) goto(n); };
+      jumpEl.addEventListener('change', jump);
+      jumpEl.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); jump(); } });
+    }
+    const zoomOutBtn = $('#tbookv-zoom-out', root), zoomInBtn = $('#tbookv-zoom-in', root);
+    if (zoomOutBtn) zoomOutBtn.addEventListener('click', () => setZoom(zoom - 0.25));
+    if (zoomInBtn) zoomInBtn.addEventListener('click', () => setZoom(zoom + 0.25));
+    if (wideBtn) wideBtn.addEventListener('click', toggleWide);
+    if (fullBtn) fullBtn.addEventListener('click', toggleFull);
 
     (async () => {
       let data = null;
@@ -3930,6 +4060,11 @@
     $$('[data-open-tbook]').forEach(btn => btn.addEventListener('click', () => {
       const book = teachingBook(btn.dataset.openTbook);
       if (book) openTeachingBook(book, { role: 'teacher' });
+    }));
+    /* 파닉스 수업 바로 열기 — 누르는 순간 전체화면으로 펼칩니다. */
+    $$('[data-open-tbook-full]').forEach(btn => btn.addEventListener('click', () => {
+      const book = teachingBook(btn.dataset.openTbookFull);
+      if (book) openTeachingBook(book, { role: 'teacher', full: true });
     }));
   }
 
@@ -4257,6 +4392,20 @@
           <span class="badge ${liveOn() ? 'badge-mint' : 'badge-gray'}">${liveOn() ? L('실시간 서버 연결', 'Live server') : L('서버 미연결', 'Server offline')}</span>
         </div>
         <p class="note-line">${L('원본 PDF는 사이트에 올리지 않고 대표님 구글 드라이브 비공개 폴더에만 보관합니다. 화면에 보이는 워터마크는 강사님 이름과 날짜입니다.', 'The original PDFs are not on the website — they stay in the director’s private Drive folder. The watermark shows your name and today’s date.')}</p>
+        ${coupangReady() ? `<p class="note-line">${L('📙 파닉스 단계 수업은 이 중 『와우파닉스』 1~5권으로만 진행합니다. 수강생에게는 아래 구매 링크를 함께 보내 주세요.', '📙 Phonics classes use these “Wow! Phonics” books 1–5 only. Please send students the purchase link below.')}
+          <button type="button" class="btn btn-line btn-sm" data-copy-coupang="1" style="margin-top:6px">📋 ${L('학생에게 보낼 구매 링크 복사', 'Copy the purchase links for a student')}</button></p>` : ''}
+      </div>
+      <div class="panel panel-pad tbooks-quick">
+        <div class="tq-head">
+          <strong>🔤 ${L('파닉스 수업 바로 열기', 'Open a phonics book for class')}</strong>
+          <span>${L('권 번호를 누르면 바로 펼쳐지고 전체화면으로 뜹니다.', 'Press a book number — it opens straight into full screen.')}</span>
+        </div>
+        <div class="tq-row">${TEACHING_BOOKS.filter(b => b.series === 'phonics').map(b => `<button type="button" class="btn btn-primary btn-sm" data-open-tbook-full="${b.id}"><b>${b.vol}${L('권', '')}</b><span>${esc(teachingSub(b))}</span></button>`).join('')}</div>
+        <ol class="tq-steps">
+          <li><i>1</i><span>${L('수업방에서 ‘화면 공유’를 누르고 이 브라우저 창을 고릅니다.', 'In the classroom press Share screen and choose this browser window.')}</span></li>
+          <li><i>2</i><span>${L('수업용 교재에서 권 번호를 눌러 교재를 펼칩니다.', 'Press the book number in Class textbooks to open it.')}</span></li>
+          <li><i>3</i><span>${L('‹ › 또는 페이지 번호로 넘기고 ＋ − 로 확대하며 수업합니다.', 'Turn pages with ‹ › or the page number and zoom with ＋ −.')}</span></li>
+        </ol>
       </div>
       ${series.map(s => `
         <div class="panel panel-pad">
@@ -4844,8 +4993,8 @@
       </div>`;
   }
 
-  /* 강사 약관 항목 번호 — 7·8은 대표님 확정(2026-12-12)으로 새로 넣은 필독 항목입니다. */
-  const POLICY_NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8];
+  /* 강사 약관 항목 번호 — 7·8은 대표님 확정(2026-12-12), 9는 파닉스 공식 교재 원칙(2026-12-13)으로 새로 넣은 필독 항목입니다. */
+  const POLICY_NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 
   function teacherPolicyTab(t) {
     const agreed = !!t.policyAgreedAt;
@@ -4937,7 +5086,7 @@
       toast(L(`파일은 ${fileBytesText(FILE_MAX_BYTES)} 이하만 올릴 수 있습니다. 큰 파일은 링크로 넣어 주세요.`, `Files up to ${fileBytesText(FILE_MAX_BYTES)} only. For bigger files, paste a link.`), 'err');
       return false;
     }
-    const mail = { notify: !!opts.notify, email: opts.studentEmail || '', paid: !!opts.paid, studentName: opts.studentName || '' };
+    const mail = { notify: !!opts.notify, email: opts.studentEmail || '', paid: !!opts.paid, studentName: opts.studentName || '', includeCoupang: !!opts.includeCoupang };
     const entry = {
       id: uid('file'),
       phone,
@@ -4966,6 +5115,7 @@
           mime: entry.mime, size: entry.size, note: entry.note,
           uploadedBy: entry.uploadedBy, dataUrl: entry.dataUrl || '', url: link,
           notify: mail.notify, studentEmail: mail.email, paid: mail.paid, studentName: mail.studentName,
+          includeCoupang: mail.includeCoupang,
           lang: isEn() ? 'en' : 'ko'
         };
         const res = await livePost('uploadStudentFile', payload, { timeout: 60000 });
@@ -5017,6 +5167,7 @@
         const res = await livePost('assignBook', {
           studentContact: phone, enrollmentId: e.id, bookId: book.id, note: entry.note,
           uploadedBy: entry.uploadedBy, notify: !!o.notify, studentEmail: studentEmailOf(e),
+          includeCoupang: !!o.includeCoupang || book.series === 'phonics',
           paid: isPaidEnrollment(e), studentName: e.student.name, lang: isEn() ? 'en' : 'ko'
         }, { timeout: 45000 });
         if (res && res.ok && res.file) {
@@ -5052,6 +5203,7 @@
     const paid = isPaidEnrollment(e);
     const email = studentEmailOf(e);
     const canMail = paid && validEmail(email);
+    const ph = isPhonicsEnrollment(e);
     const noticeText = paid
       ? (validEmail(email) ? L(`‘${email}’로 안내 메일도 함께 보냅니다.`, `A note is also emailed to ${email}.`) : L('학생 이메일이 없어 메일은 보내지 않습니다. 수강생 정보에 이메일을 넣어 주세요.', 'No student email on file, so no email is sent. Add one in the student details.'))
       : L('미결제(입금 대기) 수강생입니다 — 파일은 올라가지만 안내 메일은 발송되지 않습니다.', 'This student has not paid yet — the file is added, but no email is sent.');
@@ -5070,6 +5222,10 @@
           <input type="checkbox" data-file-notify ${canMail ? 'checked' : 'disabled'} ${paid ? '' : 'data-unpaid="1"'} />
           <span>✉️ ${L('학생 이메일로 안내 메일 보내기', 'Email this material to the student')}</span>
         </label>
+        ${coupangReady() ? `<label class="check-line ff-notify ${canMail ? '' : 'off'}">
+          <input type="checkbox" data-file-coupang ${canMail && ph ? 'checked' : ''} ${canMail ? '' : 'disabled'} />
+          <span>📘 ${L('와우파닉스 구매 링크도 함께 보내기', 'Include the Wow! Phonics purchase link')}</span>
+        </label>` : ''}
         <p class="ff-hint">${esc(noticeText)}</p>
         <p class="ff-hint">${L(`파일은 ${fileBytesText(FILE_MAX_BYTES)}까지 · PDF·이미지·문서·음원`, `Files up to ${fileBytesText(FILE_MAX_BYTES)} · PDF, images, documents, audio`)}</p>
       </form>`;
@@ -5080,6 +5236,7 @@
     const paid = isPaidEnrollment(e);
     const email = studentEmailOf(e);
     const canMail = paid && validEmail(email);
+    const ph = isPhonicsEnrollment(e);
     return `
       <form class="file-form book-form" data-book-form data-enroll="${esc(e ? e.id : '')}" data-phone="${esc(phoneKey(e && e.student && e.student.phone))}">
         <div class="ff-row">
@@ -5099,6 +5256,10 @@
           <input type="checkbox" data-book-notify ${canMail ? 'checked' : 'disabled'} />
           <span>✉️ ${L('배정 안내 메일도 보내기', 'Email the assignment too')}</span>
         </label>
+        ${coupangReady() ? `<label class="check-line ff-notify ${canMail ? '' : 'off'}">
+          <input type="checkbox" data-book-coupang ${canMail && ph ? 'checked' : ''} ${canMail ? '' : 'disabled'} />
+          <span>📘 ${L('와우파닉스 구매 링크도 함께 보내기', 'Include the Wow! Phonics purchase link')}</span>
+        </label>` : ''}
         <p class="ff-hint">${L('배정하면 수강생 ‘내 수업 → 학습자료’에 바로 뜨고, 교재는 화면으로만 펼쳐집니다.', 'Once assigned, it appears in the student’s My Classroom → Materials and opens on screen only.')}</p>
       </form>`;
   }
@@ -5146,6 +5307,7 @@
         const noteEl = $('[data-file-note]', form);
         const linkEl = $('[data-file-link]', form);
         const notifyEl = $('[data-file-notify]', form);
+        const coupangEl = $('[data-file-coupang]', form);
         const btn = form.querySelector('button[type=submit]');
         const file = input && input.files && input.files[0] ? input.files[0] : null;
         const e = state.enrollments.find(x => x.id === form.dataset.enroll) || null;
@@ -5154,6 +5316,7 @@
           phone: form.dataset.phone, enrollmentId: form.dataset.enroll, file,
           note: noteEl ? noteEl.value : '', url: linkEl ? linkEl.value : '', uploadedBy: uploader || '',
           notify: !!(notifyEl && notifyEl.checked), studentEmail: studentEmailOf(e),
+          includeCoupang: !!(coupangEl && coupangEl.checked),
           studentName: e ? e.student.name : '', paid: isPaidEnrollment(e)
         });
         if (btn) btn.disabled = false;
@@ -5162,18 +5325,26 @@
     });
     /* 교재에서 바로 골라 배정 */
     $$('[data-book-form]', scope).forEach(form => {
+      const cou = $('[data-book-coupang]', form);
+      const pickNow = $('[data-book-pick]', form);
+      /* 교재를 고를 때마다 구매 링크 체크를 파닉스/한글로 맞춥니다(강사가 직접 바꿀 수 있음). */
+      if (cou && pickNow) pickNow.addEventListener('change', () => {
+        cou.checked = /^tb-wp/.test(String(pickNow.value || ''));
+      });
       form.addEventListener('submit', async ev => {
         ev.preventDefault();
         const pick = $('[data-book-pick]', form);
         const noteEl = $('[data-book-note]', form);
         const notifyEl = $('[data-book-notify]', form);
+        const bookCoupangEl = $('[data-book-coupang]', form);
         const btn = form.querySelector('button[type=submit]');
         const e = state.enrollments.find(x => x.id === form.dataset.enroll) || null;
         if (!pick || !pick.value) { toast(L('배정할 교재를 골라 주세요.', 'Please choose a book to assign.'), 'err'); return; }
         if (!e) { toast(L('수강생을 먼저 골라 주세요.', 'Please choose a student first.'), 'err'); return; }
         if (btn) btn.disabled = true;
         const ok = await assignBookToStudent(e, pick.value, {
-          note: noteEl ? noteEl.value : '', uploadedBy: uploader || '', notify: !!(notifyEl && notifyEl.checked)
+          note: noteEl ? noteEl.value : '', uploadedBy: uploader || '', notify: !!(notifyEl && notifyEl.checked),
+          includeCoupang: !!(bookCoupangEl && bookCoupangEl.checked)
         });
         if (btn) btn.disabled = false;
         if (ok) router();
@@ -6211,7 +6382,8 @@
           adminPin: (!t && session && session.role === 'admin') ? CFG.adminPin : '',
           studentName: e.student.name, studentContact: phoneKey(e.student.phone), studentEmail: fbEmail,
           teacherName: t ? teacherDisplayName(t) : '', date: b.date, stars: stars,
-          summary: summary, expressions: expressions, next: nextVal, lang: isEn() ? 'en' : 'ko'
+          summary: summary, expressions: expressions, next: nextVal, lang: isEn() ? 'en' : 'ko',
+          includeCoupang: isPhonicsEnrollment(e)
         }, { timeout: 30000 }).then(res => {
           if (res && res.ok) {
             b.feedback.emailSentAt = new Date().toISOString();
@@ -6238,7 +6410,8 @@
       const text = reviewNoteText({
         studentName: e ? e.student.name : '', date: b.date, stars: stars, summary: summary,
         expressions: expressions, next: $('#fb-next', root).value.trim(),
-        teacherName: (currentTeacher() ? teacherDisplayName(currentTeacher()) : '') || teacherNameOf(e)
+        teacherName: (currentTeacher() ? teacherDisplayName(currentTeacher()) : '') || teacherNameOf(e),
+        coupang: isPhonicsEnrollment(e)
       });
       const ok = await copyText(text);
       toast(ok ? L('안내문을 복사했습니다. 문자·카톡에 붙여 넣으세요.', 'Note copied — paste it into a text or KakaoTalk message.') : L('복사하지 못했습니다. 화면의 글을 길게 눌러 복사해 주세요.', 'Could not copy. Press and hold the text to copy.'), ok ? 'ok' : 'err');
@@ -6271,6 +6444,7 @@
       if (o.teacherName) lines.push('', `— ${o.teacherName} 선생님`);
     }
     lines.push('', `▶ ${CFG.siteUrl || 'https://shaonenglish.github.io/shaon-english/'}`);
+    if (o.coupang && coupangReady()) lines.push('', coupangNoteText());
     return lines.join('\n');
   }
 
@@ -6646,6 +6820,7 @@
         <h2 style="text-align:center;padding:0">${L('신청되었습니다', 'Your request is in')}</h2>
         <p style="text-align:center;color:var(--muted);font-size:14px;margin-top:8px">${headLine}<br />${filled.length ? filled.map((p, i) => `${L(`${i + 1}순위`, `#${i + 1}`)} ${fmtDate(p.date)} ${fmtTime(p.time)}`).join('<br />') : L('희망 시간은 선생님과 따로 맞춥니다.', 'The time will be arranged with your teacher.')}<br /><br />${L('24시간 안에 연락드릴게요.', 'We will be in touch within 24 hours.')}</p>
         <div id="lt-live-result"></div>
+        ${isPhonicsId(subject.id) ? `<div style="margin:16px 0 0;text-align:left">${phonicsBuyCard()}</div>` : ''}
         <div class="modal-foot" style="justify-content:center">
           <button class="btn btn-primary" data-close>${L('확인', 'OK')}</button>
           <a class="btn btn-line" href="#/apply" data-close>${L('수강권 보기', 'See plans')}</a>
@@ -7829,6 +8004,18 @@
         else toast(`카카오톡 ID: ${id}`, 'ok');
         return;
       }
+      /* 와우파닉스 구매 링크 복사 — 학생·학부모에게 문자·카톡으로 그대로 붙여 넣습니다. */
+      const copyCoupang = ev.target.closest('[data-copy-coupang]');
+      if (copyCoupang) {
+        ev.preventDefault();
+        const text = coupangNoteText();
+        if (!text) { toast(L('구매 링크가 설정되어 있지 않습니다.', 'No purchase link is set.'), 'err'); return; }
+        copyText(text).then(ok => {
+          toast(ok ? L('와우파닉스 구매 링크를 복사했습니다. 문자·카톡에 붙여 넣으세요.', 'Purchase links copied — paste them into a text or KakaoTalk message.')
+            : L('복사하지 못했습니다. 화면의 링크를 길게 눌러 복사해 주세요.', 'Could not copy. Press and hold a link to copy it.'), ok ? 'ok' : 'err');
+        });
+        return;
+      }
     });
 
     const burger = $('#burger');
@@ -7865,12 +8052,29 @@
     initViewportHeight();
     applyChannelLinks();
     router();
+    openFromQuery();
     registerServiceWorker();
 
     /* 초대 링크(?invite=코드#/teacher)로 들어오면 등록 화면을 바로 열어 줍니다. */
     if (inviteFromUrl() && currentRoute() === 'teacher' && !(session && session.role === 'teacher')) {
       setTimeout(() => openLogin('teacher', { register: true }), 150);
     }
+  }
+
+  /* QR·링크로 바로 열기 — ?modal=leveltest 또는 ?leveltest=1 로 들어오면
+     페이지가 뜬 뒤 무료 레벨테스트 신청 모달을 바로 열어 줍니다(국문·영문 공통). */
+  function openFromQuery() {
+    let q;
+    try { q = new URLSearchParams(location.search); } catch (e) { return; }
+    const modal = String(q.get('modal') || '').toLowerCase();
+    const wantLevelTest = modal === 'leveltest' || modal === 'level-test' || String(q.get('leveltest') || '') === '1';
+    if (!wantLevelTest) return;
+    /* 초대 링크(?invite=…#/teacher)처럼 다른 화면을 여는 값과 겹치면 그쪽을 먼저 둡니다. */
+    if (q.get('invite')) return;
+    setTimeout(() => {
+      if ($('#modal-root .modal')) return;   // 이미 다른 창이 떠 있으면 그대로 둡니다
+      openLevelTest();
+    }, 300);
   }
 
   /* 카카오톡 채널 링크 — config.js 의 brand.kakao 주소를 [data-kakao-channel] 에 붙입니다.

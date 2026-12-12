@@ -68,7 +68,17 @@ window.TALKTALK = {
     nameKo: '도서출판 마음토닥',
     nameEn: 'Maeumtodak Press',
     url: 'https://shaonenglish.github.io/maeumtodak/',
-    gumroadUrl: 'https://koreanwithclara.gumroad.com'
+    gumroadUrl: 'https://koreanwithclara.gumroad.com',
+    /* 와우파닉스 종이책 — 쿠팡 판매 링크 (2026-12-13 쿠팡 윙에서 3종 모두 '판매중' 확인)
+       · phonics   : 1~5권 옵션 상품(레벨 1~4 16,000원 · 5권 속성 18,000원) — 학생에게 보내는 기본 링크
+       · phonicsSet: 1~4권 전권 세트 62,000원
+       · phonics5  : 5권 속성 파닉스 단독 18,000원
+       값이 비면 화면·메일에서 구매 안내가 빠집니다. */
+    coupang: {
+      phonics: 'https://www.coupang.com/vp/products/16504361161',
+      phonicsSet: 'https://www.coupang.com/vp/products/16504383280',
+      phonics5: 'https://www.coupang.com/vp/products/16504458373'
+    }
   },
 
   /* 사업자 정보 (푸터·신청서에 그대로 표시됩니다) */
