@@ -32,7 +32,7 @@ var PROP_INVITE = 'INVITE_CODE';       // 지인 강사가 스스로 등록할 �
 var DEFAULT_INVITE_CODE = 'SHAON1900';
 var ADMIN_PIN = '1900';          // 관리자 비밀번호 (config.js 의 adminPin 과 같게 유지)
 var ROOM_PREFIX = 'shaon';
-var VERSION = '2026-12-12-live-3';
+var VERSION = '2026-12-12-live-4';
 var SITE_URL = 'https://shaonenglish.github.io/shaon-english/';
 var BRAND = { ko: '샤온잉글리쉬', en: 'ShaOn English', email: '4tutors@kakao.com' };
 
@@ -40,7 +40,9 @@ var SHEETS = {
   Teachers: [
     'teacherId', 'name', 'email', 'type', 'subjects', 'availableDays', 'availableSlots',
     'standby', 'pin', 'approved', 'activeCount', 'createdAt',
-    'login', 'kakaoId', 'availabilityJson', 'place', 'note', 'updatedAt', 'phone'
+    'login', 'kakaoId', 'availabilityJson', 'place', 'note', 'updatedAt', 'phone',
+    /* 첫화면 Best Teacher 카드 — 사진(작게 압축한 data URL 또는 주소) · 강점 · 노출 여부 */
+    'photo', 'strengths', 'featuredOnHome'
   ],
   Bookings: [
     'bookingId', 'studentName', 'studentContact', 'studentPin', 'program', 'duration', 'days', 'time',
@@ -50,7 +52,9 @@ var SHEETS = {
   LevelTests: [
     'testId', 'name', 'contact', 'preferredTime', 'program', 'matchedTeacherId', 'matchedTeacherName',
     'status', 'createdAt',
-    'studentPin', 'teacherType', 'prefs', 'matchedAt', 'note', 'updatedAt'
+    'studentPin', 'teacherType', 'prefs', 'matchedAt', 'note', 'updatedAt',
+    /* 첫화면 Best Teacher 카드에서 신청한 경우 — 어느 선생님을 골랐는지 함께 남깁니다. */
+    'requestedTeacherId', 'requestedTeacherName'
   ],
   Files: [
     'fileId', 'studentContact', 'enrollmentId', 'name', 'mime', 'size', 'url', 'note', 'uploadedBy', 'createdAt', 'driveId',
@@ -107,6 +111,9 @@ function handle_(action, p) {
     case 'teacherStatus': return teacherStatus_(p);
     case 'setStandby': return setStandby_(p);
     case 'setAvailability': return setAvailability_(p);
+    case 'setTeacherProfile': return setTeacherProfile_(p);
+    /* --- 공용: 첫화면 Best Teacher (민감 정보 없이 사진·강점·가능 시간만) --- */
+    case 'publicTeachers': return publicTeachers_(p);
 
     /* --- 학습자료 (파일) --- */
     case 'studentFiles': return studentFiles_(p);
@@ -134,6 +141,7 @@ function handle_(action, p) {
     case 'adminSetInviteCode': return adminSetInviteCode_(p);
     case 'adminGetInviteCode': return adminGetInviteCode_(p);
     case 'adminUpdateTeacher': return adminUpdateTeacher_(p);
+    case 'adminSetFeatured': return adminSetFeatured_(p);
     case 'adminAssign': return adminAssign_(p);
     case 'adminDelete': return adminDelete_(p);
     default: return { ok: false, error: 'unknown action: ' + action };
@@ -359,6 +367,39 @@ function busyAt_(teacherId, weekday, time, minutes) {
   return false;
 }
 
+/* 첫화면 카드에서 '이미 예약된 시간'을 빼고 보여 주기 위한 목록 — 요일·시작·수업시간. */
+function busyList_(teacherId) {
+  var out = [];
+  readRows_('Bookings').forEach(function (b) {
+    if (String(b.matchedTeacherId) !== String(teacherId)) return;
+    if (!ACTIVE_STATUS[String(b.status)]) return;
+    var mins = Number(b.duration || 30);
+    list_(b.days).forEach(function (d) {
+      if (!hasDay_(d)) return;
+      out.push({ weekday: Number(d), time: String(b.time), minutes: mins });
+    });
+  });
+  return out;
+}
+
+/* 첫화면 노출 여부 — 관리자가 끈 강사(FALSE)는 빼고, 따로 정하지 않았으면 정식 등재 강사를 보여 줍니다.
+   (대표님 지시: 테스트 계정 clara 도 함께 노출합니다. 끄고 싶으면 관리자 화면 토글로 FALSE.) */
+function featuredFlag_(t) {
+  var raw = t && t.featuredOnHome;
+  var s = String(raw == null ? '' : raw).trim().toUpperCase();
+  if (s === 'TRUE' || s === 'ON' || s === 'Y' || s === 'YES' || s === '1') return true;
+  if (s === 'FALSE' || s === 'OFF' || s === 'N' || s === 'NO' || s === '0') return false;
+  return isTrue_(t && t.approved);
+}
+
+function findTeacherById_(id) {
+  var rows = readRows_('Teachers');
+  for (var i = 0; i < rows.length; i++) {
+    if (String(rows[i].teacherId) === String(id)) return rows[i];
+  }
+  return null;
+}
+
 function activeCountOf_(teacherId) {
   var rows = readRows_('Bookings');
   var n = 0;
@@ -461,6 +502,41 @@ function pool_() {
     });
   });
   return out;
+}
+
+/* ------------------------------------------------------------------ */
+/* 첫화면 Best Teacher — 공용 조회                                       */
+/*   · 로그인·PIN·연락처·이메일은 절대 내보내지 않습니다.                */
+/*   · 사진 · 강점 · 가능 요일/시간 · 이미 예약된 시간만 돌려줍니다.       */
+/* ------------------------------------------------------------------ */
+function publicTeachers_() {
+  var rows = readRows_('Teachers');
+  var out = [];
+  rows.forEach(function (t) {
+    if (!isTrue_(t.approved)) return;
+    if (!featuredFlag_(t)) return;
+    var av = availabilityOf_(t);
+    out.push({
+      teacherId: t.teacherId,
+      name: t.name,
+      type: t.type,
+      subjects: list_(t.subjects),
+      strengths: String(t.strengths || ''),
+      photo: String(t.photo || ''),
+      place: String(t.place || ''),
+      availability: av,
+      days: Object.keys(av).map(Number).sort(function (a, b) { return a - b; }),
+      busy: busyList_(t.teacherId),
+      featuredOnHome: featuredFlag_(t),
+      activeCount: Number(t.activeCount) || 0
+    });
+  });
+  out.sort(function (a, b) {
+    var ca = Number(a.activeCount) || 0, cb = Number(b.activeCount) || 0;
+    if (ca !== cb) return ca - cb;
+    return String(a.teacherId) < String(b.teacherId) ? -1 : 1;
+  });
+  return { ok: true, teachers: out };
 }
 
 function studentLookup_(p) {
@@ -599,7 +675,13 @@ function submitLevelTest_(p) {
     var prefs = parsePrefs_(p.prefs);
     var minutes = Number(p.duration) || 30;
     var testId = seqId_('LevelTests', 'testId', 'LT', 'testId');
-    var match = matchTeacher_(p.teacherType, p.program, prefs, minutes, p.subjects);
+    /* 첫화면 Best Teacher 카드에서 신청했으면 그 선생님으로 접수합니다(자동 매칭보다 우선). */
+    var requested = null;
+    if (p.teacherId) {
+      var rt = findTeacherById_(p.teacherId);
+      if (rt && isTrue_(rt.approved)) requested = rt;
+    }
+    var match = requested ? { teacher: requested, pref: (prefs[0] || {}) } : matchTeacher_(p.teacherType, p.program, prefs, minutes, p.subjects);
     var teacher = match ? match.teacher : null;
     var pref = match ? match.pref : (prefs[0] || {});
 
@@ -618,7 +700,9 @@ function submitLevelTest_(p) {
       prefs: JSON.stringify(prefs),
       matchedAt: teacher ? nowIso_() : '',
       note: String(p.note || '').slice(0, 500),
-      updatedAt: nowIso_()
+      updatedAt: nowIso_(),
+      requestedTeacherId: requested ? String(requested.teacherId) : '',
+      requestedTeacherName: requested ? String(requested.name || '') : ''
     };
     append_('LevelTests', row);
     refreshCounts_();
@@ -668,6 +752,9 @@ function teacherView_(t) {
     login: t.login || '',
     kakaoId: t.kakaoId || '',
     phone: t.phone || '',
+    photo: String(t.photo || ''),
+    strengths: String(t.strengths || ''),
+    featuredOnHome: featuredFlag_(t),
     place: t.place || '',
     createdAt: t.createdAt || ''
   };
@@ -730,6 +817,50 @@ function setStandby_(p) {
   var standby = isOn_(p.standby) ? 'ON' : 'OFF';
   updateById_('Teachers', 'teacherId', t.teacherId, { standby: standby });
   return { ok: true, standby: standby, teacher: teacherView_(updateById_('Teachers', 'teacherId', t.teacherId, { standby: standby }) || t) };
+}
+
+/* 강사가 자기 프로필(사진·강점)을 저장합니다. 첫화면 Best Teacher 카드에 그대로 나옵니다.
+   · 사진은 브라우저에서 줄여서 보낸 작은 data URL(또는 주소)입니다. 시트 한 칸 한도(50,000자)를 넘지 않게 막습니다. */
+var PHOTO_LIMIT = 48000;
+function setTeacherProfile_(p) {
+  var t = findTeacherByLogin_(p.login, p.pin);
+  if (!t) return { ok: false, error: 'login_or_pin' };
+  if (!isTrue_(t.approved)) return { ok: false, error: 'not_approved' };
+  var patch = { updatedAt: nowIso_() };
+  if (p.photo !== undefined) {
+    var photo = String(p.photo || '').trim();
+    if (photo.length > PHOTO_LIMIT) return { ok: false, error: 'photo_too_large', message: '사진이 너무 큽니다. 더 작은 사진으로 올려 주세요.' };
+    patch.photo = photo;
+  }
+  if (p.strengths !== undefined) patch.strengths = String(p.strengths || '').slice(0, 160);
+  if (p.place !== undefined) patch.place = String(p.place || '').slice(0, 60);
+  if (p.name !== undefined && String(p.name).trim()) patch.name = String(p.name).trim().slice(0, 40);
+  if (p.availability && typeof p.availability === 'object') {
+    var av = {};
+    var allSlots = {};
+    Object.keys(p.availability).forEach(function (wd) {
+      var slots = (p.availability[wd] || []).map(String).filter(Boolean);
+      if (slots.length) { av[String(wd)] = slots; slots.forEach(function (s) { allSlots[s] = 1; }); }
+    });
+    patch.availabilityJson = JSON.stringify(av);
+    patch.availableDays = Object.keys(av).map(Number).sort(function (a, b) { return a - b; }).join(',');
+    patch.availableSlots = Object.keys(allSlots).sort(function (a, b) { return toMin_(a) - toMin_(b); }).join(',');
+  }
+  var saved = updateById_('Teachers', 'teacherId', t.teacherId, patch) || t;
+  return { ok: true, teacher: teacherView_(saved) };
+}
+
+/* 관리자가 강사별로 첫화면 노출을 켜고 끕니다. */
+function adminSetFeatured_(p) {
+  if (!checkAdmin_(p)) return { ok: false, error: 'admin_pin' };
+  var id = String(p.teacherId || '');
+  if (!id) return { ok: false, error: 'teacherId required' };
+  var on = isTrue_(p.on) || isOn_(p.on) || String(p.on) === 'true';
+  var saved = updateById_('Teachers', 'teacherId', id, { featuredOnHome: on ? 'TRUE' : 'FALSE', updatedAt: nowIso_() });
+  if (!saved) return { ok: false, error: 'teacher not found' };
+  var v = teacherView_(saved);
+  v.featuredOnHome = on;
+  return { ok: true, teacher: v };
 }
 
 function setAvailability_(p) {
@@ -1252,7 +1383,10 @@ function inviteRegisterTeacher_(p) {
       availabilityJson: JSON.stringify(av),
       place: p.place || '',
       note: '초대코드로 직접 등록',
-      updatedAt: nowIso_()
+      updatedAt: nowIso_(),
+      photo: String(p.photo || '').slice(0, PHOTO_LIMIT),
+      strengths: String(p.strengths || '').slice(0, 160),
+      featuredOnHome: 'TRUE'
     };
     append_('Teachers', row);
     var v = teacherView_(row);
@@ -1283,6 +1417,8 @@ function adminState_(p) {
   var levelTests = readRows_('LevelTests').map(function (l) {
     var o = publicTest_(l);
     o.contact = l.contact;
+    o.requestedTeacherId = l.requestedTeacherId || '';
+    o.requestedTeacherName = l.requestedTeacherName || '';
     return o;
   }).sort(function (a, b) { return String(b.createdAt) < String(a.createdAt) ? -1 : 1; });
 
@@ -1350,7 +1486,11 @@ function adminRegisterTeacher_(p) {
       availabilityJson: JSON.stringify(av),
       place: p.place || '',
       note: p.note || '',
-      updatedAt: nowIso_()
+      updatedAt: nowIso_(),
+      phone: p.phone || '',
+      photo: String(p.photo || '').slice(0, PHOTO_LIMIT),
+      strengths: String(p.strengths || '').slice(0, 160),
+      featuredOnHome: 'TRUE'
     };
     append_('Teachers', row);
     var v = teacherView_(row);
@@ -1386,6 +1526,13 @@ function adminUpdateTeacher_(p) {
   if (p.kakaoId !== undefined) patch.kakaoId = String(p.kakaoId);
   if (p.place !== undefined) patch.place = String(p.place);
   if (p.note !== undefined) patch.note = String(p.note);
+  if (p.photo !== undefined) {
+    var photo = String(p.photo || '').trim();
+    if (photo.length > PHOTO_LIMIT) return { ok: false, error: 'photo too large' };
+    patch.photo = photo;
+  }
+  if (p.strengths !== undefined) patch.strengths = String(p.strengths || '').slice(0, 160);
+  if (p.featuredOnHome !== undefined) patch.featuredOnHome = featuredFlag_({ featuredOnHome: p.featuredOnHome, approved: true }) ? 'TRUE' : 'FALSE';
   if (p.availability && typeof p.availability === 'object') {
     var av = {};
     var allSlots = {};

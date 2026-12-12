@@ -328,6 +328,106 @@
     return true;
   }
 
+  /* ------------------------------------------------------------------ */
+  /* 첫화면 Best Teacher — 선생님 카드 데이터                            */
+  /*   · 서버(publicTeachers)가 있으면 서버 명부를, 없으면 이 브라우저의  */
+  /*     강사(초대코드 등록·대표님 계정)를 씁니다.                        */
+  /* ------------------------------------------------------------------ */
+  let bestTeachers = null;   // null = 아직 불러오지 않음
+  let bestTeachersAt = 0;
+  let bestLoading = false;
+
+  /* 연속된 30분 칸을 ‘19:00~21:00’처럼 묶어 보여 줍니다. */
+  function slotRanges(slots) {
+    const step = CFG.rules.slotStepMinutes || 30;
+    const mins = (slots || []).map(toMin).sort((a, b) => a - b);
+    const f = m => `${pad2(Math.floor(m / 60))}:${pad2(m % 60)}`;
+    const out = [];
+    let s = null, prev = null;
+    mins.forEach(m => {
+      if (s === null) { s = m; prev = m; return; }
+      if (m - prev === step) { prev = m; return; }
+      out.push([s, prev]); s = m; prev = m;
+    });
+    if (s !== null) out.push([s, prev]);
+    return out.map(([a, b]) => (b > a ? `${f(a)}~${f(b)}` : f(a)));
+  }
+  /* 같은 시간대의 요일끼리 묶어 ‘월·수·금 19:00~21:00’ 한 줄씩 만듭니다. */
+  function teacherTimesText(t) {
+    if (!t || !t.availability) return [];
+    const groups = {};
+    CFG.weekdays.forEach(d => {
+      const r = slotRanges(slotsOfDay(t, d.value));
+      if (!r.length) return;
+      const key = r.join(', ');
+      (groups[key] = groups[key] || []).push(d);
+    });
+    return Object.keys(groups).map(key => {
+      const names = groups[key].map(d => isEn() ? (d.labelEn || d.label) : d.label).join(isEn() ? ', ' : '·');
+      return `${names} ${key}`;
+    });
+  }
+  function bestModelFromTeacher(t) {
+    if (!t) return null;
+    const nm = t.name && typeof t.name === 'object' ? t.name : { ko: t.name || '', en: t.name || '' };
+    const pl = t.place && typeof t.place === 'object' ? (t.place.ko || t.place.en || '') : (t.place || '');
+    return {
+      id: t.id || t.teacherId,
+      login: t.login || '',
+      name: { ko: nm.ko || nm.en || '', en: nm.en || nm.ko || '' },
+      type: t.type || CFG.defaultTeacherType,
+      strengths: t.strengths || '',
+      strengthsEn: t.strengthsEn || '',
+      subjects: Array.isArray(t.subjects) ? t.subjects.slice() : [],
+      photo: t.photo || '',
+      availability: t.availability || null,
+      busy: Array.isArray(t.busy) ? t.busy : [],
+      place: pl
+    };
+  }
+  function bestTeacherName(t) {
+    if (!t) return '';
+    const n = isEn() ? (t.name.en || t.name.ko) : (t.name.ko || t.name.en);
+    return n || '';
+  }
+  function bestTeacherStrengths(t) {
+    if (!t) return '';
+    return (isEn() ? (t.strengthsEn || t.strengths) : t.strengths) || '';
+  }
+  /* 이 브라우저에 있는 강사 중 첫화면에 보여 줄 사람 — 대표님 계정·초대코드 등록·서버 명부 */
+  function localBestTeachers() {
+    return (state.teachers || [])
+      .filter(t => {
+        if (!t) return false;
+        if (t.approved === false) return false;
+        if (t.featuredOnHome === false) return false;
+        return t.featuredOnHome === true || t.live || t.registeredVia === 'invite';
+      })
+      .map(bestModelFromTeacher)
+      .filter(Boolean);
+  }
+  function refreshBestTeachers(force) {
+    if (!liveOn() || bestLoading) return;
+    if (!force && bestTeachersAt && Date.now() - bestTeachersAt < 30000) return;
+    bestLoading = true;
+    liveCall('publicTeachers', {}, { timeout: 12000 }).then(res => {
+      bestLoading = false;
+      bestTeachersAt = Date.now();
+      if (!res || !res.ok || !Array.isArray(res.teachers)) return;
+      const server = res.teachers.map(t => bestModelFromTeacher({
+        id: t.teacherId, name: t.name, type: t.type, strengths: t.strengths, photo: t.photo,
+        place: t.place, availability: t.availability, busy: t.busy, login: t.login
+      })).filter(Boolean);
+      /* 서버에 아직 없는(권한 승인 전 등록한) 이 브라우저의 강사도 함께 보여 줍니다. */
+      const local = localBestTeachers().filter(l => !server.some(s => s.id === l.id || (s.name.ko && s.name.ko === l.name.ko)));
+      const merged = server.concat(local);
+      if (JSON.stringify(merged) !== JSON.stringify(bestTeachers || [])) {
+        bestTeachers = merged;
+        if (currentRoute() === 'home') renderBestTeachers();
+      }
+    }).catch(() => { bestLoading = false; bestTeachersAt = Date.now(); });
+  }
+
   /* 쿠폰 — 수강생 연락처 기준으로 보관해, 새 수강 신청에서도 그대로 쓸 수 있습니다. */
   function phoneKey(p) { return String(p || '').replace(/[^0-9]/g, ''); }
   function couponsOf(e) { return (state.coupons || []).filter(c => c.phone && phoneKey(c.phone) === phoneKey(e.student.phone)); }
@@ -1166,6 +1266,7 @@
   /* 홈                                                                 */
   /* ------------------------------------------------------------------ */
   function renderHome() {
+    renderBestTeachers();
     renderCurriculum();
     renderTeacherSwitch();
     renderTermSwitch();
@@ -1174,6 +1275,50 @@
     if (bankLine) bankLine.textContent = isEn()
       ? `${CFG.bank.bankEn} ${CFG.bank.account} (holder: ${CFG.bank.holderEn}${CFG.bank.biz ? ` · ${CFG.bank.bizEn || CFG.bank.biz}` : ''}) · Please write the sender name and your preferred start date in the form.`
       : `${CFG.bank.bank} ${CFG.bank.account} (예금주: ${CFG.bank.holder}${CFG.bank.biz ? ` · ${CFG.bank.biz}` : ''}) · 입금자명과 희망 시작일을 신청서에 적어 주세요.`;
+  }
+
+  /* 첫화면 Best Teacher — 사진 · 강점 · 가능 시간 · [무료 레벨테스트] */
+  function renderBestTeachers() {
+    const sec = $('#best-teacher');
+    const grid = $('#best-grid');
+    if (!sec || !grid) return;
+    const list = bestTeachers || localBestTeachers();
+    if (!list.length) {
+      sec.hidden = true;
+      grid.innerHTML = '';
+      refreshBestTeachers();
+      return;
+    }
+    sec.hidden = false;
+    grid.innerHTML = list.map(t => {
+      const nm = bestTeacherName(t);
+      const ty = teacherOf(t.type);
+      const times = teacherTimesText(t);
+      const strengths = bestTeacherStrengths(t);
+      const initial = (nm || '?').slice(0, 1);
+      const photo = t.photo
+        ? `<img src="${esc(t.photo)}" alt="${esc(nm)}" loading="lazy" />`
+        : `<span class="bt-initials"><span>${esc(initial)}</span></span>`;
+      const enName = isEn() ? '' : (t.name.en && t.name.en !== t.name.ko ? `<small>${esc(t.name.en)}</small>` : '');
+      return `
+        <article class="bt-card" data-bt-card="${esc(t.id)}">
+          <div class="bt-photo">${photo}<span class="bt-type">${esc(typeName(ty))}</span></div>
+          <div class="bt-body">
+            <h3 class="bt-name">${esc(nm)}${enName}</h3>
+            <p class="bt-strength">${esc(strengths || L('수업 분야와 목표에 맞춰 함께 공부합니다.', 'Lessons built around your level and goal.'))}</p>
+            <div class="bt-times">
+              <b>${L('가능 시간 (KST)', 'AVAILABLE TIMES (KST)')}</b>
+              ${times.length
+                ? times.map(l => `<span>${esc(l)}</span>`).join('')
+                : `<span>${L('가능 시간은 확정 후 안내드립니다.', 'Times are confirmed with you first.')}</span>`}
+              ${t.place ? `<em>${esc(t.place)}</em>` : ''}
+            </div>
+            <button type="button" class="btn btn-primary bt-cta" data-bt-request="${esc(t.id)}">${L('무료 레벨테스트', 'Free level test')}</button>
+          </div>
+        </article>`;
+    }).join('');
+    $$('#best-grid [data-bt-request]').forEach(b => b.addEventListener('click', () => openLevelTest(b.dataset.btRequest)));
+    refreshBestTeachers();
   }
 
   function renderCurriculum() {
@@ -1772,6 +1917,7 @@
     /* 강사 탭 안에서 ‘ID·PIN 로그인’과 ‘초대코드로 강사 등록’을 오갑니다. */
     let teacherMode = (opts && opts.register) ? 'register' : 'login';
     let inviteDraft = inviteFromUrl();
+    let invitePhoto = '';   // 가입 화면에서 고른 사진(줄여서 data URL)
     const root = openModal(`
       <button class="modal-x" data-close aria-label="${L('닫기', 'Close')}">✕</button>
       <h2>${L('로그인', 'Log in')}</h2>
@@ -1824,7 +1970,7 @@
             <button type="button" data-tmode="login" class="${teacherMode === 'login' ? 'on' : ''}">${L('ID·PIN 로그인', 'Sign in with ID & PIN')}</button>
             <button type="button" data-tmode="register" class="${teacherMode === 'register' ? 'on' : ''}">${L('초대코드로 강사 등록', 'Register with an invite code')}</button>
           </div>
-          ${teacherMode === 'register' ? teacherInviteFormHTML(inviteDraft) : `
+          ${teacherMode === 'register' ? teacherInviteFormHTML(inviteDraft, invitePhoto) : `
           <form class="modal-form" id="teacher-form">
             <div class="field"><label>${L('강사 ID (Teacher ID)', 'Teacher ID')}</label><input id="lt-login" type="text" placeholder="${L('예) emma', 'e.g. emma')}" autocomplete="username" /></div>
             <div class="field"><label>PIN</label><input id="lt-pin" type="password" inputmode="numeric" placeholder="${L('PIN 4자리', '4-digit PIN')}" autocomplete="current-password" /></div>
@@ -1838,6 +1984,9 @@
         if (teacherMode === 'register') {
           $$('#inv-subjects [data-inv-subject]', el).forEach(b => b.addEventListener('click', () => b.classList.toggle('on')));
           $$('#inv-days [data-inv-day]', el).forEach(b => b.addEventListener('click', () => b.classList.toggle('on')));
+          wirePhotoPicker(el, '#inv-photo', '#inv-photo-preview', '#inv-photo-clear',
+            () => invitePhoto,
+            v => { invitePhoto = v; });
           const codeInput = $('#inv-code', el);
           if (codeInput) codeInput.addEventListener('input', () => { inviteDraft = codeInput.value; });
           $('#invite-form', el).addEventListener('submit', ev => { ev.preventDefault(); submitInviteRegistration(el); });
@@ -1979,7 +2128,57 @@
   }
   function inviteSubjects() { return CFG.subjects.filter(s => !s.custom).map(s => s.id); }
 
-  function teacherInviteFormHTML(prefillCode) {
+  /* 사진을 브라우저에서 줄여 data URL 로 — 시트 한 칸(50,000자)에 들어가게. */
+  function shrinkImage(file) {
+    return new Promise((resolve, reject) => {
+      if (!file || !/^image\//.test(file.type || '')) { reject(new Error('not_image')); return; }
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('read'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('image'));
+        img.onload = () => {
+          const steps = [[420, 0.8], [360, 0.74], [300, 0.68], [250, 0.6], [200, 0.52]];
+          let out = '';
+          for (const [side, q] of steps) {
+            const scale = Math.min(1, side / Math.max(img.width, img.height));
+            const w = Math.max(1, Math.round(img.width * scale));
+            const h = Math.max(1, Math.round(img.height * scale));
+            const cv = document.createElement('canvas');
+            cv.width = w; cv.height = h;
+            const cx = cv.getContext('2d');
+            cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, w, h);
+            cx.drawImage(img, 0, 0, w, h);
+            out = cv.toDataURL('image/jpeg', q);
+            if (out.length <= 42000) break;
+          }
+          resolve(out);
+        };
+        img.src = String(reader.result || '');
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+  function paintPhotoBox(box, dataUrl) {
+    if (!box) return;
+    box.innerHTML = dataUrl ? `<img src="${esc(dataUrl)}" alt="" />` : '📷';
+  }
+  function wirePhotoPicker(scope, inputSel, previewSel, clearSel, getValue, setValue) {
+    const input = $(inputSel, scope);
+    const box = $(previewSel, scope);
+    const clear = $(clearSel, scope);
+    if (!input) return;
+    paintPhotoBox(box, getValue());
+    input.addEventListener('change', () => {
+      const f = input.files && input.files[0];
+      if (!f) return;
+      shrinkImage(f).then(url => { setValue(url); paintPhotoBox(box, url); })
+        .catch(() => toast(L('사진을 읽지 못했습니다. 다른 사진으로 해 주세요.', 'Could not read that photo — please try another one.'), 'err'));
+    });
+    if (clear) clear.addEventListener('click', () => { setValue(''); paintPhotoBox(box, ''); input.value = ''; });
+  }
+
+  function teacherInviteFormHTML(prefillCode, prefillPhoto) {
     const hours = timeSlots().filter(t => t.endsWith(':00'));
     const from = (CFG.live && CFG.live.defaultFrom) || '10:00';
     const to = (CFG.live && CFG.live.defaultTo) || '21:00';
@@ -1993,6 +2192,22 @@
         <div class="field full">
           <label>${L('이름', 'Name')} <span class="req">*</span></label>
           <input id="inv-name" type="text" placeholder="${L('예) 마리아', 'e.g. Maria')}" autocomplete="name" />
+        </div>
+        <div class="field full">
+          <label>${L('프로필 사진 (첫화면 Best Teacher 카드에 나옵니다)', 'Profile photo (shown on the Best Teacher card)')}</label>
+          <div class="photo-field">
+            <div class="photo-preview" id="inv-photo-preview">${prefillPhoto ? `<img src="${esc(prefillPhoto)}" alt="" />` : '📷'}</div>
+            <div class="photo-actions">
+              <label class="btn btn-line btn-sm" for="inv-photo">${L('사진 고르기', 'Choose a photo')}</label>
+              <input class="photo-file" id="inv-photo" type="file" accept="image/*" />
+              <button type="button" class="btn btn-line btn-sm" id="inv-photo-clear">${L('사진 빼기', 'Remove photo')}</button>
+              <span class="hint">${L('자동으로 줄여서 저장합니다. 정면 사진이 좋아요.', 'It is resized automatically. A front-facing photo works best.')}</span>
+            </div>
+          </div>
+        </div>
+        <div class="field full">
+          <label>${L('강점 · 전문분야 (한 줄)', 'Strengths · specialities (one line)')}</label>
+          <input id="inv-strengths" type="text" maxlength="80" placeholder="${L('예) 회화·발음 교정, 초등 파닉스, 비즈니스 영어', 'e.g. conversation, pronunciation, phonics for kids')}" />
         </div>
         <div class="form-row">
           <div class="field"><label>${L('강사 ID', 'Teacher ID')} <span class="req">*</span></label>
@@ -2058,12 +2273,19 @@
     /* ① 실시간 DB 가 응답하면 서버가 초대코드를 확인하고 등재합니다.
        서버가 코드만이라도 확인해 주면(시트 권한 오류로 저장이 안 되어도) 아래에 이 브라우저로 저장합니다. */
     let codeOkByServer = false;
+    const strengths = String(p.strengths || '').slice(0, 80);
+    const photo = String(p.photo || '');
     if (liveOn()) {
       try {
-        const res = await liveCall('inviteRegisterTeacher', {
+        const payload = {
           code, name, login, pin, type: p.type || 'ph', subjects: p.subjects || [],
-          availability, kakaoId: p.kakaoId || '', phone: p.phone || '', standby: 'ON'
-        }, { timeout: 12000 });
+          availability, kakaoId: p.kakaoId || '', phone: p.phone || '', standby: 'ON',
+          strengths, photo
+        };
+        /* 사진이 들어가면 GET 주소가 너무 길어져 POST 로 보냅니다. */
+        const res = photo.length > 1500
+          ? await livePost('inviteRegisterTeacher', payload, { timeout: 40000 })
+          : await liveCall('inviteRegisterTeacher', payload, { timeout: 12000 });
         if (res && res.ok && res.teacher) {
           const mapped = liveUpsertTeacher(res.teacher);
           if (mapped) {
@@ -2073,6 +2295,9 @@
             mapped.subjects = (p.subjects || []).slice();
             mapped.registeredVia = 'invite';
             mapped.invitedAt = new Date().toISOString();
+            mapped.photo = photo;
+            mapped.strengths = strengths;
+            mapped.featuredOnHome = true;
           }
           save();
           return { ok: true, source: 'server', teacherId: (mapped && mapped.id) || res.teacher.teacherId, cred: { login, pin } };
@@ -2103,6 +2328,9 @@
       kakaoId: p.kakaoId || '',
       phone: p.phone || '',
       bio: { ko: '', en: '' },
+      strengths,
+      photo,
+      featuredOnHome: true,
       subjects: (p.subjects || []).slice(),
       availability,
       standby: 'ON',
@@ -2140,6 +2368,10 @@
     const to = $('#inv-to', el).value;
     const kakaoId = val('inv-kakao');
     const phone = val('inv-phone');
+    const strengths = val('inv-strengths').slice(0, 80);
+    const photoBox = $('#inv-photo-preview', el);
+    const photoImg = photoBox ? photoBox.querySelector('img') : null;
+    const photo = photoImg ? photoImg.getAttribute('src') || '' : '';
 
     if (!code) return bad(L('초대코드를 입력해 주세요.', 'Please enter the invite code.'));
     if (!name) return bad(L('이름을 입력해 주세요.', 'Please enter your name.'));
@@ -2151,7 +2383,7 @@
     if (toMin(to) < toMin(from)) return bad(L('가능 종료 시간이 시작보다 빠릅니다.', 'The end time is earlier than the start time.'));
 
     if (btn) { btn.disabled = true; btn.textContent = L('확인 중…', 'Checking…'); }
-    const out = await registerTeacherByInvite({ code, name, login, pin, type, subjects, days, from, to, kakaoId, phone });
+    const out = await registerTeacherByInvite({ code, name, login, pin, type, subjects, days, from, to, kakaoId, phone, strengths, photo });
     if (!out.ok) {
       const msg = {
         invite_code: L('초대코드가 맞지 않습니다. 원장님께 최신 초대코드를 다시 확인해 주세요.', 'That invite code does not match — please ask the director for the current code.'),
@@ -3438,7 +3670,7 @@
       <div class="tp-head">
         <div class="wrap tp-head-in">
           <div class="tp-id">
-            <div class="tp-avatar">${esc((t.name.en || t.name.ko).slice(0, 1))}</div>
+            <div class="tp-avatar">${t.photo ? `<img src="${esc(t.photo)}" alt="" />` : esc((t.name.en || t.name.ko).slice(0, 1))}</div>
             <div>
               <h1>${T('portal')}</h1>
               <p>${esc([teacherDisplayName(t), teacherTypeName(t), (isEn() ? (t.place.en || t.place.ko) : t.place.ko)].filter(Boolean).join(' · '))} · ${T('loggedInAs')} ${esc(t.login)}</p>
@@ -3456,6 +3688,7 @@
           <div class="tp-tabs">
             ${teacherTabBtn('live', '🎯', L('대기·매칭', 'Standby & matches'))}
             ${teacherTabBtn('today', '📅', T('tabToday'))}
+            ${teacherTabBtn('profile', '👤', L('내 프로필', 'My profile'))}
             ${teacherTabBtn('books', '📚', L('수업용 교재', 'Class textbooks'))}
             ${teacherTabBtn('avail', '🕒', T('tabAvail'))}
             ${teacherTabBtn('pay', '💰', T('tabPay'))}
@@ -3482,6 +3715,7 @@
   function teacherTabBody(t) {
     if (teacherTab === 'live') return teacherLiveTab(t);
     if (teacherTab === 'books') return teacherBooksTab(t);
+    if (teacherTab === 'profile') return teacherProfileTab(t);
     if (teacherTab === 'avail') return teacherAvailTab(t);
     if (teacherTab === 'pay') return teacherPayTab(t);
     if (teacherTab === 'files') return teacherFilesTab(t);
@@ -3554,6 +3788,7 @@
   function wireTeacher(t) {
     if (teacherTab === 'live') { wireTeacherLive(t); liveStartTeacherPoll(); }
     if (teacherTab === 'books') wireTeachingBooks();
+    if (teacherTab === 'profile') wireTeacherProfile(t);
     if (teacherTab === 'files') wireFilePanels($('#view-teacher'), isEn() ? 'Teacher' : '강사');
     $$('[data-tteacher-tab]').forEach(b => b.addEventListener('click', () => { teacherTab = b.dataset.tteacherTab; renderTeacher(); }));
     $$('[data-tlang]').forEach(b => b.addEventListener('click', () => {
@@ -3723,6 +3958,96 @@
         </div>
         <p style="font-size:13.5px;color:var(--ink2);margin-top:12px;line-height:1.7">${esc(isEn() ? (t.bio.en || t.bio.ko) : t.bio.ko)}</p>
       </div>`;
+  }
+
+  /* ---------------- 내 프로필 — 사진·강점 (첫화면 Best Teacher 카드와 연결) ---------------- */
+  function teacherProfileTab(t) {
+    const times = teacherTimesText(t);
+    const place = (t.place && (t.place.ko || t.place.en)) || '';
+    return `
+      <div class="panel panel-pad">
+        <div class="tp-sec-head">
+          <div>
+            <h2>👤 ${L('내 프로필', 'My profile')}</h2>
+            <p>${L('사진과 강점은 홈페이지 첫화면 Best Teacher 카드에 그대로 나옵니다. 저장하면 바로 반영됩니다.',
+              'Your photo and strengths appear on the Best Teacher card on the home page — saved changes show up right away.')}</p>
+          </div>
+          <span class="badge ${t.featuredOnHome === false ? 'badge-gray' : 'badge-mint'}">${t.featuredOnHome === false ? L('첫화면 숨김', 'Hidden on home') : L('첫화면 노출', 'Shown on home')}</span>
+        </div>
+        <div class="photo-field" style="margin-top:6px">
+          <div class="photo-preview" id="tp-photo-preview">${t.photo ? `<img src="${esc(t.photo)}" alt="" />` : '📷'}</div>
+          <div class="photo-actions">
+            <label class="btn btn-line btn-sm" for="tp-photo">${L('사진 고르기', 'Choose a photo')}</label>
+            <input class="photo-file" id="tp-photo" type="file" accept="image/*" />
+            <button type="button" class="btn btn-line btn-sm" id="tp-photo-clear">${L('사진 빼기', 'Remove photo')}</button>
+            <span class="hint">${L('자동으로 줄여서 저장합니다. 정면 사진이 좋아요.', 'Resizing is automatic. A front-facing photo works best.')}</span>
+          </div>
+        </div>
+        <div class="field full" style="margin-top:16px">
+          <label>${L('강점 · 전문분야 (한 줄)', 'Strengths · specialities (one line)')}</label>
+          <input id="tp-strengths" type="text" maxlength="80" value="${esc(t.strengths || '')}"
+            placeholder="${L('예) 회화·발음 교정, 초등 파닉스, 한국어 1:1', 'e.g. conversation, pronunciation, 1:1 Korean')}" />
+        </div>
+        <div class="field full">
+          <label>${L('거주지', 'Where you are based')}</label>
+          <input id="tp-place" type="text" maxlength="60" value="${esc(place)}" placeholder="${L('예) 필리핀 세부 / 서울', 'e.g. Cebu, Philippines / Seoul')}" />
+        </div>
+        <div style="border:1px dashed var(--line);border-radius:14px;padding:14px 16px;margin-top:14px">
+          <b style="font-size:13.5px">🕒 ${L('가능 시간 (KST)', 'Available times (KST)')}</b>
+          ${times.length
+            ? times.map(l => `<div style="font-size:13.5px;font-weight:700;color:#22304a;margin-top:4px">${esc(l)}</div>`).join('')
+            : `<p style="font-size:13px;color:var(--muted);margin-top:4px">${L('아직 등록하지 않았습니다. ‘가능 시간’ 탭에서 켜 주세요.', 'Not set yet — turn on your slots in the Availability tab.')}</p>`}
+          <button type="button" class="btn btn-line btn-sm" data-ttab-go="avail" style="margin-top:10px">${L('가능 시간 고치기', 'Edit availability')}</button>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
+          <button type="button" class="btn btn-primary" id="tp-profile-save">${L('저장', 'Save')}</button>
+          <button type="button" class="btn btn-line" id="tp-profile-home">${L('첫화면 카드 보기', 'See the home card')}</button>
+        </div>
+        <p class="note-line">${L('첫화면 노출은 원장님이 관리자 화면(🧑‍🏫 강사 등재·대기)에서 켜고 끌 수 있습니다.', 'The director can turn the home-page card on or off in the admin screen.')}</p>
+      </div>`;
+  }
+
+  function wireTeacherProfile(t) {
+    wirePhotoPicker($('#view-teacher'), '#tp-photo', '#tp-photo-preview', '#tp-photo-clear',
+      () => t.photo || '',
+      v => { t.photo = v; });
+    const btn = $('#tp-profile-save');
+    if (btn) btn.addEventListener('click', async () => {
+      const st = $('#tp-strengths');
+      const pl = $('#tp-place');
+      t.strengths = (st ? st.value : '').trim().slice(0, 80);
+      const place = (pl ? pl.value : '').trim().slice(0, 60);
+      t.place = { ko: place, en: place };
+      if (t.featuredOnHome === undefined) t.featuredOnHome = true;
+      save();
+      /* 첫화면 카드가 바로 다시 그려지도록 캐시를 비웁니다. */
+      bestTeachers = null; bestTeachersAt = 0;
+      const cred = liveCache.cred;
+      if (liveOn() && cred && t.live) {
+        btn.disabled = true;
+        try {
+          const res = await livePost('setTeacherProfile', {
+            login: cred.login, pin: cred.pin, photo: t.photo || '', strengths: t.strengths,
+            place: t.place.ko, availability: t.availability || {}
+          }, { timeout: 45000 });
+          if (res && res.ok && res.teacher) {
+            liveUpsertTeacher(res.teacher);
+            toast(L('저장했습니다. 첫화면 카드에 바로 반영됩니다.', 'Saved — your home-page card is updated.'), 'ok');
+          } else {
+            toast(L('실시간 DB에 저장하지 못해 이 브라우저에 저장했습니다. 연결되면 서버에도 저장됩니다.', 'Saved in this browser only — it will sync once the live database is reachable.'), 'ok');
+          }
+        } catch (err) {
+          toast(L('서버에 연결하지 못해 이 브라우저에 저장했습니다.', 'Could not reach the server — saved in this browser.'), 'ok');
+        }
+        btn.disabled = false;
+      } else {
+        toast(L('저장했습니다. 첫화면 카드에 바로 반영됩니다.', 'Saved — your home-page card is updated.'), 'ok');
+      }
+      bestTeachers = null; bestTeachersAt = 0;
+      renderTeacher();
+    });
+    const home = $('#tp-profile-home');
+    if (home) home.addEventListener('click', () => { location.hash = '#/home'; setTimeout(() => { const el = $('#best-teacher'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 200); });
   }
 
   function teacherAvailTab(t) {
@@ -5154,21 +5479,64 @@
   /* ------------------------------------------------------------------ */
   /* 레벨테스트 · 약관 모달                                               */
   /* ------------------------------------------------------------------ */
-  function openLevelTest() {
-    const dates = [];
-    for (let i = 1; i <= 14; i++) {
-      const d = addDays(new Date(), i);
-      if (d.getDay() === 0) continue;
-      dates.push(iso(d));
+  function openLevelTest(teacherId) {
+    /* 첫화면 Best Teacher 카드에서 불렀으면 그 선생님이 고정되고,
+       날짜·시간도 그 선생님이 가능한 시간대(이미 예약된 시간 제외)만 보입니다. */
+    const target = teacherId
+      ? ((bestTeachers || localBestTeachers()).find(t => String(t.id) === String(teacherId))
+        || bestModelFromTeacher((state.teachers || []).find(t => String(t.id) === String(teacherId))))
+      : null;
+    const targetBusy = (target && Array.isArray(target.busy)) ? target.busy : [];
+    const targetLimited = !!target && !!target.availability && Object.keys(target.availability).length > 0;
+    const busyAt = (wd, time) => targetBusy.some(b => Number(b.weekday) === Number(wd) && spansOverlap(time, 30, b.time, b.minutes || 30));
+    function slotsForDate(dateStr) {
+      if (!targetLimited) return timeSlots();
+      const wd = parseDate(dateStr).getDay();
+      return slotsOfDay(target, wd).filter(t => !busyAt(wd, t));
     }
-    const slots = timeSlots();
-    const defaultTime = slots.includes('19:00') ? '19:00' : slots[0];
-    const prefRow = i => `
-      <div class="pref-row">
+    function dateUsable(dateStr) {
+      const wd = parseDate(dateStr).getDay();
+      if (!targetLimited) return wd !== 0;
+      return slotsForDate(dateStr).length > 0;
+    }
+    const dates = [];
+    const windowDays = Math.max(14, Number(CFG.rules.bookingWindowDays) || 14);
+    for (let i = 1; i <= windowDays; i++) {
+      const ds = iso(addDays(new Date(), i));
+      if (dateUsable(ds)) dates.push(ds);
+    }
+    const slots = dates.length ? slotsForDate(dates[0]) : [];
+    const defaultTime = slots.includes('19:00') ? '19:00' : (slots[0] || '');
+    const prefRow = i => {
+      const sel = dates[Math.min(i, Math.max(0, dates.length - 1))] || '';
+      const sl = sel ? slotsForDate(sel) : [];
+      const def = sl.includes(defaultTime) ? defaultTime : (sl[0] || '');
+      return `
+      <div class="pref-row" data-pref-row="${i}">
         <span class="pref-rank">${isEn() ? `${i + 1}${['st', 'nd', 'rd'][i]} choice` : `${i + 1}순위`}${i === 0 ? ' <span class="req">*</span>' : ''}</span>
-        <select id="lt-date-${i}">${dates.map((d, j) => `<option value="${d}" ${j === i ? 'selected' : ''}>${fmtDate(d)}</option>`).join('')}</select>
-        <select id="lt-time-${i}">${slots.map(t => `<option value="${t}" ${t === defaultTime ? 'selected' : ''}>${fmtTime(t)}</option>`).join('')}</select>
+        <select id="lt-date-${i}">${dates.map(d => `<option value="${d}" ${d === sel ? 'selected' : ''}>${fmtDate(d)}</option>`).join('')}</select>
+        <select id="lt-time-${i}">${sl.map(t => `<option value="${t}" ${t === def ? 'selected' : ''}>${fmtTime(t)}</option>`).join('')}</select>
       </div>`;
+    };
+
+    /* 선생님 고정(카드에서 신청) 과 일반 신청의 화면 차이 */
+    const teacherField = target
+      ? `<div class="field"><label>${L('희망 강사', 'Preferred teacher')}</label>
+           <div class="locked-teacher">👩‍🏫 <b>${esc(bestTeacherName(target))}</b> <span>${esc(typeName(teacherOf(target.type)))}</span></div>
+           <span class="hint">${L('카드에서 고른 선생님으로 신청합니다.', 'You are booking with the teacher you picked.')}</span>
+         </div>`
+      : `<div class="field"><label>${L('희망 강사', 'Preferred teacher')} <span class="req">*</span></label>
+            <select id="lt-teacher">${CFG.teacherTypes.map(t => `<option value="${t.id}">${esc(typeName(t))}</option>`).join('')}</select>
+            <span class="hint" id="lt-teacher-rate">${L('회당', 'Per class')} 30 ${L('분', 'min')} ${won(CFG.teacherTypes[0].rate[30])} · 50 ${L('분', 'min')} ${won(CFG.teacherTypes[0].rate[50])}</span>
+          </div>`;
+    const timesBlock = dates.length
+      ? `${kstBanner()}
+        <div class="pref-block">${[0, 1, 2].map(prefRow).join('')}</div>
+        <p class="note-line" style="margin-top:10px">${target
+          ? L('고른 선생님이 가능한 요일·시간만 보입니다. 이미 예약된 시간은 빼 두었습니다.', 'Only this teacher’s available days and times are shown; already-booked slots are hidden.')
+          : L('1순위는 꼭 골라 주세요. 2·3순위는 같은 시간이어도 괜찮습니다.', 'The first choice is required; the second and third may be the same time.')}</p>`
+      : `<div class="notice-box info" style="margin-top:8px"><strong>${L('지금은 2주 안에 가능한 시간이 없습니다', 'No open time in the next two weeks')}</strong>
+          <p>${L('그래도 신청하시면 선생님이 시간을 맞춰 연락드립니다. 다른 선생님을 고르셔도 됩니다.', 'You can still send the request and the teacher will get in touch; you may also choose another teacher.')}</p></div>`;
 
     const root = openModal(`
       <button class="modal-x" data-close aria-label="${L('닫기', 'Close')}">✕</button>
@@ -5181,21 +5549,16 @@
           <div class="field"><label>${L('연락처', 'Phone')} <span class="req">*</span></label><input id="lt-phone" type="tel" placeholder="010-0000-0000" /></div>
           <div class="field"><label>${L('연령 · 학년', 'Age · level')}</label><input id="lt-age" type="text" placeholder="${L('예) 초등 4학년 / 성인', 'e.g. 28 / adult')}" /></div>
           <div class="field"><label>${L('관심 분야', 'Subject you want')}</label>
-            <select id="lt-focus">${CFG.subjects.map(s => `<option value="${s.id}">${esc(bi(s, 'name'))}</option>`).join('')}</select>
+            <select id="lt-focus">${CFG.subjects.map(s => `<option value="${s.id}" ${target && target.subjects && target.subjects.indexOf(s.id) >= 0 && target.subjects[0] === s.id ? 'selected' : ''}>${esc(bi(s, 'name'))}</option>`).join('')}</select>
           </div>
-          <div class="field"><label>${L('희망 강사', 'Preferred teacher')} <span class="req">*</span></label>
-            <select id="lt-teacher">${CFG.teacherTypes.map(t => `<option value="${t.id}">${esc(typeName(t))}</option>`).join('')}</select>
-            <span class="hint" id="lt-teacher-rate">${L('회당', 'Per class')} 30 ${L('분', 'min')} ${won(CFG.teacherTypes[0].rate[30])} · 50 ${L('분', 'min')} ${won(CFG.teacherTypes[0].rate[50])}</span>
-          </div>
+          ${teacherField}
           <div class="field full" id="lt-focus-custom-wrap" style="display:none">
             <label>${L('관심 분야 (직접 작성)', 'Subject (write your own)')} <span class="req">*</span></label>
             <input id="lt-focus-custom" type="text" placeholder="${L('예) 비즈니스 이메일, 내신 서술형 대비', 'e.g. Korean for work, K-drama conversation')}" />
           </div>
         </div>
         <div class="field" style="margin-top:16px"><label>${L('가능한 시간 (1·2·3순위)', 'Times that suit you (1st–3rd)')}</label></div>
-        ${kstBanner()}
-        <div class="pref-block">${[0, 1, 2].map(prefRow).join('')}</div>
-        <p class="note-line" style="margin-top:10px">${L('1순위는 꼭 골라 주세요. 2·3순위는 같은 시간이어도 괜찮습니다.', 'The first choice is required; the second and third may be the same time.')}</p>
+        ${timesBlock}
         <div class="field full" style="margin-top:14px"><label>${L('하고 싶은 말', 'Anything you would like to add')}</label><textarea id="lt-note" placeholder="${L('예) 서술형을 어려워해요. 문장 쓰는 걸 같이 봐 주세요.', 'e.g. I can read Hangul but I freeze when speaking.')}"></textarea></div>
         <div class="modal-foot" style="margin-top:4px">
           <button type="button" class="btn btn-line" data-close>${L('취소', 'Cancel')}</button>
@@ -5209,10 +5572,24 @@
       $('#lt-focus-custom-wrap', root).style.display = isEtc ? '' : 'none';
     });
     const teacherSel = $('#lt-teacher', root);
-    teacherSel.addEventListener('change', () => {
+    if (teacherSel) teacherSel.addEventListener('change', () => {
       const t = teacherOf(teacherSel.value);
       const hint = $('#lt-teacher-rate', root);
       if (hint) hint.textContent = `${L('회당', 'Per class')} 30 ${L('분', 'min')} ${won(t.rate[30])} · 50 ${L('분', 'min')} ${won(t.rate[50])}`;
+    });
+    /* 날짜를 바꾸면 그 요일에 그 선생님이 가능한 시간만 다시 채웁니다. */
+    dates.forEach((_, i) => {
+      const dSel = $(`#lt-date-${i}`, root);
+      const tSel = $(`#lt-time-${i}`, root);
+      if (!dSel || !tSel) return;
+      dSel.addEventListener('change', () => {
+        const sl = slotsForDate(dSel.value);
+        const old = tSel.value;
+        tSel.innerHTML = sl.length
+          ? sl.map(t => `<option value="${t}">${fmtTime(t)}</option>`).join('')
+          : `<option value="">${L('가능한 시간 없음', 'No time available')}</option>`;
+        if (sl.includes(old)) tSel.value = old;
+      });
     });
 
     $('#lt-form', root).addEventListener('submit', ev => {
@@ -5224,20 +5601,30 @@
       const subject = CFG.subjects.find(s => s.id === focusId) || CFG.subjects[0];
       const focusCustom = $('#lt-focus-custom', root).value.trim();
       if (subject.custom && focusCustom.length < 2) { toast(L('관심 분야를 직접 적어 주세요.', 'Please describe the subject you want.'), 'err'); return; }
-      const teacherId = $('#lt-teacher', root).value;
-      const teacher = teacherOf(teacherId);
-      const prefs = [0, 1, 2].map(i => ({ date: $(`#lt-date-${i}`, root).value, time: $(`#lt-time-${i}`, root).value }));
-      const filled = prefs.filter(p => p.date && p.time);
-      const keys = filled.map(p => `${p.date}|${p.time}`);
-      if (new Set(keys).size !== keys.length) { toast(L('1·2·3순위 시간이 서로 겹칩니다. 다른 시간으로 골라 주세요.', 'Your three choices overlap. Please choose different times.'), 'err'); return; }
+      const teacherTypeId = target ? target.type : $('#lt-teacher', root).value;
+      const teacher = teacherOf(teacherTypeId);
+      const prefs = dates.length
+        ? [0, 1, 2].map(i => ({ date: $(`#lt-date-${i}`, root).value, time: $(`#lt-time-${i}`, root).value }))
+        : [];
+      /* 1·2·3순위 중 같은 시간이 겹치면 앞 순위만 남깁니다(막지 않고 도와줍니다). */
+      const filled = [];
+      prefs.forEach(p => {
+        if (!p.date || !p.time) return;
+        const k = `${p.date}|${p.time}`;
+        if (filled.some(f => `${f.date}|${f.time}` === k)) return;
+        filled.push(p);
+      });
+      if (dates.length && !filled.length) { toast(L('1순위 시간을 골라 주세요.', 'Please choose a time for your first choice.'), 'err'); return; }
       const item = {
         id: uid('lt'), name, phone,
         age: $('#lt-age', root).value.trim() || '-',
         focus: subject.name,
         focusId,
         focusCustom: subject.custom ? focusCustom : '',
-        teacherType: teacherId,
+        teacherType: teacherTypeId,
         teacherTypeName: teacher.name,
+        teacherId: target ? String(target.id) : '',
+        teacherName: target ? bestTeacherName(target) : '',
         prefs: filled,
         note: $('#lt-note', root).value.trim(),
         status: 'new', confirmed: null, adminNote: '', createdAt: new Date().toISOString()
@@ -5245,7 +5632,8 @@
       state.levelTests.push(item);
       if (liveOn()) {
         liveCall('submitLevelTest', {
-          name, contact: phone, program: focusId, teacherType: teacherId, duration: 30,
+          name, contact: phone, program: focusId, teacherType: teacherTypeId, duration: 30,
+          teacherId: target ? String(target.id) : '',
           prefs: filled.map(p => ({ weekday: parseDate(p.date).getDay(), time: p.time })),
           note: item.note
         }).then(res => {
@@ -5258,13 +5646,15 @@
           }
         }).catch(() => {});
       }
-      log(`무료 레벨테스트 신청: ${name} (${teacher.name} · ${item.prefs[0] ? `${fmtDate(item.prefs[0].date)} ${fmtTime(item.prefs[0].time)}` : '시간 미정'} · ${item.prefs.length}개 시간)`);
+      log(`무료 레벨테스트 신청: ${name} (${target ? bestTeacherName(target) : teacher.name} · ${item.prefs[0] ? `${fmtDate(item.prefs[0].date)} ${fmtTime(item.prefs[0].time)}` : '시간 미정'} · ${item.prefs.length}개 시간)`);
       save();
+      const tName = target ? bestTeacherName(target) : teacher.name;
+      const tNameEn = target ? (target.name.en || target.name.ko) : (teacher.nameEn || teacher.name);
       root.innerHTML = `<div class="modal-back mid"><div class="modal centered">
         <div class="done-ico" style="margin:0 auto 18px">✓</div>
         <h2 style="text-align:center;padding:0">${L('신청되었습니다', 'Your request is in')}</h2>
-        <p style="text-align:center;color:var(--muted);font-size:14px;margin-top:8px">${L(`${esc(name)} 님, <b>${esc(teacher.name)}</b> 선생님과의 데모수업 시간을 아래 중에서 정해 드립니다.`,
-          `${esc(name)}, we will confirm one of these times with <b>${esc(teacher.nameEn || teacher.name)}</b>.`)}<br />${filled.map((p, i) => `${L(`${i + 1}순위`, `#${i + 1}`)} ${fmtDate(p.date)} ${fmtTime(p.time)}`).join('<br />')}<br /><br />${L('24시간 안에 연락드릴게요.', 'We will be in touch within 24 hours.')}</p>
+        <p style="text-align:center;color:var(--muted);font-size:14px;margin-top:8px">${L(`${esc(name)} 님, <b>${esc(tName)}</b> 선생님과의 데모수업 시간을 아래 중에서 정해 드립니다.`,
+          `${esc(name)}, we will confirm one of these times with <b>${esc(tNameEn)}</b>.`)}<br />${filled.length ? filled.map((p, i) => `${L(`${i + 1}순위`, `#${i + 1}`)} ${fmtDate(p.date)} ${fmtTime(p.time)}`).join('<br />') : L('희망 시간은 선생님과 따로 맞춥니다.', 'The time will be arranged with your teacher.')}<br /><br />${L('24시간 안에 연락드릴게요.', 'We will be in touch within 24 hours.')}</p>
         <div id="lt-live-result"></div>
         <div class="modal-foot" style="justify-content:center">
           <button class="btn btn-primary" data-close>${L('확인', 'OK')}</button>
@@ -5503,6 +5893,10 @@
       pay: { 30: Number(pay[30] || 0), 50: Number(pay[50] || 0) },
       kakaoId: t.kakaoId || '',
       phone: t.phone || '',
+      photo: t.photo || '',
+      strengths: t.strengths || '',
+      featuredOnHome: (t.featuredOnHome === true || String(t.featuredOnHome).toUpperCase() === 'TRUE') ? true
+        : ((t.featuredOnHome === false || String(t.featuredOnHome).toUpperCase() === 'FALSE') ? false : undefined),
       subjects: (t.subjects || []).slice(),
       availability: av,
       standby: t.standby,
@@ -5516,10 +5910,16 @@
     if (!t || !t.teacherId) return null;
     const mapped = liveTeacherToState(t);
     const i = (state.teachers || []).findIndex(x => x.id === mapped.id);
+    const prev = i >= 0 ? state.teachers[i] : null;
     if (i >= 0) state.teachers[i] = Object.assign({}, state.teachers[i], mapped);
     else state.teachers.push(mapped);
     const m = state.teachers[i >= 0 ? i : state.teachers.length - 1];
-    /* 서버 응답에 없는 화면용 값(소개·가능 분야)은 기존 값을 그대로 둡니다. */
+    /* 서버 응답에 없는 화면용 값(사진·소개·가능 분야)은 기존 값을 그대로 둡니다. */
+    if (prev) {
+      if (!m.photo && prev.photo) m.photo = prev.photo;
+      if (!m.strengths && prev.strengths) m.strengths = prev.strengths;
+      if (m.featuredOnHome === undefined && prev.featuredOnHome !== undefined) m.featuredOnHome = prev.featuredOnHome;
+    }
     if (!m.bio || typeof m.bio !== 'object') m.bio = { ko: '', en: '' };
     if (!m.availability) m.availability = {};
     if (!Array.isArray(m.subjects)) m.subjects = [];
@@ -5878,6 +6278,7 @@
                 <div style="display:flex;gap:6px;flex-wrap:wrap">
                   <button type="button" class="btn btn-line btn-sm" data-live-toggle-standby="${esc(t.teacherId)}" data-standby="${esc(t.standby)}">${t.standby === 'ON' ? '대기 OFF' : '대기 ON'}</button>
                   <button type="button" class="btn btn-line btn-sm" data-live-approve="${esc(t.teacherId)}" data-approved="${t.approved ? '1' : '0'}">${t.approved ? '비활성' : '활성'}</button>
+                  <button type="button" class="btn ${t.featuredOnHome ? 'btn-soft' : 'btn-line'} btn-sm" data-live-feature="${esc(t.teacherId)}" data-on="${t.featuredOnHome ? '1' : '0'}">${t.featuredOnHome ? '⭐ 첫화면 ON' : '첫화면 OFF'}</button>
                   <button type="button" class="btn btn-line btn-sm" data-live-del-teacher="${esc(t.teacherId)}">삭제</button>
                 </div>
               </div>`).join('')}` : '<div class="live-empty">아직 등재된 강사가 없습니다. 위에서 첫 강사를 등재해 주세요.</div>'}
@@ -5979,7 +6380,10 @@
               <div class="sub">${(t.subjects || []).map(id => esc(((CFG.subjects.find(s => s.id === id) || {}).name || id))).join(' · ') || '-'}</div>
               <div class="sub">${Object.keys(t.availability || {}).map(d => (CFG.weekdays.find(w => w.value === Number(d)) || {}).label || d).join(' ')}</div>
               <div><span class="live-pill ${t.standby === 'ON' ? '' : 'off'}"><span class="dot"></span>${esc(t.standby || 'OFF')}</span></div>
-              <div><button type="button" class="btn btn-line btn-sm" data-invite-del="${esc(t.id)}">${L('삭제', 'Delete')}</button></div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button type="button" class="btn ${t.featuredOnHome === false ? 'btn-line' : 'btn-soft'} btn-sm" data-invite-feature="${esc(t.id)}" data-on="${t.featuredOnHome === false ? '0' : '1'}">${t.featuredOnHome === false ? '첫화면 OFF' : '⭐ 첫화면 ON'}</button>
+                <button type="button" class="btn btn-line btn-sm" data-invite-del="${esc(t.id)}">${L('삭제', 'Delete')}</button>
+              </div>
             </div>`).join('')}
         </div>
       </div>`;
@@ -6051,6 +6455,17 @@
         : L(`초대코드를 ${code} 로 바꿨습니다 — 실시간 DB에 연결되지 않아 이 브라우저에만 적용됩니다.`, `Invite code changed to ${code} — saved in this browser only, as the live database is unreachable.`), onServer ? 'ok' : '');
       renderAdmin();
     });
+    /* 첫화면 Best Teacher 노출 ON/OFF — 이 브라우저에 등록한 강사 */
+    $$('[data-invite-feature]').forEach(b => b.addEventListener('click', () => {
+      const id = b.dataset.inviteFeature;
+      const t = teacherById(id);
+      if (!t) return;
+      t.featuredOnHome = b.dataset.on !== '1';
+      save();
+      bestTeachers = null; bestTeachersAt = 0;
+      renderAdmin();
+      toast(t.featuredOnHome ? L('첫화면 Best Teacher에 노출합니다.', 'Shown on the home-page Best Teacher section.') : L('첫화면에서 뺐습니다.', 'Removed from the home page.'), 'ok');
+    }));
     $$('[data-invite-del]').forEach(b => b.addEventListener('click', async () => {
       const id = b.dataset.inviteDel;
       const t = teacherById(id);
@@ -6166,6 +6581,37 @@
         if (res && res.ok) { toast(next ? '강사를 활성화했습니다.' : '강사를 비활성화했습니다(매칭 풀에서 빠집니다).', 'ok'); await liveLoadAdmin(true); }
         else toast((res && res.error) || '바꾸지 못했습니다.', 'err');
       } catch (err) { toast('서버에 연결하지 못했습니다.', 'err'); }
+      btn.disabled = false;
+    }));
+
+    /* 서버 명부의 강사 — 첫화면 노출 ON/OFF */
+    $$('[data-live-feature]').forEach(btn => btn.addEventListener('click', async () => {
+      const id = btn.dataset.liveFeature;
+      const next = btn.dataset.on !== '1';
+      const arr = (liveCache.admin && liveCache.admin.teachers) || [];
+      const row = arr.find(x => String(x.teacherId) === String(id));
+      const local = (state.teachers || []).find(x => String(x.id) === String(id));
+      const apply = () => {
+        if (row) row.featuredOnHome = next;
+        if (local) local.featuredOnHome = next;
+        save();
+        bestTeachers = null; bestTeachersAt = 0;
+        renderAdmin();
+      };
+      btn.disabled = true;
+      try {
+        const res = await liveCall('adminSetFeatured', { adminPin: String(CFG.adminPin), teacherId: id, on: next });
+        if (res && res.ok) {
+          apply();
+          toast(next ? L('첫화면 Best Teacher에 노출합니다.', 'Shown on the home-page Best Teacher section.') : L('첫화면에서 뺐습니다.', 'Removed from the home page.'), 'ok');
+        } else {
+          apply();
+          toast(L('실시간 DB에 저장하지 못했습니다. 연결되면 다시 시도해 주세요.', 'Could not save to the live database — please try again once it is reachable.'), 'err');
+        }
+      } catch (err) {
+        apply();
+        toast(L('서버에 연결하지 못했습니다.', 'Could not reach the server.'), 'err');
+      }
       btn.disabled = false;
     }));
 

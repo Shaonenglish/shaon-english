@@ -207,6 +207,8 @@ window.TALKTALK = {
         ko: '필리핀 현지에서 8년째 어린이·성인 회화를 가르치고 있습니다. 천천히, 끝까지 말할 수 있게 기다려 주는 수업을 합니다.',
         en: 'Teaching kids and adults in Cebu for 8 years. I wait until you finish your sentence — slowly and kindly.'
       },
+      strengths: '',
+      featuredOnHome: false,   // 시험용 계정 — 첫화면 Best Teacher 에는 나오지 않습니다.
       availabilityTemplate: { weekdays: [0, 1, 2, 3, 4, 5, 6], from: '10:00', to: '21:00' }
     },
     {
@@ -223,6 +225,8 @@ window.TALKTALK = {
         ko: '서울에 거주하며 국내 학습자에게 회화·발음 교정을 가르칩니다. 시차 없이 저녁 시간에 수업합니다.',
         en: 'Based in Seoul, teaching conversation and pronunciation. Evening classes, no time difference.'
       },
+      strengths: '',
+      featuredOnHome: false,   // 시험용 계정 — 첫화면 Best Teacher 에는 나오지 않습니다.
       availabilityTemplate: { weekdays: [0, 1, 2, 3, 4, 5, 6], from: '10:00', to: '21:00' }
     },
     /* 대표님(클라라) 테스트 계정 — 사이트에서 바로 로그인해 강사 화면을 확인하는 용도입니다.
@@ -238,9 +242,13 @@ window.TALKTALK = {
       pay: { 30: 9000, 50: 20000 },
       kakaoId: '',
       bio: {
-        ko: '샤온잉글리쉬 운영용 테스트 계정입니다. 강사 포털 화면을 확인할 때 씁니다.',
-        en: 'A test account for running ShaOn English — used to check the teacher portal screens.'
+        ko: '『안녕, 한글!』 교재로 외국인 학습자와 1:1 한국어 수업을 합니다. 한글 자모의 모양과 소리부터 첫 문장, 한국어 회화까지 차례로 나아갑니다.',
+        en: 'One-to-one Korean lessons for international learners with “Annyeong, Hangeul!” — from the shapes and sounds of Hangul to a first sentence and everyday conversation.'
       },
+      strengths: '한국어 1:1 · 한글 입문부터 회화까지 · 『안녕, 한글!』 교재',
+      strengthsEn: '1:1 Korean · Hangul basics to conversation · “Annyeong, Hangeul!” textbook',
+      subjects: ['ko-hangul', 'ko-conv', 'ko-grammar'],
+      featuredOnHome: true,   // 대표님 지시(2026-12-12) — 첫화면 Best Teacher 에 함께 노출
       availabilityTemplate: { weekdays: [0, 1, 2, 3, 4, 5, 6], from: '10:00', to: '21:00' }
     }
   ],

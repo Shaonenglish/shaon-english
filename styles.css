@@ -1314,3 +1314,69 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px;min-width:720px}
   .tbookv-head h2{font-size:16px}
   .tbookv-bar .btn{padding:6px 10px}
 }
+
+/* ---------------- Best Teacher (첫화면 선생님 카드) ---------------- */
+.best-teacher[hidden]{display:none}
+.best-teacher{background:linear-gradient(180deg,#fffdfb 0%,#fff7f1 100%)}
+.best-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,350px));gap:20px;justify-content:center}
+.bt-card{
+  display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);
+  border-radius:var(--r-lg);box-shadow:var(--shadow-sm);overflow:hidden;
+  transition:transform .2s ease,box-shadow .2s ease;
+}
+.bt-card:hover{transform:translateY(-4px);box-shadow:var(--shadow)}
+.bt-photo{position:relative;aspect-ratio:4/3.4;background:linear-gradient(135deg,#f4f6fd,#fff3ee);overflow:hidden}
+.bt-photo img{width:100%;height:100%;object-fit:cover;object-position:center top}
+.bt-initials{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(120% 120% at 30% 15%,#fff8f4 0%,#ffeadf 55%,#ffd9c9 100%);
+}
+.bt-initials span{
+  display:flex;align-items:center;justify-content:center;width:104px;height:104px;border-radius:50%;
+  background:rgba(255,255,255,.78);color:var(--brand-d);font-size:44px;font-weight:800;letter-spacing:-.02em;
+  box-shadow:0 10px 24px -16px rgba(180,55,31,.6);
+}
+.bt-type{
+  position:absolute;left:12px;top:12px;background:rgba(15,27,51,.82);color:#fff;
+  font-size:11.5px;font-weight:800;letter-spacing:.01em;padding:5px 11px;border-radius:999px;
+  backdrop-filter:blur(2px);
+}
+.bt-body{padding:18px 20px 20px;display:flex;flex-direction:column;gap:8px;flex:1}
+.bt-name{font-size:19px;letter-spacing:-.02em;display:flex;align-items:baseline;gap:7px;flex-wrap:wrap}
+.bt-name small{font-size:12.5px;font-weight:700;color:var(--muted);letter-spacing:0}
+.bt-strength{font-size:13.8px;line-height:1.65;color:var(--ink2);min-height:2.6em}
+.bt-times{border-top:1px dashed var(--line);padding-top:10px;margin-top:2px}
+.bt-times b{display:block;font-size:11px;font-weight:800;letter-spacing:.08em;color:var(--brand-d);margin-bottom:4px}
+.bt-times span{display:block;font-size:13px;font-weight:700;color:#22304a;line-height:1.6}
+.bt-times em{display:block;font-style:normal;font-size:11.5px;color:var(--muted);margin-top:3px}
+.bt-cta{margin-top:auto;width:100%}
+.bt-cta .btn,button.bt-cta{width:100%}
+@media (max-width:640px){
+  .best-grid{grid-template-columns:1fr;gap:14px}
+  .bt-photo{aspect-ratio:16/9}
+  .bt-body{padding:16px 18px 18px}
+  .bt-initials span{width:78px;height:78px;font-size:32px}
+  .bt-name{font-size:18px}
+  .bt-strength{min-height:0;font-size:13.4px}
+}
+
+/* 강사 사진 올리기 (가입·내 정보) */
+.photo-field{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.photo-preview{
+  width:88px;height:88px;border-radius:18px;overflow:hidden;flex:none;
+  background:linear-gradient(135deg,#eef2ff,#fff0ec);border:1px solid var(--line);
+  display:flex;align-items:center;justify-content:center;font-weight:800;color:var(--brand-d);font-size:26px;
+}
+.photo-preview img{width:100%;height:100%;object-fit:cover}
+.photo-actions{display:flex;flex-direction:column;gap:6px}
+.photo-actions .hint{font-size:11.5px;color:var(--muted)}
+.photo-file{display:none}
+
+/* 레벨테스트 — 카드에서 고른 선생님 고정 표시 */
+.locked-teacher{
+  display:flex;align-items:center;gap:8px;padding:11px 14px;border-radius:12px;
+  background:var(--brand-soft);border:1px solid #ffd9cf;font-size:14px;
+}
+.locked-teacher b{font-size:15px}
+.locked-teacher span{font-size:12.5px;color:var(--brand-d);font-weight:700}
+.tp-avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%}
