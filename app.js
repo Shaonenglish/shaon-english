@@ -2307,10 +2307,10 @@
           return { ok: false, error: res.error === 'login already used' ? 'login_dup' : res.error };
         }
         /* 서버가 초대코드를 거절하지 않았다면 코드는 맞는 것으로 봅니다.
-           시트 권한 등 그 밖의 서버 오류는 아래 브라우저 저장으로 넘어갑니다.
-           (서버가 이 기능을 모르는 옛 배포라면 코드를 확인해 준 것으로 보지 않습니다.) */
+           (이름·ID·PIN 형식이나 중복 오류까지 왔다면 코드 확인은 통과한 것입니다.)
+           시트 권한 같은 서버 오류는 코드 확인으로 보지 않고, 배포된 코드로 다시 확인합니다. */
         const errText = res && res.error ? String(res.error) : '';
-        if (res && (res.ok || errText) && !/unknown action/i.test(errText)) codeOkByServer = true;
+        if (res && (res.ok || /name required|login_format|pin_format|login already used/i.test(errText))) codeOkByServer = true;
       } catch (err) { /* 서버에 닿지 않음 — 아래 브라우저 저장으로 */ }
     }
 
