@@ -5141,7 +5141,13 @@
       if (ADMIN_TEST_TEACHERS[id]) return;
       const nm = (t.name && (t.name.ko || t.name.en)) || '';
       if (rows.some(r => (r.id && r.id === id) || (nm && r.name === nm))) return;
-      if (!server && t.registeredVia !== 'invite' && !isKoreanTutor(t)) return;
+      const isLocalInvite = t.registeredVia === 'invite';
+      if (server) {
+        /* 서버 명부를 불러왔으면 그 명부가 기준입니다 — 초대코드로 이 브라우저에만 등록된 강사만 더합니다. */
+        if (!isLocalInvite) return;
+      } else if (!isLocalInvite && !isKoreanTutor(t)) {
+        return;
+      }
       rows.push({
         id, name: nm, login: t.login || '', type: t.type || '',
         approved: t.approved !== false, createdAt: t.createdAt || '',
