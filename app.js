@@ -6746,7 +6746,7 @@
         <div class="field full" style="margin-top:14px"><label>${L('하고 싶은 말', 'Anything you would like to add')}</label><textarea id="lt-note" placeholder="${L('예) 서술형을 어려워해요. 문장 쓰는 걸 같이 봐 주세요.', 'e.g. I can read Hangul but I freeze when speaking.')}">${esc(preset.note || '')}</textarea></div>
         <div class="modal-foot" style="margin-top:4px">
           <button type="button" class="btn btn-line" data-close>${L('취소', 'Cancel')}</button>
-          <button type="submit" class="btn btn-primary">${L('신청하기', 'Send request')}</button>
+          <button type="submit" class="btn btn-primary" ${(!fixedTarget && trackClosed(curType, curSubject)) ? 'disabled' : ''}>${L('신청하기', 'Send request')}</button>
         </div>
       </form>`, { center: true, wide: true });
 
@@ -6789,6 +6789,12 @@
         return (d && t) ? { date: d.value, time: t.value } : null;
       });
       dyn.innerHTML = dynHtml();
+      /* 강사 준비 중 트랙이면 신청 버튼도 잠급니다. */
+      const submitBtn = $('#lt-form button[type="submit"]', root);
+      if (submitBtn) {
+        submitBtn.disabled = !fixedTarget && trackClosed(curType, curSubject);
+        submitBtn.setAttribute('aria-disabled', submitBtn.disabled ? 'true' : 'false');
+      }
       [0, 1, 2].forEach(i => {
         const p = prev[i];
         const d = $(`#lt-date-${i}`, root);
