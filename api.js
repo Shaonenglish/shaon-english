@@ -863,7 +863,7 @@ function uploadStudentFile_(p) {
   return res;
 }
 
-/* 학습자료·교재 안내 메일 (국/영문 함께) */
+/* 학습자료·교재 안내 메일 (화면 언어에 맞춰 국문 또는 영문) */
 function sendMaterialMail_(p, row, book) {
   var to = String(p.studentEmail || '').trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return { sent: false, reason: 'no_email' };
