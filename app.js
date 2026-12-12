@@ -575,6 +575,95 @@
     }).catch(() => { bestLoading = false; bestTeachersAt = Date.now(); });
   }
 
+  /* ------------------------------------------------------------------ */
+  /* 승인·대기 ON 강사 명부 — 무료 레벨테스트 자동 배정의 기준            */
+  /*   · 서버 pool 은 개인정보(이름·연락처·PIN) 없이 유형·분야·가능 시간만  */
+  /*     돌려줍니다. 이름은 첫화면 명부(publicTeachers)에서 채웁니다.        */
+  /*   · 신청서는 이 명부로 ‘지금 실제로 배정 가능한 시간’만 보여 주고,      */
+  /*     그 시간에 신청하면 서버가 바로 그 강사로 배정합니다.               */
+  /* ------------------------------------------------------------------ */
+  let standbyPool = null;      // null = 아직 불러오지 않음 · [] = 불러왔지만 0명
+  let standbyPoolAt = 0;
+  let standbyPoolBusy = false;
+  let ltRepaint = null;        // 열려 있는 레벨테스트 신청서를 다시 그리는 함수
+
+  /* TRUE·'TRUE'·'ON'·1 처럼 여러 모양으로 저장된 값을 참으로 봅니다. */
+  function isTrueFlag(v) {
+    if (v === true || v === 1) return true;
+    return ['TRUE', 'ON', 'Y', 'YES', '1'].indexOf(String(v == null ? '' : v).trim().toUpperCase()) >= 0;
+  }
+  function poolTeacherName(t) {
+    if (!t) return '';
+    const n = t.name;
+    if (n && typeof n === 'object') return (isEn() ? (n.en || n.ko) : (n.ko || n.en)) || '';
+    return String(n || '');
+  }
+  /* 승인·대기 ON 강사를 한 목록으로 — 서버 명부(pool) + 이 브라우저의 강사.
+     이름·예약된 시간은 첫화면 명부(publicTeachers)와 이 브라우저의 강사에서 채웁니다. */
+  function standbyPoolList() {
+    const out = [];
+    const seen = {};
+    function add(t) {
+      const id = String((t && (t.id || t.teacherId)) || '');
+      if (!id || seen[id]) return;
+      seen[id] = true;
+      const known = (bestTeachers || []).find(b => String(b.id) === id) || null;
+      const local = (state.teachers || []).find(x => String(x.id) === id) || null;
+      const av = (t.availability && Object.keys(t.availability).length) ? t.availability : null;
+      out.push({
+        id,
+        name: poolTeacherName(t) || (known ? bestTeacherName(known) : '') || poolTeacherName(local),
+        type: t.type || (known && known.type) || (local && local.type) || '',
+        subjects: (Array.isArray(t.subjects) && t.subjects.length) ? t.subjects.slice()
+          : (local && Array.isArray(local.subjects) ? local.subjects.slice() : []),
+        availability: av || (known && known.availability) || (local && local.availability) || null,
+        availabilityWindows: t.availabilityWindows || (known && known.availabilityWindows) || (local && local.availabilityWindows) || null,
+        busy: Array.isArray(t.busy) ? t.busy : ((known && Array.isArray(known.busy)) ? known.busy : [])
+      });
+    }
+    (standbyPool || []).forEach(add);
+    (state.teachers || []).forEach(t => {
+      if (!t || t.approved === false || !isTrueFlag(t.standby)) return;
+      add({ id: t.id, name: t.name, type: t.type, subjects: t.subjects, availability: t.availability,
+        availabilityWindows: t.availabilityWindows, busy: t.busy });
+    });
+    return out;
+  }
+  /* 서버에서 승인·대기 ON 명부를 새로 받아 옵니다. (30초에 한 번) */
+  function refreshStandbyPool(force) {
+    if (!liveOn() || standbyPoolBusy) return;
+    if (!force && standbyPoolAt && Date.now() - standbyPoolAt < 30000) return;
+    standbyPoolBusy = true;
+    const done = () => { if (typeof ltRepaint === 'function') ltRepaint(); };
+    liveCall('pool', {}, { timeout: 12000 }).then(res => {
+      standbyPoolBusy = false;
+      standbyPoolAt = Date.now();
+      if (res && res.ok && Array.isArray(res.pool)) {
+        standbyPool = res.pool.filter(t => t && isTrueFlag(t.approved) && isTrueFlag(t.standby));
+      } else if (standbyPool === null) {
+        standbyPool = [];   // 못 불러왔으면 예전처럼 자유 시간 선택으로
+      }
+      done();
+    }).catch(() => {
+      standbyPoolBusy = false;
+      standbyPoolAt = Date.now();
+      if (standbyPool === null) standbyPool = [];
+      done();
+    });
+  }
+  /* 레벨테스트 자동 배정 후보 — 승인·대기 ON 이면서 이 유형·분야를 가르칠 수 있는 강사.
+     서버 후보 규칙(candidates_)과 같습니다 — 분야를 하나도 적지 않은 강사는 모든 분야로 봅니다. */
+  function ltCandidates(typeId, subjectId) {
+    const wanted = String(subjectId || '');
+    return standbyPoolList().filter(t => {
+      if (!t || !t.type || String(t.type) !== String(typeId)) return false;
+      if (!wanted || wanted === 'etc') return true;
+      const subs = Array.isArray(t.subjects) ? t.subjects : [];
+      if (!subs.length) return true;
+      return subs.indexOf(wanted) >= 0;
+    });
+  }
+
   /* 쿠폰 — 수강생 연락처 기준으로 보관해, 새 수강 신청에서도 그대로 쓸 수 있습니다. */
   function phoneKey(p) { return String(p || '').replace(/[^0-9]/g, ''); }
   function couponsOf(e) { return (state.coupons || []).filter(c => c.phone && phoneKey(c.phone) === phoneKey(e.student.phone)); }
@@ -1589,6 +1678,8 @@
       openLevelTest(b.dataset.btRequest);
     }));
     refreshBestTeachers();
+    /* 레벨테스트 신청서가 열리기 전에 대기 강사 명부를 미리 받아 둡니다. */
+    refreshStandbyPool();
   }
 
   /* ------------------------------------------------------------------ */
@@ -6129,69 +6220,142 @@
     const focusId = (!isEn() && isKoreanSubject(focusId0 || '')) ? (((visibleSubjects()[0] || {}).id) || focusId0) : focusId0;
     const koreanFocus = isKoreanSubject(focusId || '');
     const clara = koreanTutorModel();
-    const target = picked ? bestModelFromTeacher(picked) : (koreanFocus ? clara : null);
-    const targetBusy = (target && Array.isArray(target.busy)) ? target.busy : [];
-    const targetLimited = !!target && !!target.availability && Object.keys(target.availability).length > 0;
+    /* 카드에서 고른 선생님·한국어 대표강사는 그 한 사람으로 고정됩니다. */
+    const fixedTarget = picked ? bestModelFromTeacher(picked) : (koreanFocus ? clara : null);
     /* 레벨테스트는 30분 — 가능 창(예: 10:00~10:50)을 넘기는 시작 시간은 빼 둡니다. */
     const LT_MINUTES = 30;
-    const busyAt = (wd, time) => targetBusy.some(b => Number(b.weekday) === Number(wd) && spansOverlap(time, 30, b.time, b.minutes || 30));
+    /* 희망 강사를 비워 두면(자동 배정) 승인·대기 ON 강사 전원의 가능 시간을 합쳐 보여 줍니다. */
+    let curType = String((fixedTarget && fixedTarget.type) || preset.teacherType || ((CFG.teacherTypes[0] || {}).id));
+    let curSubject = focusId;
+    let chosenId = fixedTarget ? String(fixedTarget.id || '') : String(preset.chosenTeacherId || '');
+    /* 신청서를 열 때마다 대기 강사 명부를 최신으로(30초에 한 번) — 방금 대기 ON 한 강사도 바로 보이게 */
+    if (liveOn() && !standbyPoolBusy) refreshStandbyPool(standbyPool === null);
+    if (!fixedTarget && chosenId && !standbyPoolList().some(t => t.id === chosenId)) chosenId = '';
+
+    /* 가능 시간을 아직 열지 않은 강사는 ‘제한 없음’으로 봅니다(예전 신청서와 같은 동작). */
+    function limitedTime(t) { return !!(t && t.availability && Object.keys(t.availability).length > 0); }
+    const busyAtOf = (t, wd, time) => ((t && Array.isArray(t.busy)) ? t.busy : [])
+      .some(b => Number(b.weekday) === Number(wd) && spansOverlap(time, LT_MINUTES, b.time, b.minutes || 30));
+    /* 그 강사가 그 요일·시간에 30분 레벨테스트를 받을 수 있는지(가능 시간 + 예약 안 됨) */
+    function slotOpen(t, wd, time) {
+      if (!limitedTime(t)) return false;
+      return isAvailable(t, wd, time) && windowFits(t, wd, time, LT_MINUTES) && !busyAtOf(t, wd, time);
+    }
+    /* 지금 배정 후보 — 특정 선생님을 골랐으면 그 한 사람, 자동 배정이면 조건에 맞는 대기 강사 전원 */
+    function candidates() {
+      if (fixedTarget) return [fixedTarget];
+      if (chosenId) {
+        const one = standbyPoolList().find(x => x.id === chosenId);
+        if (one) return [one];
+      }
+      return ltCandidates(curType, curSubject);
+    }
+    /* 자유 시간으로 돌리는 경우 — 고정된 강사가 시간을 안 열었거나, 조건에 맞는 대기 강사가 0명 */
+    function freeSelection() {
+      if (fixedTarget) return !limitedTime(fixedTarget);
+      return candidates().length === 0;
+    }
     function slotsForDate(dateStr) {
-      if (!targetLimited) return timeSlots();
+      if (freeSelection()) return timeSlots();
       const wd = parseDate(dateStr).getDay();
-      return slotsOfDay(target, wd).filter(t => !busyAt(wd, t) && windowFits(target, wd, t, LT_MINUTES));
+      const cands = candidates();
+      /* 그 시간에 한 명이라도 가능한 강사가 있으면 선택지로 보여 줍니다(합집합). */
+      return timeSlots().filter(time => cands.some(t => slotOpen(t, wd, time)));
     }
     function dateUsable(dateStr) {
-      const wd = parseDate(dateStr).getDay();
-      if (!targetLimited) return wd !== 0;
+      if (freeSelection()) return parseDate(dateStr).getDay() !== 0;
       return slotsForDate(dateStr).length > 0;
     }
-    const dates = [];
-    const windowDays = Math.max(14, Number(CFG.rules.bookingWindowDays) || 14);
-    for (let i = 1; i <= windowDays; i++) {
-      const ds = iso(addDays(new Date(), i));
-      if (dateUsable(ds)) dates.push(ds);
+    function dateList() {
+      const out = [];
+      const windowDays = Math.max(14, Number(CFG.rules.bookingWindowDays) || 14);
+      for (let i = 1; i <= windowDays; i++) {
+        const ds = iso(addDays(new Date(), i));
+        if (dateUsable(ds)) out.push(ds);
+      }
+      return out;
     }
-    const slots = dates.length ? slotsForDate(dates[0]) : [];
-    const defaultTime = slots.includes('19:00') ? '19:00' : (slots[0] || '');
-    const prefRow = i => {
-      const sel = dates[Math.min(i, Math.max(0, dates.length - 1))] || '';
+    const prefRow = (i, keepDate) => {
+      const dates = dateList();
+      const sel = (keepDate && dates.indexOf(keepDate) >= 0) ? keepDate : (dates[Math.min(i, Math.max(0, dates.length - 1))] || '');
       const sl = sel ? slotsForDate(sel) : [];
-      const def = sl.includes(defaultTime) ? defaultTime : (sl[0] || '');
+      const def = sl.includes('19:00') ? '19:00' : (sl[0] || '');
+      const slHtml = sl.length
+        ? sl.map(t => `<option value="${t}" ${t === def ? 'selected' : ''}>${fmtTime(t)}</option>`).join('')
+        : `<option value="">${L('가능한 시간 없음', 'No time available')}</option>`;
       return `
       <div class="pref-row" data-pref-row="${i}">
         <span class="pref-rank">${isEn() ? `${i + 1}${['st', 'nd', 'rd'][i]} choice` : `${i + 1}순위`}${i === 0 ? ' <span class="req">*</span>' : ''}</span>
         <select id="lt-date-${i}">${dates.map(d => `<option value="${d}" ${d === sel ? 'selected' : ''}>${fmtDate(d)}</option>`).join('')}</select>
-        <select id="lt-time-${i}">${sl.map(t => `<option value="${t}" ${t === def ? 'selected' : ''}>${fmtTime(t)}</option>`).join('')}</select>
+        <select id="lt-time-${i}">${slHtml}</select>
       </div>`;
     };
 
-    /* 선생님 고정(카드에서 신청) 과 일반 신청의 화면 차이 */
-    const teacherField = target
-      ? `<div class="field"><label>${L('희망 강사', 'Preferred teacher')}</label>
-           <div class="locked-teacher">👩‍🏫 <b>${esc(bestTeacherName(target))}</b> <span>${esc(teacherTypeLabel(target, true))}</span></div>
-           <span class="hint">${isKoreanTutor(target)
+    /* 희망 강사 — 카드에서 온 신청은 그 선생님으로 고정,
+       일반 신청은 유형을 고르고 이름을 고르면 그 한 사람, 비워 두면 자동 배정입니다. */
+    function teacherPickHtml() {
+      if (fixedTarget) {
+        return `<div class="field"><label>${L('희망 강사', 'Preferred teacher')}</label>
+           <div class="locked-teacher">👩‍🏫 <b>${esc(bestTeacherName(fixedTarget))}</b> <span>${esc(teacherTypeLabel(fixedTarget, true))}</span></div>
+           <span class="hint">${isKoreanTutor(fixedTarget)
              ? L('한국어 수업은 대표강사 클라라 선생님이 맡습니다.', 'Korean classes are taught by Clara, our lead Korean teacher.')
              : (picked ? L('카드에서 고른 선생님으로 신청합니다.', 'You are booking with the teacher you picked.')
                : L('선택하신 분야는 이 선생님이 맡습니다.', 'This subject is taught by the teacher shown.'))}</span>
-         </div>`
-      : `<div class="field"><label>${L('희망 강사', 'Preferred teacher')} <span class="req">*</span></label>
-            <select id="lt-teacher">${CFG.teacherTypes.map(t => `<option value="${t.id}">${esc(typeName(t))}</option>`).join('')}</select>
-            <span class="hint" id="lt-teacher-rate">${L('회당', 'Per class')} 30 ${L('분', 'min')} ${won(CFG.teacherTypes[0].rate[30])} · 50 ${L('분', 'min')} ${won(CFG.teacherTypes[0].rate[50])}</span>
+         </div>`;
+      }
+      const named = ltCandidates(curType, curSubject).filter(t => t.name);
+      const rate = teacherOf(curType).rate || {};
+      return `<div class="field"><label>${L('희망 강사', 'Preferred teacher')} <span class="req">*</span></label>
+            <select id="lt-type">${CFG.teacherTypes.map(t => `<option value="${t.id}" ${t.id === curType ? 'selected' : ''}>${esc(typeName(t))}</option>`).join('')}</select>
+            <span class="hint" id="lt-teacher-rate">${L('회당', 'Per class')} 30 ${L('분', 'min')} ${won(rate[30])} · 50 ${L('분', 'min')} ${won(rate[50])}</span>
+          </div>
+          <div class="field"><label>${L('선생님 고르기', 'Choose a teacher')}</label>
+            <select id="lt-teacher">
+              <option value="">${L('자동 배정 — 시간에 맞는 선생님', 'Auto — any teacher who is free')}</option>
+              ${named.map(t => `<option value="${esc(t.id)}" ${t.id === chosenId ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}
+            </select>
+            <span class="hint">${named.length
+              ? L('한 분을 고르시면 그 선생님이 가능한 시간만 보입니다.', 'Pick one teacher to see only that teacher’s times.')
+              : L('지금은 이 유형에 대기 중인 선생님이 없습니다.', 'No teacher of this type is on standby right now.')}</span>
           </div>`;
+    }
     /* 한국어 수업 안내 — 대표강사 이름과 고정 가능 시간(KST)을 그대로 보여 줍니다. */
     const koreanNote = koreanFocus
       ? `<p class="note-line lt-korean-note" id="lt-korean-note">🇰🇷 ${L(
-        `한국어 수업은 대표강사 <b>${esc((koreanTutorCfg() || {}).name ? ((koreanTutorCfg().name || {}).ko || '클라라') : '클라라')}</b> 선생님이 맡습니다. 가능 시간(KST): <b>${esc(teacherTimesText(target || clara).join(' · ') || '월 10:00~10:50 · 토 18:00~20:00 · 일 18:00~21:00')}</b>`,
-        `Korean classes are taught by <b>${esc(((koreanTutorCfg() || {}).name || {}).en || 'Clara')}</b>. Available times (KST): <b>${esc(teacherTimesText(target || clara).join(' · ') || 'Mon 10:00–10:50 · Sat 18:00–20:00 · Sun 18:00–21:00')}</b>`)}</p>`
+        `한국어 수업은 대표강사 <b>${esc((koreanTutorCfg() || {}).name ? ((koreanTutorCfg().name || {}).ko || '클라라') : '클라라')}</b> 선생님이 맡습니다. 가능 시간(KST): <b>${esc(teacherTimesText(fixedTarget || clara).join(' · ') || '월 10:00~10:50 · 토 18:00~20:00 · 일 18:00~21:00')}</b>`,
+        `Korean classes are taught by <b>${esc(((koreanTutorCfg() || {}).name || {}).en || 'Clara')}</b>. Available times (KST): <b>${esc(teacherTimesText(fixedTarget || clara).join(' · ') || 'Mon 10:00–10:50 · Sat 18:00–20:00 · Sun 18:00–21:00')}</b>`)}</p>`
       : '';
-    const timesBlock = dates.length
-      ? `${kstBanner()}
-        <div class="pref-block">${[0, 1, 2].map(prefRow).join('')}</div>
-        <p class="note-line" style="margin-top:10px">${target
-          ? L('고른 선생님이 가능한 요일·시간만 보입니다. 이미 예약된 시간은 빼 두었습니다.', 'Only this teacher’s available days and times are shown; already-booked slots are hidden.')
-          : L('1순위는 꼭 골라 주세요. 2·3순위는 같은 시간이어도 괜찮습니다.', 'The first choice is required; the second and third may be the same time.')}</p>`
-      : `<div class="notice-box info" style="margin-top:8px"><strong>${L('지금은 2주 안에 가능한 시간이 없습니다', 'No open time in the next two weeks')}</strong>
-          <p>${L('그래도 신청하시면 선생님이 시간을 맞춰 연락드립니다. 다른 선생님을 고르셔도 됩니다.', 'You can still send the request and the teacher will get in touch; you may also choose another teacher.')}</p></div>`;
+    /* 시간 안내 문구 — 자동 배정/특정 선생님/대기 강사 0명(매칭 대기)을 구분합니다. */
+    function timesHintHtml() {
+      if (fixedTarget || chosenId) {
+        return L('고른 선생님이 가능한 요일·시간만 보입니다. 이미 예약된 시간은 빼 두었습니다.', 'Only this teacher’s available days and times are shown; already-booked slots are hidden.');
+      }
+      const cands = candidates();
+      if (!cands.length) {
+        return standbyPoolBusy
+          ? L('선생님 가능 시간을 불러오고 있습니다. 잠시만 기다려 주세요.', 'Loading teacher availability — one moment please.')
+          : L('지금은 조건에 맞는 대기 선생님이 없어 ‘매칭 대기’로 접수됩니다. 원하시는 시간을 그대로 골라 신청하시면, 원장님이 담당 선생님을 정해 연락드립니다.', 'No teacher is on standby for this subject yet, so your request is queued. Pick any time that suits you and the director will assign a teacher and get in touch.');
+      }
+      return L(`지금 대기 중인 선생님 ${cands.length}명이 가능한 시간만 보여 드립니다. 고르신 시간에 맞는 선생님이 바로 배정됩니다.`,
+        `Showing the times ${cands.length === 1 ? 'your teacher is' : 'your teachers are'} free — you are matched right away.`);
+    }
+    function timesBlockHtml() {
+      const dates = dateList();
+      if (!dates.length) {
+        return `<div class="notice-box info" style="margin-top:8px"><strong>${L('지금은 2주 안에 가능한 시간이 없습니다', 'No open time in the next two weeks')}</strong>
+          <p>${L('그래도 신청하시면 선생님이 시간을 맞춰 연락드립니다. 다른 선생님을 고르셔도 됩니다.', 'You can still send the request and the teacher will get in touch; you may also choose another teacher.')}</p></div>
+          <p class="note-line" style="margin-top:8px">${timesHintHtml()}</p>`;
+      }
+      return `${kstBanner()}
+        <div class="pref-block">${[0, 1, 2].map(i => prefRow(i)).join('')}</div>
+        <p class="note-line" style="margin-top:10px">${timesHintHtml()}</p>`;
+    }
+    /* 희망 강사 칸 + 시간표를 한 덩어리로 — 유형·선생님·분야를 바꾸면 이 부분만 다시 그립니다. */
+    function dynHtml() {
+      return `<div class="form-grid">${teacherPickHtml()}</div>
+        <div class="field" style="margin-top:16px"><label>${L('가능한 시간 (1·2·3순위)', 'Times that suit you (1st–3rd)')}</label></div>
+        ${timesBlockHtml()}`;
+    }
 
     const root = openModal(`
       <button class="modal-x" data-close aria-label="${L('닫기', 'Close')}">✕</button>
@@ -6206,15 +6370,13 @@
           <div class="field"><label>${L('관심 분야', 'Subject you want')}</label>
             <select id="lt-focus">${visibleSubjects().map(s => `<option value="${s.id}" ${s.id === focusId ? 'selected' : ''}>${esc(bi(s, 'name'))}</option>`).join('')}</select>
           </div>
-          ${teacherField}
+          <div class="field full" id="lt-dyn">${dynHtml()}</div>
           ${koreanNote ? `<div class="full" style="grid-column:1/-1">${koreanNote}</div>` : ''}
           <div class="field full" id="lt-focus-custom-wrap" style="display:none">
             <label>${L('관심 분야 (직접 작성)', 'Subject (write your own)')} <span class="req">*</span></label>
             <input id="lt-focus-custom" type="text" placeholder="${L('예) 비즈니스 이메일, 내신 서술형 대비', 'e.g. Korean for work, K-drama conversation')}" value="${esc(preset.focusCustom || '')}" />
           </div>
         </div>
-        <div class="field" style="margin-top:16px"><label>${L('가능한 시간 (1·2·3순위)', 'Times that suit you (1st–3rd)')}</label></div>
-        ${timesBlock}
         <div class="field full" style="margin-top:14px"><label>${L('하고 싶은 말', 'Anything you would like to add')}</label><textarea id="lt-note" placeholder="${L('예) 서술형을 어려워해요. 문장 쓰는 걸 같이 봐 주세요.', 'e.g. I can read Hangul but I freeze when speaking.')}">${esc(preset.note || '')}</textarea></div>
         <div class="modal-foot" style="margin-top:4px">
           <button type="button" class="btn btn-line" data-close>${L('취소', 'Cancel')}</button>
@@ -6238,29 +6400,68 @@
         openLevelTest(null, {
           focusId: focusSel.value,
           name: val('#lt-name'), phone: val('#lt-phone'), age: val('#lt-age'),
-          note: val('#lt-note'), focusCustom: val('#lt-focus-custom')
+          note: val('#lt-note'), focusCustom: val('#lt-focus-custom'),
+          teacherType: curType, chosenTeacherId: chosenId
         });
+      } else {
+        /* 같은 언어 안에서 분야만 바뀐 경우 — 그 분야를 가르치는 대기강사 시간으로 다시 채웁니다. */
+        curSubject = focusSel.value;
+        if (chosenId && !ltCandidates(curType, curSubject).some(t => t.id === chosenId)) chosenId = '';
+        paint();
       }
     });
-    const teacherSel = $('#lt-teacher', root);
-    if (teacherSel) teacherSel.addEventListener('change', () => {
-      const t = teacherOf(teacherSel.value);
-      const hint = $('#lt-teacher-rate', root);
-      if (hint) hint.textContent = `${L('회당', 'Per class')} 30 ${L('분', 'min')} ${won(t.rate[30])} · 50 ${L('분', 'min')} ${won(t.rate[50])}`;
-    });
-    /* 날짜를 바꾸면 그 요일에 그 선생님이 가능한 시간만 다시 채웁니다. */
-    dates.forEach((_, i) => {
-      const dSel = $(`#lt-date-${i}`, root);
-      const tSel = $(`#lt-time-${i}`, root);
-      if (!dSel || !tSel) return;
-      dSel.addEventListener('change', () => {
-        const sl = slotsForDate(dSel.value);
-        const old = tSel.value;
-        tSel.innerHTML = sl.length
-          ? sl.map(t => `<option value="${t}">${fmtTime(t)}</option>`).join('')
-          : `<option value="">${L('가능한 시간 없음', 'No time available')}</option>`;
-        if (sl.includes(old)) tSel.value = old;
+
+    /* 희망 강사 칸·시간표 다시 그리기 — 유형·선생님을 바꾸거나 대기강사 명부가 늦게 도착했을 때 */
+    const dyn = $('#lt-dyn', root);
+    function paint() {
+      if (!dyn || !document.body.contains(dyn)) return;
+      const prev = [0, 1, 2].map(i => {
+        const d = $(`#lt-date-${i}`, root);
+        const t = $(`#lt-time-${i}`, root);
+        return (d && t) ? { date: d.value, time: t.value } : null;
       });
+      dyn.innerHTML = dynHtml();
+      [0, 1, 2].forEach(i => {
+        const p = prev[i];
+        const d = $(`#lt-date-${i}`, root);
+        const t = $(`#lt-time-${i}`, root);
+        if (!p || !d || !t) return;
+        if (!Array.prototype.some.call(d.options, o => o.value === p.date)) return;
+        d.value = p.date;
+        const sl = slotsForDate(p.date);
+        t.innerHTML = sl.length
+          ? sl.map(x => `<option value="${x}">${fmtTime(x)}</option>`).join('')
+          : `<option value="">${L('가능한 시간 없음', 'No time available')}</option>`;
+        if (sl.includes(p.time)) t.value = p.time;
+      });
+    }
+    ltRepaint = paint;
+
+    /* 유형·선생님·날짜를 바꾸면 그에 맞는 시간만 다시 채웁니다. */
+    if (dyn) dyn.addEventListener('change', ev => {
+      const el = ev.target;
+      const id = (el && el.id) ? el.id : '';
+      if (id === 'lt-type') {
+        curType = el.value;
+        if (chosenId && !ltCandidates(curType, curSubject).some(t => t.id === chosenId)) chosenId = '';
+        paint();
+        return;
+      }
+      if (id === 'lt-teacher') {
+        chosenId = el.value || '';
+        paint();
+        return;
+      }
+      const m = /^lt-date-(\d+)$/.exec(id);
+      if (!m) return;
+      const tSel = $(`#lt-time-${m[1]}`, root);
+      if (!tSel) return;
+      const sl = slotsForDate(el.value);
+      const old = tSel.value;
+      tSel.innerHTML = sl.length
+        ? sl.map(x => `<option value="${x}">${fmtTime(x)}</option>`).join('')
+        : `<option value="">${L('가능한 시간 없음', 'No time available')}</option>`;
+      if (sl.includes(old)) tSel.value = old;
     });
 
     $('#lt-form', root).addEventListener('submit', ev => {
@@ -6272,9 +6473,15 @@
       const subject = CFG.subjects.find(s => s.id === focusId) || visibleSubjects()[0] || CFG.subjects[0];
       const focusCustom = $('#lt-focus-custom', root).value.trim();
       if (subject.custom && focusCustom.length < 2) { toast(L('관심 분야를 직접 적어 주세요.', 'Please describe the subject you want.'), 'err'); return; }
-      const teacherTypeId = target ? target.type : $('#lt-teacher', root).value;
+      const teacherTypeId = fixedTarget ? fixedTarget.type : curType;
       const teacher = teacherOf(teacherTypeId);
-      const prefs = dates.length
+      /* 특정 선생님 — 카드에서 고른 선생님이나 드롭다운에서 이름을 고른 경우 */
+      const chosenOne = (!fixedTarget && chosenId) ? (standbyPoolList().find(t => t.id === chosenId) || null) : null;
+      const specific = fixedTarget
+        ? { id: String(fixedTarget.id || ''), name: bestTeacherName(fixedTarget), nameEn: (fixedTarget.name || {}).en || (fixedTarget.name || {}).ko || '' }
+        : (chosenOne ? { id: String(chosenOne.id), name: poolTeacherName(chosenOne), nameEn: poolTeacherName(chosenOne) } : null);
+      const hasDates = !!$('#lt-date-0', root);
+      const prefs = hasDates
         ? [0, 1, 2].map(i => ({ date: $(`#lt-date-${i}`, root).value, time: $(`#lt-time-${i}`, root).value }))
         : [];
       /* 1·2·3순위 중 같은 시간이 겹치면 앞 순위만 남깁니다(막지 않고 도와줍니다). */
@@ -6285,7 +6492,7 @@
         if (filled.some(f => `${f.date}|${f.time}` === k)) return;
         filled.push(p);
       });
-      if (dates.length && !filled.length) { toast(L('1순위 시간을 골라 주세요.', 'Please choose a time for your first choice.'), 'err'); return; }
+      if (hasDates && !filled.length) { toast(L('1순위 시간을 골라 주세요.', 'Please choose a time for your first choice.'), 'err'); return; }
       const item = {
         id: uid('lt'), name, phone,
         age: $('#lt-age', root).value.trim() || '-',
@@ -6294,8 +6501,8 @@
         focusCustom: subject.custom ? focusCustom : '',
         teacherType: teacherTypeId,
         teacherTypeName: teacher.name,
-        teacherId: target ? String(target.id) : '',
-        teacherName: target ? bestTeacherName(target) : '',
+        teacherId: specific ? specific.id : '',
+        teacherName: specific ? specific.name : '',
         prefs: filled,
         note: $('#lt-note', root).value.trim(),
         status: 'new', confirmed: null, adminNote: '', createdAt: new Date().toISOString()
@@ -6305,8 +6512,8 @@
         liveCall('submitLevelTest', {
           name, contact: phone, program: focusId, programName: bi(subject, 'name'),
           teacherType: teacherTypeId, duration: 30,
-          teacherId: target ? String(target.id) : '',
-          requestedTeacherName: target ? bestTeacherName(target) : '',
+          teacherId: specific ? specific.id : '',
+          requestedTeacherName: specific ? specific.name : '',
           prefs: filled.map(p => ({ weekday: parseDate(p.date).getDay(), time: p.time })),
           note: item.note,
           lang: isEn() ? 'en' : 'ko'
@@ -6321,15 +6528,17 @@
           }
         }).catch(() => {});
       }
-      log(`무료 레벨테스트 신청: ${name} (${target ? bestTeacherName(target) : teacher.name} · ${item.prefs[0] ? `${fmtDate(item.prefs[0].date)} ${fmtTime(item.prefs[0].time)}` : '시간 미정'} · ${item.prefs.length}개 시간)`);
+      log(`무료 레벨테스트 신청: ${name} (${specific ? specific.name : `${teacher.name} · 자동 배정`} · ${item.prefs[0] ? `${fmtDate(item.prefs[0].date)} ${fmtTime(item.prefs[0].time)}` : '시간 미정'} · ${item.prefs.length}개 시간)`);
       save();
-      const tName = target ? bestTeacherName(target) : teacher.name;
-      const tNameEn = target ? (target.name.en || target.name.ko) : (teacher.nameEn || teacher.name);
+      const headLine = specific
+        ? L(`${esc(name)} 님, <b>${esc(specific.name)}</b> 선생님과의 데모수업 시간을 아래 중에서 정해 드립니다.`,
+          `${esc(name)}, we will confirm one of these times with <b>${esc(specific.nameEn || specific.name)}</b>.`)
+        : L(`${esc(name)} 님, 신청하신 시간에 맞는 선생님을 배정해 드립니다.`,
+          `${esc(name)}, we will assign a teacher for the time you chose.`);
       root.innerHTML = `<div class="modal-back mid"><div class="modal centered">
         <div class="done-ico" style="margin:0 auto 18px">✓</div>
         <h2 style="text-align:center;padding:0">${L('신청되었습니다', 'Your request is in')}</h2>
-        <p style="text-align:center;color:var(--muted);font-size:14px;margin-top:8px">${L(`${esc(name)} 님, <b>${esc(tName)}</b> 선생님과의 데모수업 시간을 아래 중에서 정해 드립니다.`,
-          `${esc(name)}, we will confirm one of these times with <b>${esc(tNameEn)}</b>.`)}<br />${filled.length ? filled.map((p, i) => `${L(`${i + 1}순위`, `#${i + 1}`)} ${fmtDate(p.date)} ${fmtTime(p.time)}`).join('<br />') : L('희망 시간은 선생님과 따로 맞춥니다.', 'The time will be arranged with your teacher.')}<br /><br />${L('24시간 안에 연락드릴게요.', 'We will be in touch within 24 hours.')}</p>
+        <p style="text-align:center;color:var(--muted);font-size:14px;margin-top:8px">${headLine}<br />${filled.length ? filled.map((p, i) => `${L(`${i + 1}순위`, `#${i + 1}`)} ${fmtDate(p.date)} ${fmtTime(p.time)}`).join('<br />') : L('희망 시간은 선생님과 따로 맞춥니다.', 'The time will be arranged with your teacher.')}<br /><br />${L('24시간 안에 연락드릴게요.', 'We will be in touch within 24 hours.')}</p>
         <div id="lt-live-result"></div>
         <div class="modal-foot" style="justify-content:center">
           <button class="btn btn-primary" data-close>${L('확인', 'OK')}</button>
