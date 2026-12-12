@@ -1488,7 +1488,8 @@ button.bt-more:hover{text-decoration:underline}
 }
 @media (max-width:640px){
   .best-grid{grid-template-columns:1fr;gap:14px}
-  .bt-photo{aspect-ratio:16/9}
+  /* 휴대폰 한 칸 카드 — 16/9 로 두면 세로 사진의 턱 아래가 잘려 얼굴이 반만 나옴 → 4/3 */
+  .bt-photo{aspect-ratio:4/3}
   .bt-body{padding:16px 18px 18px}
   .bt-initials span{width:78px;height:78px;font-size:32px}
   .bt-name{font-size:18px}
