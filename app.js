@@ -223,7 +223,7 @@
     const per = rateFor(minutes, teacherId);
     const list = listRateFor(minutes, teacherId);
     return list
-      ? `<s class="was">${won(list)}</s> <b>${won(per)}</b>${saleBadgeHTML()}`
+      ? `<s class="was">${won(list)}</s><span class="was-arrow">→</span><b>${won(per)}</b>${saleBadgeHTML()}`
       : `<b>${won(per)}</b>`;
   }
   function teacherRateLabel(t) {

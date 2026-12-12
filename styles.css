@@ -282,6 +282,7 @@ html[lang="en"] .ko-en-badge{display:none}
 .plan-card .p-rate small{color:var(--muted);font-weight:600}
 /* 할인 표시 — 정가 취소선 + ‘할인중’ 배지 (2026-12-13 필리핀 50분 15,000 → 12,000) */
 .was{color:var(--muted);text-decoration:line-through;font-weight:600;font-size:.92em;margin-right:2px;opacity:.9}
+.was-arrow{color:var(--muted);font-weight:700;font-size:.85em;margin:0 3px 0 1px;opacity:.75}
 .sale-badge{display:inline-block;margin-left:6px;background:var(--brand);color:#fff;font-size:10.5px;font-weight:800;padding:1px 7px;border-radius:999px;line-height:1.65;letter-spacing:0;vertical-align:2px;white-space:nowrap}
 .plan-card .p-rate .was{font-size:.82em}
 .opt-sub b{font-weight:900}
