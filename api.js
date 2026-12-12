@@ -28,7 +28,9 @@ var PROP_INVITE = 'INVITE_CODE';       // 지인 강사가 스스로 등록할 �
 var DEFAULT_INVITE_CODE = 'SHAON1900';
 var ADMIN_PIN = '1900';          // 관리자 비밀번호 (config.js 의 adminPin 과 같게 유지)
 var ROOM_PREFIX = 'shaon';
-var VERSION = '2026-12-12-live-2';
+var VERSION = '2026-12-12-live-3';
+var SITE_URL = 'https://shaonenglish.github.io/shaon-english/';
+var BRAND = { ko: '샤온잉글리쉬', en: 'ShaOn English', email: '4tutors@kakao.com' };
 
 var SHEETS = {
   Teachers: [
@@ -47,7 +49,12 @@ var SHEETS = {
     'studentPin', 'teacherType', 'prefs', 'matchedAt', 'note', 'updatedAt'
   ],
   Files: [
-    'fileId', 'studentContact', 'enrollmentId', 'name', 'mime', 'size', 'url', 'note', 'uploadedBy', 'createdAt', 'driveId'
+    'fileId', 'studentContact', 'enrollmentId', 'name', 'mime', 'size', 'url', 'note', 'uploadedBy', 'createdAt', 'driveId',
+    'kind', 'bookId', 'emailSentAt', 'emailTo'
+  ],
+  Comments: [
+    'commentId', 'teacherId', 'teacherName', 'studentName', 'studentContact', 'enrollmentId', 'bookingId',
+    'date', 'week', 'line1', 'line2', 'createdAt'
   ]
 };
 
@@ -101,6 +108,21 @@ function handle_(action, p) {
     case 'studentFiles': return studentFiles_(p);
     case 'uploadStudentFile': return uploadStudentFile_(p);
     case 'deleteStudentFile': return deleteStudentFile_(p);
+    case 'assignBook': return uploadStudentFile_(p);
+
+    /* --- 수업용 교재 (강사 전용 열람) --- */
+    case 'bookCatalog': return bookCatalog_(p);
+    case 'getBookPdf': return getBookPdf_(p);
+
+    /* --- 수업 리뷰 · 다음 수업 안내 메일 --- */
+    case 'sendLessonReview': return sendLessonReview_(p);
+
+    /* --- 주별 2줄 코멘트 · 한 달 코멘트 --- */
+    case 'saveLessonComment': return saveLessonComment_(p);
+    case 'monthComments': return monthComments_(p);
+
+    /* --- 권한 예열 (__warmup_ 이 부르는 자리) --- */
+    case 'warmup': return warmup_(p);
 
     /* --- 관리자 --- */
     case 'adminState': return adminState_(p);
@@ -756,7 +778,9 @@ function fileRow_(r) {
   return {
     fileId: r.fileId, name: r.name, mime: r.mime, size: Number(r.size || 0),
     url: r.url, note: r.note, uploadedBy: r.uploadedBy, createdAt: r.createdAt,
-    enrollmentId: r.enrollmentId
+    enrollmentId: r.enrollmentId,
+    kind: r.kind || (r.bookId ? 'book' : (r.url ? 'link' : 'file')),
+    bookId: r.bookId || '', emailSentAt: r.emailSentAt || '', emailTo: r.emailTo || ''
   };
 }
 
@@ -769,49 +793,125 @@ function studentFiles_(p) {
   return { ok: true, files: rows.map(fileRow_) };
 }
 
-/* 강사·관리자 화면 — 파일(또는 링크) 하나를 학생에게 올리기 */
+/* 강사·관리자 화면 — 파일·링크·교재 하나를 학생에게 올리기
+   · p.bookId 가 있으면 대표님 교재(비공개 드라이브)를 배정합니다. (원본 링크는 내보내지 않음)
+   · p.notify 가 켜져 있고 결제 확인된 학생이면 등록된 이메일로 안내 메일을 함께 보냅니다. */
 function uploadStudentFile_(p) {
   var contact = digits_(p.studentContact);
   if (!contact) return { ok: false, error: 'studentContact required' };
-  var name = String(p.name || 'material').slice(0, 120);
+  var bookId = String(p.bookId || '').trim();
+  var book = bookId ? bookById_(bookId) : null;
+  if (bookId && !book) return { ok: false, error: 'unknown book: ' + bookId };
+  var name = String(book ? book.title : (p.name || 'material')).slice(0, 120);
   var note = String(p.note || '').slice(0, 200);
   var who = String(p.uploadedBy || '').slice(0, 40);
   var fileId = 'F' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMddHHmmss') + rand_(4);
+  var row = null;
 
-  /* 링크만 올리는 경우 — 파일 저장 없이 주소만 남깁니다. */
-  if (!p.dataUrl && p.url) {
-    var linkRow = {
+  if (book) {
+    /* 교재 배정 — 학생은 사이트 ‘내 수업 → 학습자료’에서 화면으로만 열람합니다. */
+    row = {
       fileId: fileId, studentContact: contact, enrollmentId: String(p.enrollmentId || ''),
-      name: name, mime: '', size: 0, url: String(p.url), note: note, uploadedBy: who, createdAt: nowIso_()
+      name: name, mime: 'application/pdf', size: 0, url: '', note: note, uploadedBy: who, createdAt: nowIso_(),
+      kind: 'book', bookId: book.id
     };
-    append_('Files', linkRow);
-    return { ok: true, file: fileRow_(linkRow) };
+  } else if (!p.dataUrl && p.url) {
+    /* 링크만 올리는 경우 — 파일 저장 없이 주소만 남깁니다. */
+    row = {
+      fileId: fileId, studentContact: contact, enrollmentId: String(p.enrollmentId || ''),
+      name: name, mime: '', size: 0, url: String(p.url), note: note, uploadedBy: who, createdAt: nowIso_(),
+      kind: 'link'
+    };
+  } else {
+    var dataUrl = String(p.dataUrl || '');
+    var m = /^data:([^;]*);base64,([\s\S]*)$/.exec(dataUrl);
+    if (!m) return { ok: false, error: 'dataUrl required' };
+    try {
+      var bytes = Utilities.base64Decode(m[2]);
+      if (bytes.length > 5 * 1024 * 1024) return { ok: false, error: 'file too large (max 5MB)' };
+      var mime = String(p.mime || m[1] || 'application/octet-stream');
+      var blob = Utilities.newBlob(bytes, mime, name);
+      var folder = filesFolder_();
+      var file = folder.createFile(blob);
+      file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+      row = {
+        fileId: fileId, studentContact: contact, enrollmentId: String(p.enrollmentId || ''),
+        name: name, mime: mime, size: bytes.length,
+        url: 'https://drive.google.com/uc?export=download&id=' + file.getId(),
+        note: note, uploadedBy: who, createdAt: nowIso_(), driveId: file.getId(),
+        kind: 'file'
+      };
+    } catch (err) {
+      return { ok: false, error: String((err && err.message) || err) };
+    }
   }
+  append_('Files', row);
+  var res = { ok: true, file: fileRow_(row) };
 
-  var dataUrl = String(p.dataUrl || '');
-  var m = /^data:([^;]*);base64,([\s\S]*)$/.exec(dataUrl);
-  if (!m) return { ok: false, error: 'dataUrl required' };
+  /* 결제 확인된 학생에게만 안내 메일 — 미결제(pending)에게는 보내지 않습니다. */
+  if (isTrue_(p.notify)) {
+    if (!isTrue_(p.paid)) {
+      res.email = { sent: false, reason: 'not_paid' };
+    } else {
+      res.email = sendMaterialMail_(p, row, book);
+    }
+  }
+  return res;
+}
+
+/* 학습자료·교재 안내 메일 (국/영문 함께) */
+function sendMaterialMail_(p, row, book) {
+  var to = String(p.studentEmail || '').trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return { sent: false, reason: 'no_email' };
+  var ko = String(p.lang || '') !== 'en';
+  var student = String(p.studentName || '').slice(0, 40);
+  var material = row.name;
+  var what = book ? (ko ? '수업 교재' : 'Class textbook') : (ko ? '학습자료' : 'Learning material');
+  var note = row.note ? ('<p style="margin:8px 0 0;color:#41506b;font-size:14px">' + esc_(row.note) + '</p>') : '';
+  var subject = ko
+    ? '[' + BRAND.ko + '] ' + student + ' 님 ' + what + '가 도착했습니다 — ' + material
+    : '[' + BRAND.en + '] ' + what + ' for ' + student + ' — ' + material;
+  var body = ko
+    ? '<p style="margin:0 0 10px">' + esc_(student) + ' 님, 안녕하세요.</p>' +
+      '<p style="margin:0 0 10px">샤온잉글리쉬에서 ' + what + ' <b>' + esc_(material) + '</b>을(를) 올렸습니다.</p>' + note +
+      '<p style="margin:0 0 10px">아래 버튼으로 사이트에 들어가 <b>내 수업 → 학습자료</b>에서 바로 펼쳐 보세요.</p>' +
+      '<p style="margin:0 0 4px;color:#7a859c;font-size:12.5px">· 다운로드·인쇄는 막혀 있으니 화면에서만 봐 주세요.</p>' +
+      '<p style="margin:0;color:#7a859c;font-size:12.5px">· 문의: ' + BRAND.email + '</p>'
+    : '<p style="margin:0 0 10px">Hello ' + esc_(student) + ',</p>' +
+      '<p style="margin:0 0 10px">Your ' + what.toLowerCase() + ' <b>' + esc_(material) + '</b> is ready in ShaOn English.</p>' + note +
+      '<p style="margin:0 0 10px">Open the site and go to <b>My Classroom → Materials</b> to read it.</p>' +
+      '<p style="margin:0 0 4px;color:#7a859c;font-size:12.5px">· Downloading and printing are disabled — please read it on screen.</p>' +
+      '<p style="margin:0;color:#7a859c;font-size:12.5px">· Contact: ' + BRAND.email + '</p>';
   try {
-    var bytes = Utilities.base64Decode(m[2]);
-    if (bytes.length > 5 * 1024 * 1024) return { ok: false, error: 'file too large (max 5MB)' };
-    var mime = String(p.mime || m[1] || 'application/octet-stream');
-    var blob = Utilities.newBlob(bytes, mime, name);
-    var folder = filesFolder_();
-    var file = folder.createFile(blob);
-    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-    var row = {
-      fileId: fileId, studentContact: contact, enrollmentId: String(p.enrollmentId || ''),
-      name: name, mime: mime, size: bytes.length,
-      url: 'https://drive.google.com/uc?export=download&id=' + file.getId(),
-      note: note, uploadedBy: who, createdAt: nowIso_(), driveId: file.getId()
-    };
-    append_('Files', row);
-    return { ok: true, file: fileRow_(row) };
+    GmailApp.sendEmail(to, subject, subject + '\n' + SITE_URL, {
+      htmlBody: mailShell_(subject, body, ko ? '학습자료 열기' : 'Open my materials'),
+      name: BRAND.ko, replyTo: BRAND.email, bcc: BRAND.email
+    });
+    updateById_('Files', 'fileId', row.fileId, { emailSentAt: nowIso_(), emailTo: to });
+    return { sent: true, to: to };
   } catch (err) {
-    return { ok: false, error: String((err && err.message) || err) };
+    return { sent: false, reason: 'gmail', error: String((err && err.message) || err) };
   }
 }
 
+/* 공통 메일 틀 — 네이비·골드 */
+function mailShell_(title, bodyHtml, btnText) {
+  return '<div style="margin:0;padding:0;background:#eef2f9">' +
+    '<div style="max-width:560px;margin:0 auto;padding:28px 18px;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif">' +
+    '<div style="background:#0f2547;border-radius:16px 16px 0 0;padding:22px 24px;color:#fff">' +
+    '<div style="font-size:12px;letter-spacing:.18em;color:#d9b566;font-weight:700">SHAON ENGLISH</div>' +
+    '<div style="font-size:19px;font-weight:800;margin-top:6px">' + esc_(title) + '</div></div>' +
+    '<div style="background:#fff;padding:24px;border-radius:0 0 16px 16px;color:#1c2740;font-size:15px;line-height:1.7">' + bodyHtml +
+    '<div style="margin:22px 0 4px"><a href="' + SITE_URL + '" style="display:inline-block;background:#ff5a3c;color:#fff;text-decoration:none;font-weight:800;padding:12px 20px;border-radius:10px">' + esc_(btnText) + ' →</a></div>' +
+    '<div style="margin-top:18px;padding-top:14px;border-top:1px solid #e6ebf3;color:#7a859c;font-size:12px">' + BRAND.ko + ' · ' + BRAND.en + ' · ' + BRAND.email + '</div>' +
+    '</div></div></div>';
+}
+
+function esc_(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+/* 링크가 없는 교재 배정 행은 학생 목록에서 bookId 로 찾습니다. */
 function deleteStudentFile_(p) {
   var id = String(p.fileId || '');
   if (!id) return { ok: false, error: 'fileId required' };
@@ -827,6 +927,236 @@ function deleteStudentFile_(p) {
   } catch (e2) {}
   deleteById_('Files', 'fileId', id);
   return { ok: true };
+}
+
+/* ------------------------------------------------------------------ */
+/* 수업용 교재 — 강사 전용 화면 열람                                   */
+/*   · 원본 PDF 11권은 공개 저장소에 두지 않고, 구글 드라이브의       */
+/*     비공개 폴더 「샤온잉글리쉬 수업교재」에만 둡니다.               */
+/*   · 파일은 잘게 나누어(base64 조각) 내려보내고, 사이트는 PDF.js 로  */
+/*     화면에만 그립니다. 다운로드·인쇄·저장은 화면에서 막혀 있습니다. */
+/* ------------------------------------------------------------------ */
+var BOOKS_FOLDER = '샤온잉글리쉬 수업교재';
+var BOOK_CHUNK = 720000;   /* 3의 배수 — 조각을 이어 붙여도 base64 가 깨지지 않게 */
+
+var BOOK_CATALOG = [
+  { id: 'tb-wp1', series: 'phonics', vol: 1, title: '와우파닉스 1권 · 알파벳 음가', titleEn: 'Wow! Phonics 1 · Alphabet sounds', fileName: '와우파닉스-1권.pdf', pages: 78 },
+  { id: 'tb-wp2', series: 'phonics', vol: 2, title: '와우파닉스 2권 · 단모음', titleEn: 'Wow! Phonics 2 · Short vowels', fileName: '와우파닉스-2권.pdf', pages: 78 },
+  { id: 'tb-wp3', series: 'phonics', vol: 3, title: '와우파닉스 3권 · 장모음', titleEn: 'Wow! Phonics 3 · Long vowels', fileName: '와우파닉스-3권.pdf', pages: 84 },
+  { id: 'tb-wp4', series: 'phonics', vol: 4, title: '와우파닉스 4권 · 이중자음', titleEn: 'Wow! Phonics 4 · Consonant blends', fileName: '와우파닉스-4권.pdf', pages: 84 },
+  { id: 'tb-wp5', series: 'phonics', vol: 5, title: '와우파닉스 5권 · 속성 파닉스', titleEn: 'Wow! Phonics 5 · Speed phonics', fileName: '와우파닉스-5권.pdf', pages: 84 },
+  { id: 'tb-ah1', series: 'hangeul', vol: 1, title: '안녕, 한글! 초급 1', titleEn: 'Annyeong, Hangeul! Beginner 1', fileName: '안녕한글-초급1.pdf', pages: 36 },
+  { id: 'tb-ah2', series: 'hangeul', vol: 2, title: '안녕, 한글! 초급 2', titleEn: 'Annyeong, Hangeul! Beginner 2', fileName: '안녕한글-초급2.pdf', pages: 40 },
+  { id: 'tb-ah3', series: 'hangeul', vol: 3, title: '안녕, 한글! 중급 1', titleEn: 'Annyeong, Hangeul! Intermediate 1', fileName: '안녕한글-중급1.pdf', pages: 24 },
+  { id: 'tb-ah4', series: 'hangeul', vol: 4, title: '안녕, 한글! 중급 2', titleEn: 'Annyeong, Hangeul! Intermediate 2', fileName: '안녕한글-중급2.pdf', pages: 24 },
+  { id: 'tb-ah5', series: 'hangeul', vol: 5, title: '안녕, 한글! 고급 1', titleEn: 'Annyeong, Hangeul! Advanced 1', fileName: '안녕한글-고급1.pdf', pages: 24 },
+  { id: 'tb-ah6', series: 'hangeul', vol: 6, title: '안녕, 한글! 고급 2', titleEn: 'Annyeong, Hangeul! Advanced 2', fileName: '안녕한글-고급2.pdf', pages: 28 }
+];
+
+function bookById_(id) {
+  var key = String(id || '');
+  for (var i = 0; i < BOOK_CATALOG.length; i++) {
+    if (BOOK_CATALOG[i].id === key) return BOOK_CATALOG[i];
+  }
+  return null;
+}
+
+function booksFolder_() {
+  var it = DriveApp.getFoldersByName(BOOKS_FOLDER);
+  if (it.hasNext()) return it.next();
+  return DriveApp.createFolder(BOOKS_FOLDER);
+}
+
+function bookFile_(book) {
+  if (!book) return null;
+  var it = booksFolder_().getFilesByName(book.fileName);
+  if (it.hasNext()) return it.next();
+  return null;
+}
+
+/* 강사 확인 — 승인된 강사만 교재를 열 수 있습니다. */
+function teacherAuth_(p) {
+  var t = findTeacherByLogin_(p.login, p.pin);
+  if (!t) return null;
+  if (!isTrue_(t.approved)) return null;
+  return t;
+}
+
+function bookCatalog_(p) {
+  var t = teacherAuth_(p);
+  if (!t) return { ok: false, error: 'teacher_login' };
+  var list = BOOK_CATALOG.map(function (b) {
+    var f = null;
+    try { f = bookFile_(b); } catch (err) { f = null; }
+    return {
+      id: b.id, series: b.series, vol: b.vol, title: b.title, titleEn: b.titleEn,
+      fileName: b.fileName, pages: b.pages,
+      ready: !!f, size: f ? f.getSize() : 0
+    };
+  });
+  return { ok: true, books: list, folder: BOOKS_FOLDER, teacher: t.name };
+}
+
+/* PDF 조각 내려주기 — 강사(로그인·PIN) 또는 교재를 배정받은 학생(이름·PIN) */
+function getBookPdf_(p) {
+  var book = bookById_(p.bookId);
+  if (!book) return { ok: false, error: 'unknown book: ' + String(p.bookId || '') };
+
+  var allowed = false, who = '';
+  var t = teacherAuth_(p);
+  if (t) { allowed = true; who = 'teacher'; }
+  if (!allowed && p.studentName && p.studentPin) {
+    var name = String(p.studentName).replace(/\s/g, '');
+    var pin = digits_(p.studentPin);
+    var contact = digits_(p.studentContact);
+    var owns = readRows_('Files').some(function (r) {
+      return String(r.bookId || '') === book.id && samePhone_(r.studentContact, contact);
+    });
+    var inBookings = readRows_('Bookings').some(function (b) {
+      return String(b.studentName).replace(/\s/g, '') === name && String(b.studentPin) === pin &&
+        samePhone_(b.studentContact, contact);
+    });
+    if (owns && inBookings) { allowed = true; who = 'student'; }
+  }
+  if (!allowed) return { ok: false, error: 'auth', message: '교재 열람 권한이 없습니다. 강사 로그인 또는 배정된 수강생으로 다시 들어와 주세요.' };
+
+  var file = bookFile_(book);
+  if (!file) return { ok: false, error: 'file_missing', message: '교재 파일이 아직 드라이브 폴더에 없습니다. (' + book.fileName + ')' };
+
+  var offset = Math.max(0, Math.floor(Number(p.offset || 0)));
+  var len = Math.floor(Math.min(Number(p.len || BOOK_CHUNK), BOOK_CHUNK) / 3) * 3;
+  if (len < 3) len = BOOK_CHUNK;
+  try {
+    var bytes = file.getBlob().getBytes();
+    var total = bytes.length;
+    var part = bytes.slice(offset, Math.min(total, offset + len));
+    return {
+      ok: true, bookId: book.id, name: file.getName(), mime: 'application/pdf',
+      total: total, offset: offset, length: part.length, who: who,
+      base64: Utilities.base64Encode(part), done: (offset + part.length) >= total
+    };
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 수업 리뷰 + 다음 수업 안내 자동 메일                               */
+/* ------------------------------------------------------------------ */
+function sendLessonReview_(p) {
+  var t = teacherAuth_(p);
+  if (!t) return { ok: false, error: 'teacher_login' };
+  var to = String(p.studentEmail || '').trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return { ok: false, error: 'no_email' };
+  var contact = digits_(p.studentContact);
+  var student = String(p.studentName || '').slice(0, 40);
+  if (contact) {
+    var known = readRows_('Bookings').some(function (b) { return samePhone_(b.studentContact, contact); }) ||
+      readRows_('Files').some(function (r) { return samePhone_(r.studentContact, contact); });
+    if (!known) return { ok: false, error: 'unknown_student', message: '이 강사에게 배정된 수강생이 아닙니다.' };
+  }
+  var ko = String(p.lang || '') !== 'en';
+  var dateText = String(p.date || '');
+  var stars = Math.max(0, Math.min(5, Number(p.stars || 0)));
+  var exprs = Array.isArray(p.expressions) ? p.expressions.slice(0, 5) : [];
+  var summary = String(p.summary || '').slice(0, 800);
+  var next = String(p.next || '').slice(0, 400);
+  var teacherName = String((t.name || p.teacherName || '')).slice(0, 40);
+
+  var exprHtml = exprs.filter(function (x) { return x && x.en; }).map(function (x) {
+    return '<li style="margin:4px 0"><b>' + esc_(x.en) + '</b>' + (x.ko ? ' — ' + esc_(x.ko) : '') + '</li>';
+  }).join('');
+  var starsText = stars ? ('★'.repeat(stars) + '☆'.repeat(5 - stars)) : '';
+  var subject = ko
+    ? '[' + BRAND.ko + '] ' + student + ' 님 수업 리뷰 · 다음 수업 안내 (' + dateText + ')'
+    : '[' + BRAND.en + '] Class review & next lesson for ' + student + ' (' + dateText + ')';
+
+  var html = '';
+  if (ko) {
+    html =
+      '<p style="margin:0 0 4px;color:#7a859c;font-size:12.5px">' + esc_(dateText) + ' 수업 · 담당 ' + esc_(teacherName) + '</p>' +
+      (starsText ? '<p style="margin:6px 0 14px;color:#d9a021;font-size:17px;letter-spacing:2px">' + starsText + '</p>' : '') +
+      '<div style="background:#f6f8fc;border-radius:12px;padding:16px 18px;margin:0 0 14px">' +
+      '<div style="font-size:12px;font-weight:800;color:#0f2547;letter-spacing:.08em;margin-bottom:6px">오늘 수업은 이랬어요</div>' +
+      '<div style="color:#1c2740">' + esc_(summary).split('\n').join('<br />') + '</div></div>' +
+      (exprHtml ? '<div style="margin:0 0 14px"><div style="font-size:12px;font-weight:800;color:#0f2547;letter-spacing:.08em;margin-bottom:6px">오늘의 표현</div><ul style="margin:0;padding-left:18px">' + exprHtml + '</ul></div>' : '') +
+      (next ? '<div style="background:#fff8e8;border:1px solid #f0dfb6;border-radius:12px;padding:14px 16px;margin:0 0 6px"><div style="font-size:12px;font-weight:800;color:#8a6410;letter-spacing:.08em;margin-bottom:4px">다음 수업 안내</div><div>' + esc_(next).split('\n').join('<br />') + '</div></div>' : '') +
+      '<p style="margin:14px 0 0;color:#41506b">다음 시간에 봬요. 오늘도 수고하셨어요!</p>';
+  } else {
+    html =
+      '<p style="margin:0 0 4px;color:#7a859c;font-size:12.5px">' + esc_(dateText) + ' class · ' + esc_(teacherName) + '</p>' +
+      (starsText ? '<p style="margin:6px 0 14px;color:#d9a021;font-size:17px;letter-spacing:2px">' + starsText + '</p>' : '') +
+      '<div style="background:#f6f8fc;border-radius:12px;padding:16px 18px;margin:0 0 14px">' +
+      '<div style="font-size:12px;font-weight:800;color:#0f2547;letter-spacing:.08em;margin-bottom:6px">TODAY\u2019S CLASS</div>' +
+      '<div style="color:#1c2740">' + esc_(summary).split('\n').join('<br />') + '</div></div>' +
+      (exprHtml ? '<div style="margin:0 0 14px"><div style="font-size:12px;font-weight:800;color:#0f2547;letter-spacing:.08em;margin-bottom:6px">EXPRESSIONS</div><ul style="margin:0;padding-left:18px">' + exprHtml + '</ul></div>' : '') +
+      (next ? '<div style="background:#fff8e8;border:1px solid #f0dfb6;border-radius:12px;padding:14px 16px;margin:0 0 6px"><div style="font-size:12px;font-weight:800;color:#8a6410;letter-spacing:.08em;margin-bottom:4px">NEXT LESSON</div><div>' + esc_(next).split('\n').join('<br />') + '</div></div>' : '') +
+      '<p style="margin:14px 0 0;color:#41506b">See you in the next class — well done today!</p>';
+  }
+  try {
+    GmailApp.sendEmail(to, subject, subject + '\n' + SITE_URL, {
+      htmlBody: mailShell_(subject, html, ko ? '내 수업 보기' : 'Open my classroom'),
+      name: BRAND.ko, replyTo: BRAND.email, bcc: BRAND.email
+    });
+    return { ok: true, sent: true, to: to };
+  } catch (err) {
+    return { ok: false, error: 'gmail', message: String((err && err.message) || err) };
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 주별 2줄 코멘트 — 관리자 ‘한 달 코멘트’ 로 모입니다               */
+/* ------------------------------------------------------------------ */
+function mondayOf_(iso) {
+  var d = new Date(String(iso || nowIso_()).slice(0, 10) + 'T00:00:00+09:00');
+  if (isNaN(d.getTime())) d = new Date();
+  var wd = (d.getDay() + 6) % 7;   /* 월=0 */
+  d.setDate(d.getDate() - wd);
+  return Utilities.formatDate(d, 'Asia/Seoul', 'yyyy-MM-dd');
+}
+
+function saveLessonComment_(p) {
+  var t = teacherAuth_(p);
+  if (!t) return { ok: false, error: 'teacher_login' };
+  var line1 = String(p.line1 || '').slice(0, 200).trim();
+  var line2 = String(p.line2 || '').slice(0, 200).trim();
+  if (!line1 && !line2) return { ok: false, error: 'empty' };
+  var date = String(p.date || '').slice(0, 10) || Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd');
+  var commentId = 'C' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMddHHmmss') + rand_(3);
+  var row = {
+    commentId: commentId, teacherId: t.teacherId, teacherName: t.name,
+    studentName: String(p.studentName || '').slice(0, 40), studentContact: digits_(p.studentContact),
+    enrollmentId: String(p.enrollmentId || ''), bookingId: String(p.bookingId || ''),
+    date: date, week: mondayOf_(date), line1: line1, line2: line2, createdAt: nowIso_()
+  };
+  append_('Comments', row);
+  return { ok: true, comment: row };
+}
+
+function monthComments_(p) {
+  if (!checkAdmin_(p)) return { ok: false, error: 'admin_pin' };
+  var month = String(p.month || Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM')).slice(0, 7);
+  var rows = readRows_('Comments').filter(function (r) { return String(r.date).slice(0, 7) === month; });
+  rows.sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
+  return { ok: true, month: month, comments: rows };
+}
+
+/* ------------------------------------------------------------------ */
+/* 권한 예열 — 대표님이 __warmup_ 을 한 번 실행하면 이 자리가 돕니다. */
+/*   · 시트를 만들고, 학습자료·교재 폴더를 확인하고, 지메일 권한을     */
+/*     실제로 불러 봅니다(메일은 보내지 않음).                        */
+/* ------------------------------------------------------------------ */
+function warmup_(p) {
+  var out = { ok: true, version: VERSION };
+  try { out.db = getDb_().getId(); } catch (e1) { out.db = 'ERR ' + String(e1); }
+  try { out.filesFolder = filesFolder_().getId(); } catch (e2) { out.filesFolder = 'ERR ' + String(e2); }
+  try {
+    var f = booksFolder_();
+    out.booksFolder = f.getId();
+    out.books = BOOK_CATALOG.map(function (b) { var x = bookFile_(b); return b.id + ':' + (x ? 'ok' : 'missing'); });
+  } catch (e3) { out.booksFolder = 'ERR ' + String(e3); }
+  try { out.gmail = GmailApp.getAliases().length >= 0 ? 'ok' : 'ok'; } catch (e4) { out.gmail = 'ERR ' + String(e4); }
+  return out;
 }
 
 /* ------------------------------------------------------------------ */

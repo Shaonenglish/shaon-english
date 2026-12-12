@@ -644,6 +644,42 @@
   const bookById = id => PREVIEW_BOOKS.find(b => b.id === id) || null;
 
   /* ------------------------------------------------------------------ */
+  /* 수업용 교재 11권 — 강사 전용 화면 열람                              */
+  /*   · 원본 PDF는 저장소에 올리지 않습니다. 구글 드라이브 비공개      */
+  /*     폴더「샤온잉글리쉬 수업교재」에만 있고, 실시간 서버(Apps Script) */
+  /*     가 조각으로 내려보내면 PDF.js 가 캔버스로만 그립니다.          */
+  /*   · 다운로드·인쇄·저장은 뷰어에서 막혀 있습니다.                  */
+  /* ------------------------------------------------------------------ */
+  const TEACHING_BOOKS = [
+    { id: 'tb-wp1', series: 'phonics', vol: 1, title: '와우파닉스 1권', titleEn: 'Wow! Phonics 1', sub: '알파벳 음가', subEn: 'Alphabet sounds', pages: 78, level: '입문', cover: 'assets/textbooks/wow-phonics-1-cover.jpg', sample: 'assets/textbooks/wow-phonics-1-unit1.pdf' },
+    { id: 'tb-wp2', series: 'phonics', vol: 2, title: '와우파닉스 2권', titleEn: 'Wow! Phonics 2', sub: '단모음', subEn: 'Short vowels', pages: 78, level: '입문', cover: 'assets/textbooks/wow-phonics-2-cover.jpg', sample: 'assets/textbooks/wow-phonics-2-unit1.pdf' },
+    { id: 'tb-wp3', series: 'phonics', vol: 3, title: '와우파닉스 3권', titleEn: 'Wow! Phonics 3', sub: '장모음', subEn: 'Long vowels', pages: 84, level: '초등', cover: 'assets/textbooks/wow-phonics-3-cover.jpg', sample: 'assets/textbooks/wow-phonics-3-unit1.pdf' },
+    { id: 'tb-wp4', series: 'phonics', vol: 4, title: '와우파닉스 4권', titleEn: 'Wow! Phonics 4', sub: '이중자음', subEn: 'Consonant blends', pages: 84, level: '초등', cover: 'assets/textbooks/wow-phonics-4-cover.jpg', sample: 'assets/textbooks/wow-phonics-4-unit1.pdf' },
+    { id: 'tb-wp5', series: 'phonics', vol: 5, title: '와우파닉스 5권', titleEn: 'Wow! Phonics 5', sub: '속성 파닉스', subEn: 'Speed phonics', pages: 84, level: '성인', cover: 'assets/textbooks/wow-phonics-5-cover.jpg', sample: 'assets/textbooks/wow-phonics-5-unit1.pdf' },
+    { id: 'tb-ah1', series: 'hangeul', vol: 1, title: '안녕, 한글! 초급 1', titleEn: 'Annyeong, Hangeul! Beginner 1', sub: '첫 만남', subEn: 'First steps', pages: 36, level: '입문', cover: 'assets/textbooks/annyeong-1-cover.jpg', sample: '' },
+    { id: 'tb-ah2', series: 'hangeul', vol: 2, title: '안녕, 한글! 초급 2', titleEn: 'Annyeong, Hangeul! Beginner 2', sub: '문장 만들기', subEn: 'Building sentences', pages: 40, level: '초급', cover: 'assets/textbooks/annyeong-2-cover.jpg', sample: '' },
+    { id: 'tb-ah3', series: 'hangeul', vol: 3, title: '안녕, 한글! 중급 1', titleEn: 'Annyeong, Hangeul! Intermediate 1', sub: '마음을 말하는 한국어', subEn: 'Korean for feelings', pages: 24, level: '중급', cover: 'assets/textbooks/annyeong-3-cover.jpg', sample: '' },
+    { id: 'tb-ah4', series: 'hangeul', vol: 4, title: '안녕, 한글! 중급 2', titleEn: 'Annyeong, Hangeul! Intermediate 2', sub: '우리 사이의 한국어', subEn: 'Korean for people around you', pages: 24, level: '중급', cover: 'assets/textbooks/annyeong-4-cover.jpg', sample: '' },
+    { id: 'tb-ah5', series: 'hangeul', vol: 5, title: '안녕, 한글! 고급 1', titleEn: 'Annyeong, Hangeul! Advanced 1', sub: '대사 사이의 마음', subEn: 'Nuance between the lines', pages: 24, level: '고급', cover: 'assets/textbooks/annyeong-5-cover.jpg', sample: '' },
+    { id: 'tb-ah6', series: 'hangeul', vol: 6, title: '안녕, 한글! 고급 2', titleEn: 'Annyeong, Hangeul! Advanced 2', sub: '바르고 고운 한국어', subEn: 'Clear, polished Korean', pages: 28, level: '고급', cover: 'assets/textbooks/annyeong-6-cover.jpg', sample: '' }
+  ];
+  const teachingBook = id => TEACHING_BOOKS.find(b => b.id === id) || null;
+  const teachingTitle = b => (isEn() && b.titleEn) ? b.titleEn : b.title;
+  const teachingSub = b => (isEn() && b.subEn) ? b.subEn : b.sub;
+  const teachingSeries = b => b.series === 'hangeul'
+    ? L('안녕, 한글!', 'Annyeong, Hangeul!')
+    : L('와우파닉스', 'Wow! Phonics');
+
+  /* 결제 확인(수강 승인)된 수강생인지 — 미결제(pending)에게는 메일을 보내지 않습니다. */
+  function isPaidEnrollment(e) {
+    if (!e) return false;
+    if (e.status === 'pending') return false;
+    return !!(e.paidAt || e.status === 'active' || e.status === 'confirmed' || e.status === 'paused' || e.status === 'done');
+  }
+  function studentEmailOf(e) { return String((e && e.student && e.student.email) || '').trim(); }
+  function validEmail(v) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v || '').trim()); }
+
+  /* ------------------------------------------------------------------ */
   /* 상태                                                               */
   /* ------------------------------------------------------------------ */
   let state = null;
@@ -718,7 +754,7 @@
       teacherType: 'kr', teacherTypeName: '국내 거주 원어민', teacherId: 't_clara',
       prefs: [{ weekday: 3, time: '19:00' }, { weekday: 5, time: '19:30' }, { weekday: 6, time: '10:00' }],
       student: {
-        name: '체험 수강생', phone: '010-1234-5678', age: '성인', grade: '',
+        name: '체험 수강생', phone: '010-1234-5678', age: '성인', grade: '', email: 'clara.test@example.com',
         payerName: '체험 수강생', level: '중급', goal: '강사 화면 테스트', note: '강사 포털 테스트용 샘플 수강생입니다.'
       },
       fixed: { weekday: 3, time: '19:00' },
@@ -760,7 +796,7 @@
       teacherType: 'ph', teacherTypeName: '필리핀 현지 원어민', teacherId: 't_maria',
       prefs: [{ weekday: 3, time: '19:00' }, { weekday: 5, time: '18:30' }, { weekday: 6, time: '10:00' }],
       student: {
-        name: '김민준', phone: '010-2345-6789', age: '초등 4학년', grade: '초등 4학년',
+        name: '김민준', phone: '010-2345-6789', age: '초등 4학년', grade: '초등 4학년', email: 'minjun.demo@example.com',
         payerName: '김민준', level: '파닉스 중급', goal: '영작 문장 늘리기', note: ''
       },
       fixed: { weekday: 3, time: '19:00' },
@@ -775,7 +811,7 @@
       teacherType: 'kr', teacherTypeName: '국내 거주 원어민', teacherId: 't_david',
       prefs: [{ weekday: 2, time: '20:00' }, { weekday: 4, time: '20:00' }, { weekday: 6, time: '11:00' }],
       student: {
-        name: '이서연', phone: '010-8765-4321', age: '성인', grade: '',
+        name: '이서연', phone: '010-8765-4321', age: '성인', grade: '', email: 'seoyeon.demo@example.com',
         payerName: '이서연', level: '중급', goal: '여행 회화', note: '저녁 8시 이후 희망'
       },
       fixed: { weekday: 2, time: '20:00' },
@@ -937,8 +973,37 @@
           createdAt: addDays(new Date(), -6).toISOString()
         }
       ],
+      /* 주별 2줄 코멘트 — 관리자 ‘한 달 코멘트’의 재료가 됩니다. */
+      lessonComments: demoLessonComments(now),
       logs: [{ at: now, text: '데모 데이터가 준비되었습니다.' }]
     };
+  }
+
+  /* 데모용 주별 2줄 코멘트 — 이번 달 관리자 화면에서 바로 보이도록 두 건 넣어 둡니다. */
+  function demoLessonComments(now) {
+    const iso = d => d.toISOString().slice(0, 10);
+    const monday = d => {
+      const x = new Date(d);
+      x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
+      return iso(x);
+    };
+    const d1 = addDays(new Date(), -3);
+    const d2 = addDays(new Date(), -9);
+    const rows = [
+      {
+        id: 'lc_demo1', teacherId: 't_clara', teacherName: '클라라', studentName: '체험 수강생', phone: '01012345678',
+        enrollmentId: 'en_demo5', bookingId: 'bk_clara_prev2', date: iso(d1), week: monday(d1),
+        line1: '자기소개 문장을 끝까지 말했어요. I work at 표현이 자연스러웠습니다.',
+        line2: '취미 문장은 조금 더 천천히 연습하면 좋겠어요.', createdAt: d1.toISOString()
+      },
+      {
+        id: 'lc_demo2', teacherId: 't_maria', teacherName: '마리아', studentName: '김민준', phone: '01023456789',
+        enrollmentId: 'en_demo1', bookingId: '', date: iso(d2), week: monday(d2),
+        line1: 'cat·bat·mat를 소리로 정확히 읽었습니다.',
+        line2: '다음 주에는 -an 단어로 짧은 문장을 만들어 봅니다.', createdAt: d2.toISOString()
+      }
+    ];
+    return rows;
   }
 
   function loadState() {
@@ -982,6 +1047,14 @@
     }
     /* 2026-12-12 학습자료(파일) 목록을 담을 자리 —예전 저장값에는 없으므로 비어 있으면 만듭니다. */
     if (!Array.isArray(s.files)) { s.files = []; try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) { console.warn(e); } }
+    /* 2026-12-12 주별 2줄 코멘트·수강생 이메일 — 예전 저장값에도 자리를 만듭니다. */
+    if (!Array.isArray(s.lessonComments)) {
+      s.lessonComments = demoLessonComments(new Date().toISOString());
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) { console.warn(e); }
+    }
+    (s.enrollments || []).forEach(e => {
+      if (e && e.student && e.student.email === undefined) e.student.email = '';
+    });
     if (syncPayTable(s)) { try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) { console.warn(e); } }
     return s;
   }
@@ -1413,6 +1486,7 @@
           <div class="form-grid">
             <div class="field"><label>${L('수강생 이름', 'Student name')} <span class="req">*</span></label><input id="f-name" type="text" placeholder="${L('예) 김민준', 'e.g. Maria Santos')}" value="${esc(s.name || '')}" /></div>
             <div class="field"><label>${L('연락처', 'Phone')} <span class="req">*</span></label><input id="f-phone" type="tel" placeholder="010-0000-0000" value="${esc(s.phone || '')}" /></div>
+            <div class="field"><label>${L('이메일 (수업 리뷰·학습자료 받기)', 'Email (for class reviews and materials)')}</label><input id="f-email" type="email" inputmode="email" autocomplete="email" placeholder="${L('예) minjun@example.com', 'e.g. minjun@example.com')}" value="${esc(s.email || '')}" /><span class="hint">${L('비워 두셔도 됩니다. 적어 두시면 수업 리뷰와 학습자료·교재를 메일로도 받으실 수 있어요.', 'Optional. With an email you also receive class reviews and materials by mail.')}</span></div>
             <div class="field"><label>${L('연령 · 학년', 'Age · level')}</label><input id="f-age" type="text" placeholder="${L('예) 초등 4학년 / 성인', 'e.g. 28 / adult')}" value="${esc(s.age || '')}" /></div>
             <div class="field"><label>${L('입금자명', 'Sender name on transfer')} <span class="req">*</span></label><input id="f-payer" type="text" placeholder="${L('계좌이체에 표시될 이름', 'Name shown on the transfer')}" value="${esc(s.payerName || '')}" /></div>
             <div class="field"><label>${L('현재 레벨 (아시는 경우)', 'Current level (if you know)')}</label>
@@ -1556,6 +1630,7 @@
     const s = applyState.student;
     s.name = val('f-name');
     s.phone = val('f-phone');
+    s.email = val('f-email');
     s.age = val('f-age');
     s.payerName = val('f-payer') || s.name;
     s.level = val('f-level');
@@ -1579,6 +1654,7 @@
     };
     mark('f-name', s.name.length >= 2);
     mark('f-phone', /^[0-9()+\-\s]{9,}$/.test(s.phone));
+    if (s.email && !validEmail(s.email)) { mark('f-email', false); toast(L('이메일 주소를 확인해 주세요.', 'Please check the email address.'), 'err'); return false; }
     mark('f-payer', s.payerName.length >= 1);
     if (!applyState.agreed) { toast(L('개인정보 수집·이용에 동의해 주세요.', 'Please agree to the collection and use of your details.'), 'err'); return false; }
     const changeAgreeEl = $('#f-agree-change');
@@ -2224,12 +2300,112 @@
           <p class="modal-sub">${esc(room)} · ${L('수업', 'class')} ${fmtDate(todayISO())}</p>
         </div>
         <div class="room-tools">
+          ${role === 'teacher' ? `<button type="button" class="btn btn-primary btn-sm" id="room-end">✓ ${L('수업 종료', 'End class')}</button>` : ''}
           <a class="btn btn-line btn-sm" href="${url}" target="_blank" rel="noopener">${L('새 창에서 열기', 'Open in a new window')}</a>
           <button class="btn btn-line btn-sm" data-close>${L('닫기', 'Close')}</button>
         </div>
       </div>
       <iframe class="room-frame" src="${url}" title="${L('화상 수업방', 'Video classroom')}" allow="camera; microphone; fullscreen; display-capture; autoplay; clipboard-write; speaker-selection"></iframe>
       <p class="note-line">${esc(isEn() ? m.backupNoteEn : m.backupNote)}</p>`, { center: true, wide: true, cls: 'room' });
+
+    /* 수업 종료 — 바로 ‘수업 후 2줄 코멘트’ 입력 창으로 이동합니다. */
+    const endBtn = $('#room-end');
+    if (endBtn) endBtn.addEventListener('click', () => {
+      const t = currentTeacher();
+      const b = t ? teacherLessonForEnrollment(e, t) : null;
+      closeModal();
+      openLessonComment(b ? b.id : '', { enrollmentId: e.id });
+    });
+  }
+
+  /* 이 수강생의 오늘(없으면 가장 최근) 수업을 찾습니다. */
+  function teacherLessonForEnrollment(e, t) {
+    if (!e) return null;
+    const list = teacherBookingsOf(t || currentTeacher())
+      .filter(b => b.enrollmentId === e.id && b.status !== 'cancelled');
+    return list.find(b => b.date === todayISO()) || list.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time))[0] || null;
+  }
+
+  /* 수업 후 2줄 코멘트 — 매주 남기면 관리자 ‘한 달 코멘트’로 모입니다. */
+  function openLessonComment(bookingId, opts) {
+    const b = findBooking(bookingId);
+    const e = b ? state.enrollments.find(x => x.id === b.enrollmentId)
+      : (opts && opts.enrollmentId ? state.enrollments.find(x => x.id === opts.enrollmentId) : null);
+    const t = currentTeacher();
+    if (!e) { toast(L('수강생 정보를 찾지 못했습니다.', 'Could not find the student.'), 'err'); return; }
+    const prev = b && b.comment ? b.comment : null;
+    const when = b ? `${fmtDate(b.date)} ${fmtTime(b.time)}` : fmtDate(todayISO());
+    const root = openModal(`
+      <button class="modal-x" data-close aria-label="${L('닫기', 'Close')}">✕</button>
+      <div class="lc-head">
+        <span class="lc-tag">${L('수업 후 2줄 코멘트', 'Two-line note after class')}</span>
+        <h2>${esc(e.student.name)} ${L('님', '')}</h2>
+        <p>${esc(when)} ${L('수업', 'class')} · ${esc(subjectText(e))}</p>
+      </div>
+      <p class="modal-sub">${L('두 줄만 남겨 주세요. 이 코멘트가 쌓여 매달 학부모·수강생께 보낼 ‘한 달 학습 리포트’가 됩니다.', 'Two lines is enough. These notes become the monthly learning report we send to students and parents.')}</p>
+      <div class="modal-form">
+        <div class="field">
+          <label>${L('1줄 — 오늘 수업에서 잘한 점', 'Line 1 — what went well today')}</label>
+          <textarea id="lc-line1" maxlength="200" placeholder="${L('예) cat·bat·mat를 소리로 정확히 읽었어요.', 'e.g. Read cat, bat and mat by sound correctly.')}">${esc(prev ? prev.line1 : '')}</textarea>
+        </div>
+        <div class="field">
+          <label>${L('2줄 — 다음에 이어갈 점', 'Line 2 — what to continue next')}</label>
+          <textarea id="lc-line2" maxlength="200" placeholder="${L('예) 다음 시간에는 -an 단어로 짧은 문장을 만들어 봅니다.', 'e.g. Next class we build short sentences with -an words.')}">${esc(prev ? prev.line2 : '')}</textarea>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-line" data-close>${L('나중에', 'Later')}</button>
+        <button class="btn btn-primary" id="lc-save">${L('코멘트 저장하고 마무리', 'Save note and finish')}</button>
+      </div>`, { center: true, wide: true });
+
+    $('#lc-save', root).addEventListener('click', () => {
+      const line1 = $('#lc-line1', root).value.trim();
+      const line2 = $('#lc-line2', root).value.trim();
+      if (line1.length < 2 && line2.length < 2) { toast(L('한 줄이라도 적어 주세요.', 'Please write at least one line.'), 'err'); return; }
+      const at = new Date().toISOString();
+      const date = b ? b.date : todayISO();
+      const rec = {
+        id: uid('lc'), teacherId: t ? t.id : '', teacherName: t ? teacherDisplayName(t) : '',
+        studentName: e.student.name, phone: phoneKey(e.student.phone), enrollmentId: e.id,
+        bookingId: b ? b.id : '', date: date, week: mondayOf(date), line1: line1, line2: line2, createdAt: at
+      };
+      state.lessonComments.push(rec);
+      if (b) {
+        b.comment = { line1: line1, line2: line2, at: at };
+        if (b.status === 'booked' && b.date <= todayISO()) b.status = 'completed';
+      }
+      log(`${e.student.name} 님 ${fmtDate(date)} 수업 2줄 코멘트 저장`);
+      save();
+      if (liveOn() && t) {
+        livePost('saveLessonComment', {
+          login: t.login, pin: t.pin, bookingId: b ? b.id : '', enrollmentId: e.id,
+          studentName: e.student.name, studentContact: phoneKey(e.student.phone),
+          date: date, line1: line1, line2: line2
+        }, { timeout: 20000 }).catch(() => { });
+      }
+      closeModal();
+      showTeacherCheer();
+      if (session && session.role === 'teacher') renderTeacher(); else renderAdmin();
+    });
+  }
+
+  /* 마무리 인사 */
+  function showTeacherCheer() {
+    openModal(`
+      <div class="cheer-box">
+        <div class="cheer-heart">♡</div>
+        <h2>${L('애쓰셨어요 선생님♡', 'Great job today, Teacher ♡')}</h2>
+        <p>${L('항상 감사합니다 ♡♡', 'Thank you always ♡♡')}</p>
+        <p class="cheer-sub">${L('오늘 2줄 코멘트가 저장되었습니다. 다음 주에 또 만나요.', 'Your two-line note is saved. See you next week.')}</p>
+        <button class="btn btn-primary" data-close>${L('확인', 'Done')}</button>
+      </div>`, { center: true, cls: 'cheer' });
+  }
+
+  function mondayOf(dateStr) {
+    const d = parseDate(String(dateStr || todayISO())) || new Date();
+    const x = new Date(d.getTime());
+    x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
+    return iso(x);
   }
 
   /* ------------------------------------------------------------------ */
@@ -2861,6 +3037,208 @@
     }
   }
 
+  /* ------------------------------------------------------------------ */
+  /* 수업용 교재 뷰어 — 화면 열람 전용 (다운로드·인쇄·저장 차단)          */
+  /*   · 원본 PDF는 드라이브 비공개 폴더에 있고, 서버가 조각으로 보냅니다. */
+  /*   · 서버 권한 승인 전에는 와우파닉스 Unit 1 맛보기로 뷰어를 보여 줍니다. */
+  /* ------------------------------------------------------------------ */
+  let teachingCache = { id: '', bytes: null };
+
+  function liveCreds() {
+    const c = liveCache.cred;
+    if (c && c.login) return { login: c.login, pin: c.pin };
+    const t = currentTeacher();
+    if (t && t.login && t.pin) return { login: t.login, pin: t.pin };
+    return null;
+  }
+
+  function b64ToBytes(b64) {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }
+
+  async function fetchTeachingBookBytes(book, role, ctx) {
+    if (teachingCache.id === book.id && teachingCache.bytes) return teachingCache.bytes;
+    if (!liveOn()) { const e = new Error('offline'); e.code = 'offline'; throw e; }
+    let base;
+    if (role === 'student' && ctx && ctx.student) {
+      const phone = phoneKey(ctx.student.phone);
+      base = { studentName: ctx.student.name, studentPin: phone.slice(-4), studentContact: phone };
+    } else {
+      const cred = liveCreds();
+      if (!cred) { const e = new Error('offline'); e.code = 'offline'; throw e; }
+      base = { login: cred.login, pin: cred.pin };
+    }
+    let offset = 0, b64 = '';
+    for (let i = 0; i < 90; i++) {
+      const params = Object.assign({ bookId: book.id, offset: offset }, base);
+      const res = await livePost('getBookPdf', params, { timeout: 90000 });
+      if (!res || !res.ok) {
+        const err = new Error((res && (res.message || res.error)) || 'book_fail');
+        err.code = (res && res.error) || 'book_fail';
+        throw err;
+      }
+      b64 += String(res.base64 || '');
+      offset = Number(res.offset || 0) + Number(res.length || 0);
+      if (res.done || !res.length) break;
+    }
+    const bytes = b64ToBytes(b64);
+    teachingCache = { id: book.id, bytes: bytes };
+    return bytes;
+  }
+
+  function openTeachingBook(book, opts) {
+    const role = (opts && opts.role) || 'teacher';
+    const who = (opts && opts.name) || (currentTeacher() ? teacherDisplayName(currentTeacher()) : '');
+    const studentCtx = (opts && opts.student) || (role === 'student' && currentEnrollment ? currentEnrollment() : null);
+    const root = openModal(`
+      <button class="modal-x" data-close aria-label="${L('닫기', 'Close')}">✕</button>
+      <div class="tbookv-head">
+        <div>
+          <span class="tbookv-tag">${L('수업용 · 화면 열람 전용', 'Class use · view only')}</span>
+          <h2>${esc(teachingTitle(book))}</h2>
+          <p>${esc(teachingSeries(book))} ${book.vol} · ${esc(teachingSub(book))} · ${book.pages}${L('쪽', ' pages')}</p>
+        </div>
+        <div class="tbookv-tools">
+          <span class="badge badge-gray" id="tbookv-flag">${L('불러오는 중…', 'Loading…')}</span>
+        </div>
+      </div>
+      <div class="tbookv-bar">
+        <button type="button" class="btn btn-line btn-sm" id="tbookv-prev" aria-label="${L('이전 쪽', 'Previous page')}">‹</button>
+        <span class="tbookv-page"><b id="tbookv-now">1</b> / <span id="tbookv-total">${book.pages}</span></span>
+        <button type="button" class="btn btn-line btn-sm" id="tbookv-next" aria-label="${L('다음 쪽', 'Next page')}">›</button>
+        <span class="tbookv-status" id="tbookv-status">${L('교재를 불러오는 중…', 'Loading the book…')}</span>
+      </div>
+      <div class="tbookv-stage" id="tbookv-stage" tabindex="0" oncontextmenu="return false">
+        <div class="tbookv-loading">${L('잠시만 기다려 주세요.', 'One moment, please.')}</div>
+      </div>
+      <p class="note-line tbookv-note">${L('다운로드·인쇄·저장은 막혀 있습니다. 수업 준비와 수업 중 화면 확인에만 쓰고, 파일을 밖으로 내보내지 말아 주세요.', 'Download, print and save are blocked. Use it to prepare and teach; please do not share the file.')}</p>`, { center: true, wide: true, cls: 'tbookv' });
+
+    if ('oncontextmenu' in root) root.oncontextmenu = ev => { ev.preventDefault(); toast(L('이 교재는 화면 열람 전용입니다.', 'This book is for on-screen reading only.'), 'err'); return false; };
+    const stage = $('#tbookv-stage', root);
+    const status = $('#tbookv-status', root);
+    const flag = $('#tbookv-flag', root);
+    const nowEl = $('#tbookv-now', root);
+    const totalEl = $('#tbookv-total', root);
+    let doc = null, pageNo = 1, sample = false;
+
+    const blockKeys = ev => {
+      const k = String(ev.key || '').toLowerCase();
+      if ((ev.ctrlKey || ev.metaKey) && (k === 's' || k === 'p')) {
+        ev.preventDefault(); ev.stopPropagation();
+        toast(L('이 교재는 저장·인쇄할 수 없습니다.', 'This book cannot be saved or printed.'), 'err');
+        return;
+      }
+      if (k === 'arrowright') { ev.preventDefault(); goto(pageNo + 1); }
+      if (k === 'arrowleft') { ev.preventDefault(); goto(pageNo - 1); }
+    };
+    const blockDrag = ev => ev.preventDefault();
+    const blockCopy = ev => { ev.preventDefault(); return false; };
+    document.addEventListener('keydown', blockKeys, true);
+    root.addEventListener('dragstart', blockDrag);
+    root.addEventListener('copy', blockCopy);
+    root.addEventListener('selectstart', blockCopy);
+    const cleanup = () => {
+      document.removeEventListener('keydown', blockKeys, true);
+    };
+    const closeBtn = $('[data-close]', root);
+    if (closeBtn) closeBtn.addEventListener('click', cleanup);
+
+    function noteOffline(msgs) {
+      if (flag) { flag.textContent = L('데모 모드', 'Demo mode'); flag.className = 'badge badge-yellow'; }
+      if (status) status.textContent = '';
+      if (!stage) return;
+      stage.innerHTML = `<div class="tbookv-fallback">
+        <strong>${esc(msgs.title)}</strong>
+        <p>${esc(msgs.body)}</p>
+        <p class="note-line">${L('대표님이 script.google.com에서 __warmup_ 실행 → 권한 ‘허용’을 한 번 하시면 전체 교재가 이 화면에서 바로 열립니다.', 'Once the director runs __warmup_ in script.google.com and allows the permissions, every book opens right here.')}</p>
+      </div>`;
+    }
+
+    async function renderPage() {
+      if (!doc || !stage) return;
+      const page = await doc.getPage(pageNo);
+      const base = page.getViewport({ scale: 1 });
+      const avail = Math.max(240, (stage.clientWidth || 360) - 24);
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const vp = page.getViewport({ scale: (avail / base.width) * dpr });
+      stage.innerHTML = '';
+      const wrap = document.createElement('div');
+      wrap.className = 'tbookv-pagewrap';
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.floor(vp.width);
+      canvas.height = Math.floor(vp.height);
+      canvas.style.width = '100%';
+      wrap.appendChild(canvas);
+      const wm = document.createElement('div');
+      wm.className = 'tbookv-wm';
+      wm.textContent = [who, L('수업용 · 배포 금지', 'Class use · do not share'), todayISO()].filter(Boolean).join(' · ');
+      wrap.appendChild(wm);
+      stage.appendChild(wrap);
+      await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+      if (nowEl) nowEl.textContent = String(pageNo);
+    }
+
+    async function goto(n) {
+      if (!doc) return;
+      pageNo = Math.max(1, Math.min(doc.numPages, n));
+      if (status) status.textContent = '';
+      try { await renderPage(); } catch (err) { console.warn('render', err); }
+    }
+
+    const prevBtn = $('#tbookv-prev', root), nextBtn = $('#tbookv-next', root);
+    if (prevBtn) prevBtn.addEventListener('click', () => goto(pageNo - 1));
+    if (nextBtn) nextBtn.addEventListener('click', () => goto(pageNo + 1));
+
+    (async () => {
+      let data = null;
+      try {
+        const bytes = await fetchTeachingBookBytes(book, role, { student: studentCtx });
+        data = bytes;
+        if (flag) { flag.textContent = L('전체 권', 'Full book'); flag.className = 'badge badge-mint'; }
+      } catch (err) {
+        const code = err && err.code;
+        if (book.sample) {
+          sample = true;
+          if (flag) { flag.textContent = L('맛보기', 'Sample'); flag.className = 'badge badge-yellow'; }
+          if (status) status.textContent = L('실시간 서버 승인 전이라 Unit 1 맛보기만 열립니다.', 'Unit 1 sample only until the live server is allowed.');
+          try {
+            const pdfjs = await loadPdfJs();
+            doc = await pdfjs.getDocument({ url: book.sample, isEvalSupported: false }).promise;
+            if (totalEl) totalEl.textContent = String(doc.numPages);
+            await goto(1);
+            return;
+          } catch (e2) { noteOffline({ title: L('책을 화면에 펼치지 못했습니다.', 'The book could not be opened here.'), body: L('잠시 후 다시 시도해 주세요.', 'Please try again in a moment.') }); return; }
+        }
+        noteOffline({
+          title: L('전체 교재 열람은 실시간 서버 권한 승인 후 열립니다.', 'The full book opens after the live server is allowed.'),
+          body: code === 'file_missing'
+            ? L('드라이브 폴더에 이 교재 파일이 아직 없습니다. (원장님 확인 필요)', 'This file is not in the Drive folder yet (director to check).')
+            : L('서버 연결 또는 권한이 아직 열리지 않았습니다. 지금은 이 안내만 보입니다.', 'The server or its permissions are not open yet, so only this note shows.')
+        });
+        return;
+      }
+      try {
+        const pdfjs = await loadPdfJs();
+        doc = await pdfjs.getDocument({ data: data, isEvalSupported: false }).promise;
+        if (totalEl) totalEl.textContent = String(doc.numPages);
+        if (status) status.textContent = sample ? '' : L(`전체 ${doc.numPages}쪽 · 화면 열람 전용`, `All ${doc.numPages} pages · view only`);
+        await goto(1);
+      } catch (err) {
+        noteOffline({ title: L('책을 화면에 펼치지 못했습니다.', 'The book could not be opened here.'), body: L('잠시 후 다시 시도해 주세요.', 'Please try again in a moment.') });
+      }
+    })();
+  }
+
+  function wireTeachingBooks() {
+    $$('[data-open-tbook]').forEach(btn => btn.addEventListener('click', () => {
+      const book = teachingBook(btn.dataset.openTbook);
+      if (book) openTeachingBook(book, { role: 'teacher' });
+    }));
+  }
+
   function renderProfileTab(e) {
     return `
       <div class="panel panel-pad">
@@ -3077,6 +3455,7 @@
           <div class="tp-tabs">
             ${teacherTabBtn('live', '🎯', L('대기·매칭', 'Standby & matches'))}
             ${teacherTabBtn('today', '📅', T('tabToday'))}
+            ${teacherTabBtn('books', '📚', L('수업용 교재', 'Class textbooks'))}
             ${teacherTabBtn('avail', '🕒', T('tabAvail'))}
             ${teacherTabBtn('pay', '💰', T('tabPay'))}
             ${teacherTabBtn('files', '📎', L('학습자료', 'Materials'))}
@@ -3085,7 +3464,11 @@
         </div>
       </div>
       <div class="page tp-body" style="padding-top:0">
-        <div class="wrap" id="tp-body">${teacherTabBody(t)}</div>
+        <div class="wrap" id="tp-body">
+          ${teacherPrincipleNotice()}
+          ${teacherCheerNotice(t)}
+          ${teacherTabBody(t)}
+        </div>
       </div>`;
 
     wireTeacher(t);
@@ -3097,6 +3480,7 @@
 
   function teacherTabBody(t) {
     if (teacherTab === 'live') return teacherLiveTab(t);
+    if (teacherTab === 'books') return teacherBooksTab(t);
     if (teacherTab === 'avail') return teacherAvailTab(t);
     if (teacherTab === 'pay') return teacherPayTab(t);
     if (teacherTab === 'files') return teacherFilesTab(t);
@@ -3104,8 +3488,71 @@
     return teacherTodayTab(t);
   }
 
+  /* 강사 포털 맨 위 — 항상 보이는 기본원칙 */
+  function teacherPrincipleNotice() {
+    return `<div class="tp-principle" role="note">
+      <span class="tp-principle-ico" aria-hidden="true">🤝</span>
+      <div>
+        <strong>${L('학생들과의 약속이 수업의 기본원칙입니다.', 'Keeping your promise with students is the basic principle of every lesson.')}</strong>
+        <span>${L('수업 시간 엄수 · 하루 전까지 변경 안내 · 수업 후 2줄 코멘트 남기기', 'Be on time · give a day’s notice for changes · leave a two-line note after class')}</span>
+      </div>
+    </div>`;
+  }
+
+  /* 수업 예약이 있는 날에만 보이는 응원 공지 */
+  function teacherCheerNotice(t) {
+    if (!t) return '';
+    const today = teacherBookingsOf(t).filter(b => b.date === todayISO() && b.status === 'booked');
+    if (!today.length) return '';
+    return `<div class="tp-cheer" role="note">
+      <span>♡ ${L('오늘도 즐거운 수업 되시길', 'Wishing you a joyful lesson today')} ♡</span>
+      <em>${L(`오늘 수업 ${today.length}건`, `${today.length} class${today.length > 1 ? 'es' : ''} today`)}</em>
+    </div>`;
+  }
+
+  /* ---------------- 수업용 교재 탭 (강사 전용 · 화면 열람만) ---------------- */
+  function teacherBooksTab(t) {
+    const series = [
+      { id: 'phonics', label: L('와우파닉스 1~5권', 'Wow! Phonics 1–5') },
+      { id: 'hangeul', label: L('안녕, 한글! 6권', 'Annyeong, Hangeul! 1–6') }
+    ];
+    const card = b => `
+      <article class="tbook" data-tbook="${b.id}">
+        <button type="button" class="tbook-cover" data-open-tbook="${b.id}" aria-label="${esc(teachingTitle(b))} ${L('열람', 'Open')}">
+          <img src="${b.cover}" alt="${esc(teachingTitle(b))} ${L('표지', 'cover')}" loading="lazy" width="514" height="772" />
+          <span class="tbook-open">${L('화면으로 열람', 'Read on screen')}</span>
+        </button>
+        <div class="tbook-body">
+          <span class="tbook-series">${esc(teachingSeries(b))} ${b.vol}</span>
+          <strong>${esc(teachingTitle(b))}</strong>
+          <span>${esc(teachingSub(b))} · ${b.pages}${L('쪽', ' pages')} · ${esc(levelLabel(b.level))}</span>
+          <button type="button" class="btn btn-primary btn-sm" data-open-tbook="${b.id}">${L('열람하기', 'Open book')}</button>
+        </div>
+      </article>`;
+    return `
+      <div class="panel panel-pad tbooks-intro">
+        <div class="tp-sec-head">
+          <div><h2>📚 ${L('수업용 교재', 'Class textbooks')}</h2>
+          <p>${L('수업에 바로 쓰는 교재 11권입니다. 화면에서만 펼쳐지고 다운로드·인쇄·저장은 막혀 있습니다.', 'The eleven books you teach from. They open on screen only — download, print and save are blocked.')}</p></div>
+          <span class="badge ${liveOn() ? 'badge-mint' : 'badge-gray'}">${liveOn() ? L('실시간 서버 연결', 'Live server') : L('서버 미연결', 'Server offline')}</span>
+        </div>
+        <p class="note-line">${L('원본 PDF는 사이트에 올리지 않고 대표님 구글 드라이브 비공개 폴더에만 보관합니다. 화면에 보이는 워터마크는 강사님 이름과 날짜입니다.', 'The original PDFs are not on the website — they stay in the director’s private Drive folder. The watermark shows your name and today’s date.')}</p>
+      </div>
+      ${series.map(s => `
+        <div class="panel panel-pad">
+          <h3 class="tbooks-series">${esc(s.label)}</h3>
+          <div class="tbooks-grid">${TEACHING_BOOKS.filter(b => b.series === s.id).map(card).join('')}</div>
+        </div>`).join('')}
+      <div class="panel panel-pad">
+        <h3 style="font-size:15px;margin-bottom:8px">${L('교재를 수강생에게 배정하기', 'Assign a book to a student')}</h3>
+        <p class="note-line" style="margin-top:0">${L('‘학습자료’ 탭에서 교재를 골라 배정하면 그 학생의 내 수업 → 학습자료에 바로 뜨고, 결제 확인된 학생에게는 안내 메일도 함께 발송됩니다.', 'Assign a book in the Materials tab — it appears in the student’s My Classroom → Materials, and a confirmation email goes out to paid students.')}</p>
+        <button type="button" class="btn btn-line btn-sm" data-ttab-go="files">📎 ${L('학습자료에서 교재 배정', 'Assign in Materials')}</button>
+      </div>`;
+  }
+
   function wireTeacher(t) {
     if (teacherTab === 'live') { wireTeacherLive(t); liveStartTeacherPoll(); }
+    if (teacherTab === 'books') wireTeachingBooks();
     if (teacherTab === 'files') wireFilePanels($('#view-teacher'), isEn() ? 'Teacher' : '강사');
     $$('[data-tteacher-tab]').forEach(b => b.addEventListener('click', () => { teacherTab = b.dataset.tteacherTab; renderTeacher(); }));
     $$('[data-tlang]').forEach(b => b.addEventListener('click', () => {
@@ -3155,6 +3602,9 @@
       renderTeacher();
       toast(T('availSaved'), 'ok');
     }));
+
+    /* 수업 종료 · 2줄 코멘트 */
+    $$('[data-end-lesson]').forEach(b => b.addEventListener('click', () => openLessonComment(b.dataset.endLesson)));
 
     /* 오늘 수업 취소 */
     $$('[data-tcancel]').forEach(b => b.addEventListener('click', () => openTeacherCancel(b.dataset.tcancel)));
@@ -3206,6 +3656,7 @@
           </div>
           <span class="badge ${b.kind === 'makeup' ? 'badge-blue' : 'badge-gray'}">${b.kind === 'makeup' ? L('보강', 'Make-up') : L('정규', 'Regular')}</span>
           ${b.status === 'booked' ? `<button class="btn btn-primary btn-sm" data-join-room="${b.enrollmentId}">${L('수업방 입장', 'Join classroom')}</button>` : ''}
+          ${b.status === 'booked' ? `<button class="btn btn-line btn-sm" data-end-lesson="${b.id}">✓ ${L('수업 종료', 'End class')}</button>` : ''}
           ${b.date === todayISO() && b.status === 'booked'
             ? `<button class="btn btn-danger btn-sm" data-tcancel="${b.id}">${T('cancelToday')}</button>`
             : '<span class="badge badge-mint">' + T('statusBooked') + '</span>'}
@@ -3221,6 +3672,7 @@
             <span>${esc(subjectText(e))} · ${fmtDateLang(b.date)}</span>
           </div>
           ${b.feedback ? `<span class="badge badge-mint">${L('피드백 완료', 'Feedback sent')}</span>` : `<span class="badge badge-gray">${L('피드백 전', 'No feedback yet')}</span>`}
+          ${b.comment ? `<span class="badge badge-blue">${L('2줄 코멘트 완료', 'Note saved')}</span>` : `<button class="btn btn-line btn-sm" data-end-lesson="${b.id}">${L('2줄 코멘트', 'Two-line note')}</button>`}
           <button class="btn ${b.feedback ? 'btn-line' : 'btn-primary'} btn-sm" data-feedback="${b.id}">${b.feedback ? L('피드백 수정', 'Edit feedback') : L('피드백 작성', 'Write feedback')}</button>
         </div>`;
     };
@@ -3436,12 +3888,14 @@
       if (res && res.ok && Array.isArray(res.files)) {
         let added = 0;
         res.files.forEach(f => {
-          if (!f || !f.url) return;
-          if ((state.files || []).some(x => x.url && x.url === f.url)) return;
+          if (!f || (!f.url && !f.bookId)) return;
+          if ((state.files || []).some(x => (x.serverId && x.serverId === f.fileId) || (x.url && x.url === f.url))) return;
           state.files.push({
-            id: f.fileId || uid('file'), phone: phoneKey(e.student.phone), enrollmentId: f.enrollmentId || '',
+            id: f.fileId || uid('file'), serverId: f.fileId || '', phone: phoneKey(e.student.phone), enrollmentId: f.enrollmentId || '',
             name: f.name || 'material', mime: f.mime || '', size: Number(f.size || 0),
-            note: f.note || '', url: f.url, dataUrl: '',
+            note: f.note || '', url: f.url || '', dataUrl: '',
+            kind: f.kind || (f.bookId ? 'book' : (f.url ? 'link' : 'file')), bookId: f.bookId || '',
+            emailSentAt: f.emailSentAt || '',
             uploadedAt: f.createdAt || new Date().toISOString(), uploadedBy: f.uploadedBy || '', source: 'server'
           });
           added++;
@@ -3474,6 +3928,7 @@
       toast(L(`파일은 ${fileBytesText(FILE_MAX_BYTES)} 이하만 올릴 수 있습니다. 큰 파일은 링크로 넣어 주세요.`, `Files up to ${fileBytesText(FILE_MAX_BYTES)} only. For bigger files, paste a link.`), 'err');
       return false;
     }
+    const mail = { notify: !!opts.notify, email: opts.studentEmail || '', paid: !!opts.paid, studentName: opts.studentName || '' };
     const entry = {
       id: uid('file'),
       phone,
@@ -3486,26 +3941,33 @@
       dataUrl: '',
       uploadedAt: new Date().toISOString(),
       uploadedBy: opts.uploadedBy || '',
-      source: link ? 'link' : 'local'
+      source: link ? 'link' : 'local',
+      kind: link ? 'link' : 'file',
+      emailSentAt: ''
     };
+    let mailResult = null;
     if (file) {
       try { entry.dataUrl = await readAsDataUrl(file); }
       catch (err) { toast(L('파일을 읽지 못했습니다. 다시 시도해 주세요.', 'Could not read the file. Please try again.'), 'err'); return false; }
-      if (liveOn()) {
-        try {
-          const res = await livePost('uploadStudentFile', {
-            studentContact: phone, enrollmentId: entry.enrollmentId, name: entry.name,
-            mime: entry.mime, size: entry.size, note: entry.note,
-            uploadedBy: entry.uploadedBy, dataUrl: entry.dataUrl
-          }, { timeout: 45000 });
-          if (res && res.ok && res.file && res.file.url) {
-            entry.url = String(res.file.url);
-            entry.source = 'server';
-            entry.dataUrl = '';
-          }
-        } catch (err) { /* 서버에 못 올리면 브라우저 저장으로 */ }
-      }
     }
+    if (liveOn()) {
+      try {
+        const payload = {
+          studentContact: phone, enrollmentId: entry.enrollmentId, name: entry.name,
+          mime: entry.mime, size: entry.size, note: entry.note,
+          uploadedBy: entry.uploadedBy, dataUrl: entry.dataUrl || '', url: link,
+          notify: mail.notify, studentEmail: mail.email, paid: mail.paid, studentName: mail.studentName,
+          lang: isEn() ? 'en' : 'ko'
+        };
+        const res = await livePost('uploadStudentFile', payload, { timeout: 60000 });
+        if (res && res.ok && res.file) {
+          if (res.file.fileId) entry.serverId = res.file.fileId;
+          if (res.file.url) { entry.url = String(res.file.url); entry.source = 'server'; entry.dataUrl = ''; }
+          mailResult = res.email || null;
+        }
+      } catch (err) { /* 서버에 못 올리면 브라우저 저장으로 */ }
+    }
+    if (mailResult && mailResult.sent) entry.emailSentAt = new Date().toISOString();
     state.files.unshift(entry);
     const saved = save();
     if (!saved && entry.dataUrl) {
@@ -3514,11 +3976,54 @@
       toast(L('브라우저 저장 공간이 부족합니다. 더 작은 파일이나 링크를 써 주세요.', 'Browser storage is full. Use a smaller file or a link.'), 'err');
       return false;
     }
-    if (entry.source === 'local') {
+    if (mailResult) {
+      if (mailResult.sent) toast(L(`학습자료를 올리고 ‘${mailResult.to || mail.email}’로 안내 메일을 보냈습니다.`, `Material added and emailed to ${mailResult.to || mail.email}.`), 'ok');
+      else if (mailResult.reason === 'not_paid') toast(L('미결제 수강생이라 메일은 보내지 않았습니다. 입금 확인 후 다시 올려 주세요.', 'Not paid yet — no email was sent. Upload again after payment is confirmed.'), 'err');
+      else if (mailResult.reason === 'no_email') toast(L('학생 이메일이 없어 메일은 보내지 않았습니다.', 'No student email on file, so no email was sent.'), 'err');
+      else toast(L('자료는 올렸지만 메일 발송은 실패했습니다. 실시간 서버 권한을 확인해 주세요.', 'The material was added but the email failed. Check the live server permissions.'), 'err');
+    } else if (entry.source === 'local') {
       toast(L('이 브라우저에 저장했습니다. 학생이 다른 기기로 열면 링크로 올려 주세요.', 'Saved in this browser. If the student uses another device, upload the file as a link instead.'), 'ok');
     } else {
-      toast(L('학습자료를 올렸습니다. 학생이 내 수업 화면에서 바로 내려받을 수 있습니다.', 'File uploaded — the student can download it right away in My Classroom.'), 'ok');
+      toast(L('학습자료를 올렸습니다. 학생이 내 수업 화면에서 바로 볼 수 있습니다.', 'Material added — the student sees it right away in My Classroom.'), 'ok');
     }
+    return true;
+  }
+
+  /* 대표님 교재를 수강생에게 배정 — 원본 파일은 내보내지 않고 화면 열람만 열어 줍니다. */
+  async function assignBookToStudent(e, bookId, opts) {
+    const book = teachingBook(bookId);
+    if (!book || !e) return false;
+    const phone = phoneKey(e.student.phone);
+    if (!phone) { toast(L('학생 연락처가 없어 교재를 배정할 수 없습니다.', 'This student has no phone number, so a book cannot be assigned.'), 'err'); return false; }
+    const o = opts || {};
+    const entry = {
+      id: uid('file'), phone, enrollmentId: e.id, name: teachingTitle(book),
+      mime: 'application/pdf', size: 0, note: String(o.note || '').trim(), url: '', dataUrl: '',
+      uploadedAt: new Date().toISOString(), uploadedBy: o.uploadedBy || '', source: 'book', kind: 'book',
+      bookId: book.id, emailSentAt: ''
+    };
+    let mailResult = null;
+    if (liveOn()) {
+      try {
+        const res = await livePost('assignBook', {
+          studentContact: phone, enrollmentId: e.id, bookId: book.id, note: entry.note,
+          uploadedBy: entry.uploadedBy, notify: !!o.notify, studentEmail: studentEmailOf(e),
+          paid: isPaidEnrollment(e), studentName: e.student.name, lang: isEn() ? 'en' : 'ko'
+        }, { timeout: 45000 });
+        if (res && res.ok && res.file) {
+          if (res.file.fileId) entry.serverId = res.file.fileId;
+          mailResult = res.email || null;
+        } else if (res && !res.ok && res.error === 'teacher_login') {
+          toast(L('실시간 서버에 교재 정보를 저장하지 못했습니다. 브라우저에만 배정했습니다.', 'Could not save the assignment to the server; stored in this browser only.'), 'err');
+        }
+      } catch (err) { /* 서버 미연결 → 브라우저 저장 */ }
+    }
+    if (mailResult && mailResult.sent) entry.emailSentAt = new Date().toISOString();
+    state.files.unshift(entry);
+    save();
+    if (mailResult && mailResult.sent) toast(L(`‘${teachingTitle(book)}’을(를) 배정하고 안내 메일을 보냈습니다.`, `Assigned “${teachingTitle(book)}” and emailed the student.`), 'ok');
+    else if (mailResult && mailResult.reason === 'not_paid') toast(L('교재를 배정했습니다. 미결제 수강생이라 메일은 보내지 않았습니다.', 'Book assigned. No email — the student has not paid yet.'), 'err');
+    else toast(L('교재를 배정했습니다. 학생 ‘내 수업 → 학습자료’에서 화면으로 열람합니다.', 'Book assigned — the student reads it in My Classroom → Materials.'), 'ok');
     return true;
   }
 
@@ -3535,6 +4040,12 @@
 
   function fileUploadFormHTML(e) {
     const phone = phoneKey(e && e.student && e.student.phone);
+    const paid = isPaidEnrollment(e);
+    const email = studentEmailOf(e);
+    const canMail = paid && validEmail(email);
+    const noticeText = paid
+      ? (validEmail(email) ? L(`‘${email}’로 안내 메일도 함께 보냅니다.`, `A note is also emailed to ${email}.`) : L('학생 이메일이 없어 메일은 보내지 않습니다. 수강생 정보에 이메일을 넣어 주세요.', 'No student email on file, so no email is sent. Add one in the student details.'))
+      : L('미결제(입금 대기) 수강생입니다 — 파일은 올라가지만 안내 메일은 발송되지 않습니다.', 'This student has not paid yet — the file is added, but no email is sent.');
     return `
       <form class="file-form" data-file-form data-enroll="${esc(e ? e.id : '')}" data-phone="${esc(phone)}">
         <div class="ff-row">
@@ -3546,7 +4057,40 @@
           <input type="url" data-file-link placeholder="${L('또는 링크 (구글 드라이브·유튜브 등)', 'or a link (Google Drive, YouTube…)')}" />
           <button type="submit" class="btn btn-primary btn-sm">${L('올리기', 'Upload')}</button>
         </div>
+        <label class="check-line ff-notify ${canMail ? '' : 'off'}">
+          <input type="checkbox" data-file-notify ${canMail ? 'checked' : 'disabled'} ${paid ? '' : 'data-unpaid="1"'} />
+          <span>✉️ ${L('학생 이메일로 안내 메일 보내기', 'Email this material to the student')}</span>
+        </label>
+        <p class="ff-hint">${esc(noticeText)}</p>
         <p class="ff-hint">${L(`파일은 ${fileBytesText(FILE_MAX_BYTES)}까지 · PDF·이미지·문서·음원`, `Files up to ${fileBytesText(FILE_MAX_BYTES)} · PDF, images, documents, audio`)}</p>
+      </form>`;
+  }
+
+  /* 대표님 교재에서 바로 골라 배정 — 원본 파일은 내보내지 않고 화면 열람만 열어 줍니다. */
+  function bookAssignFormHTML(e) {
+    const paid = isPaidEnrollment(e);
+    const email = studentEmailOf(e);
+    const canMail = paid && validEmail(email);
+    return `
+      <form class="file-form book-form" data-book-form data-enroll="${esc(e ? e.id : '')}" data-phone="${esc(phoneKey(e && e.student && e.student.phone))}">
+        <div class="ff-row">
+          <select data-book-pick>
+            <option value="">${L('교재 고르기 (11권)', 'Choose a book (11)')}</option>
+            <optgroup label="${L('와우파닉스', 'Wow! Phonics')}">
+              ${TEACHING_BOOKS.filter(b => b.series === 'phonics').map(b => `<option value="${b.id}">${esc(teachingTitle(b))} — ${esc(teachingSub(b))}</option>`).join('')}
+            </optgroup>
+            <optgroup label="${L('안녕, 한글!', 'Annyeong, Hangeul!')}">
+              ${TEACHING_BOOKS.filter(b => b.series === 'hangeul').map(b => `<option value="${b.id}">${esc(teachingTitle(b))} — ${esc(teachingSub(b))}</option>`).join('')}
+            </optgroup>
+          </select>
+          <input type="text" data-book-note maxlength="120" placeholder="${L('메모 (선택) 예) 3과부터', 'Note (optional) e.g. from Unit 3')}" />
+          <button type="submit" class="btn btn-primary btn-sm">📚 ${L('교재 배정', 'Assign')}</button>
+        </div>
+        <label class="check-line ff-notify ${canMail ? '' : 'off'}">
+          <input type="checkbox" data-book-notify ${canMail ? 'checked' : 'disabled'} />
+          <span>✉️ ${L('배정 안내 메일도 보내기', 'Email the assignment too')}</span>
+        </label>
+        <p class="ff-hint">${L('배정하면 수강생 ‘내 수업 → 학습자료’에 바로 뜨고, 교재는 화면으로만 펼쳐집니다.', 'Once assigned, it appears in the student’s My Classroom → Materials and opens on screen only.')}</p>
       </form>`;
   }
 
@@ -3557,11 +4101,25 @@
     return `<ul class="file-list">${list.map(f => {
       const href = fileHref(f);
       const isLink = !f.dataUrl;
+      const book = (f.kind === 'book' || f.bookId) ? teachingBook(f.bookId) : null;
+      if (book) {
+        return `<li class="file-item file-book" data-file-row="${esc(f.id)}">
+          <span class="fi-ico">📚</span>
+          <span class="fi-main">
+            <b>${esc(teachingTitle(book))}</b>
+            <span class="fi-sub">${esc(teachingSeries(book))} ${book.vol} · ${esc(teachingSub(book))} · ${fmtDate(String(f.uploadedAt || '').slice(0, 10))}${f.note ? ' · ' + esc(f.note) : ''}${f.emailSentAt ? ' · ✉️ ' + L('메일 발송', 'emailed') : ''}</span>
+          </span>
+          ${mode === 'student'
+            ? `<button type="button" class="btn btn-primary btn-sm" data-open-tbook-student="${book.id}">${L('화면으로 보기', 'Read on screen')}</button>`
+            : `<button type="button" class="btn btn-line btn-sm" data-preview-tbook="${book.id}">${L('미리보기', 'Preview')}</button>`}
+          ${mode === 'student' ? '' : `<button type="button" class="btn btn-line btn-sm" data-file-del="${esc(f.id)}">${L('삭제', 'Remove')}</button>`}
+        </li>`;
+      }
       return `<li class="file-item" data-file-row="${esc(f.id)}">
         <span class="fi-ico">${f.mime && f.mime.indexOf('image/') === 0 ? '🖼️' : isLink ? '🔗' : '📎'}</span>
         <span class="fi-main">
           <b>${esc(f.name || L('자료', 'Material'))}</b>
-          <span class="fi-sub">${f.size ? fileBytesText(f.size) + ' · ' : ''}${fmtDate(String(f.uploadedAt || '').slice(0, 10))}${f.note ? ' · ' + esc(f.note) : ''}${f.uploadedBy ? ' · ' + esc(f.uploadedBy) : ''}</span>
+          <span class="fi-sub">${f.size ? fileBytesText(f.size) + ' · ' : ''}${fmtDate(String(f.uploadedAt || '').slice(0, 10))}${f.note ? ' · ' + esc(f.note) : ''}${f.uploadedBy ? ' · ' + esc(f.uploadedBy) : ''}${f.emailSentAt ? ' · ✉️ ' + L('메일 발송', 'emailed') : ''}</span>
         </span>
         ${href ? `<a class="btn btn-line btn-sm" href="${esc(href)}" ${isLink ? 'target="_blank" rel="noopener"' : `download="${esc(f.name || 'material')}"`}>${L('내려받기', 'Download')}</a>` : `<span class="badge badge-red">${L('링크 없음', 'No link')}</span>`}
         ${mode === 'student' ? '' : `<button type="button" class="btn btn-line btn-sm" data-file-del="${esc(f.id)}">${L('삭제', 'Remove')}</button>`}
@@ -3569,7 +4127,7 @@
     }).join('')}</ul>`;
   }
 
-  /* 학습자료 폼·삭제 버튼 연결 (강사·관리자 화면 공통) */
+  /* 학습자료 폼·교재 배정·삭제·열람 버튼 연결 (강사·관리자·수강생 화면 공통) */
   function wireFilePanels(root, uploader) {
     const scope = root || document;
     $$('[data-file-form]', scope).forEach(form => {
@@ -3578,20 +4136,53 @@
         const input = $('[data-file-input]', form);
         const noteEl = $('[data-file-note]', form);
         const linkEl = $('[data-file-link]', form);
+        const notifyEl = $('[data-file-notify]', form);
         const btn = form.querySelector('button[type=submit]');
         const file = input && input.files && input.files[0] ? input.files[0] : null;
+        const e = state.enrollments.find(x => x.id === form.dataset.enroll) || null;
         if (btn) btn.disabled = true;
         const ok = await addStudentFile({
           phone: form.dataset.phone, enrollmentId: form.dataset.enroll, file,
-          note: noteEl ? noteEl.value : '', url: linkEl ? linkEl.value : '', uploadedBy: uploader || ''
+          note: noteEl ? noteEl.value : '', url: linkEl ? linkEl.value : '', uploadedBy: uploader || '',
+          notify: !!(notifyEl && notifyEl.checked), studentEmail: studentEmailOf(e),
+          studentName: e ? e.student.name : '', paid: isPaidEnrollment(e)
         });
         if (btn) btn.disabled = false;
         if (ok) { if (input) input.value = ''; if (noteEl) noteEl.value = ''; if (linkEl) linkEl.value = ''; router(); }
       });
     });
+    /* 교재에서 바로 골라 배정 */
+    $$('[data-book-form]', scope).forEach(form => {
+      form.addEventListener('submit', async ev => {
+        ev.preventDefault();
+        const pick = $('[data-book-pick]', form);
+        const noteEl = $('[data-book-note]', form);
+        const notifyEl = $('[data-book-notify]', form);
+        const btn = form.querySelector('button[type=submit]');
+        const e = state.enrollments.find(x => x.id === form.dataset.enroll) || null;
+        if (!pick || !pick.value) { toast(L('배정할 교재를 골라 주세요.', 'Please choose a book to assign.'), 'err'); return; }
+        if (!e) { toast(L('수강생을 먼저 골라 주세요.', 'Please choose a student first.'), 'err'); return; }
+        if (btn) btn.disabled = true;
+        const ok = await assignBookToStudent(e, pick.value, {
+          note: noteEl ? noteEl.value : '', uploadedBy: uploader || '', notify: !!(notifyEl && notifyEl.checked)
+        });
+        if (btn) btn.disabled = false;
+        if (ok) router();
+      });
+    });
     $$('[data-file-del]', scope).forEach(b => b.addEventListener('click', () => {
       removeStudentFile(b.dataset.fileDel);
       router();
+    }));
+    $$('[data-preview-tbook]', scope).forEach(b => b.addEventListener('click', () => {
+      const book = teachingBook(b.dataset.previewTbook);
+      if (book) openTeachingBook(book, { role: 'teacher' });
+    }));
+    $$('[data-open-tbook-student]', scope).forEach(b => b.addEventListener('click', () => {
+      const book = teachingBook(b.dataset.openTbookStudent);
+      if (!book) return;
+      const e = currentEnrollment ? currentEnrollment() : null;
+      openTeachingBook(book, { role: 'student', name: e ? e.student.name : '' });
     }));
   }
 
@@ -3601,17 +4192,19 @@
     return `
       <div class="panel panel-pad">
         <div class="tp-sec-head">
-          <div><h2>${L('학습자료 · 숙제', 'Materials & homework')}</h2><p>${L('수강생에게 학습자료나 숙제 파일을 올리면 그 학생의 ‘내 수업 → 학습자료’에 바로 나타납니다.', 'Upload a file for a student and it appears right away in their My Classroom.')}</p></div>
+          <div><h2>${L('학습자료 · 숙제', 'Materials & homework')}</h2><p>${L('수강생에게 학습자료나 숙제 파일을 올리면 그 학생의 ‘내 수업 → 학습자료’에 바로 나타납니다. 교재는 아래 ‘교재 배정’에서 바로 고를 수 있습니다.', 'Upload a file for a student and it appears right away in their My Classroom. You can also assign one of the eleven class textbooks below.')}</p></div>
         </div>
-        <p class="note-line">${L(`파일은 ${fileBytesText(FILE_MAX_BYTES)}까지 올릴 수 있고, 그보다 큰 파일은 구글 드라이브 링크로 넣어 주세요.`, `Files up to ${fileBytesText(FILE_MAX_BYTES)}; for anything bigger, paste a Google Drive link.`)}</p>
+        <p class="note-line">${L(`파일은 ${fileBytesText(FILE_MAX_BYTES)}까지 올릴 수 있고, 그보다 큰 파일은 구글 드라이브 링크로 넣어 주세요. 결제 확인된 학생에게는 안내 메일이 함께 나갑니다.`, `Files up to ${fileBytesText(FILE_MAX_BYTES)}; for anything bigger, paste a Google Drive link. Paid students also get an email.`)}</p>
       </div>
       ${enr.length ? enr.map(e => `
         <div class="panel panel-pad file-student">
           <div class="fs-head">
             <b>${esc(e.student.name)}</b>
             <span>${esc(subjectText(e))} · ${minutesOf(e)}${L('분', ' min')} · ${esc(e.student.phone)}</span>
+            <span class="badge ${isPaidEnrollment(e) ? 'badge-mint' : 'badge-yellow'}">${isPaidEnrollment(e) ? L('결제 확인', 'Paid') : L('입금 대기', 'Unpaid')}</span>
           </div>
           ${fileUploadFormHTML(e)}
+          ${bookAssignFormHTML(e)}
           ${fileListHTML(filesOf(e), 'teacher')}
         </div>`).join('') : `<div class="panel panel-pad"><div class="empty">${L('아직 담당 수강생이 없습니다.', 'No students assigned yet.')}</div></div>`}`;
   }
@@ -3633,8 +4226,10 @@
       </div>
       ${cur ? `
         <div class="panel panel-pad file-student">
-          <div class="fs-head"><b>${esc(cur.student.name)}</b><span>${esc(subjectText(cur))} · ${esc(cur.student.phone)}</span></div>
+          <div class="fs-head"><b>${esc(cur.student.name)}</b><span>${esc(subjectText(cur))} · ${esc(cur.student.phone)}</span>
+            <span class="badge ${isPaidEnrollment(cur) ? 'badge-mint' : 'badge-yellow'}">${isPaidEnrollment(cur) ? '결제 확인' : '입금 대기'}</span></div>
           ${fileUploadFormHTML(cur)}
+          ${bookAssignFormHTML(cur)}
           ${fileListHTML(filesOf(cur), 'admin')}
         </div>` : ''}
       <div class="panel panel-pad">
@@ -3753,6 +4348,7 @@
             ${adminTabBtn('live', '🧑‍🏫 강사 등재·대기', (liveCache.admin && liveCache.admin.stats) ? liveCache.admin.stats.waiting : 0)}
             ${adminTabBtn('settlements', '💳 강사 정산')}
             ${adminTabBtn('files', '📎 학습자료')}
+            ${adminTabBtn('monthly', '📋 한 달 코멘트', monthCommentStudents().length)}
           </div>
 
           <div class="kpi-grid">
@@ -3774,6 +4370,7 @@
     else if (adminTab === 'students') body.innerHTML = adminStudents();
     else if (adminTab === 'settlements') body.innerHTML = adminSettlements();
     else if (adminTab === 'files') body.innerHTML = adminFilesTab();
+    else if (adminTab === 'monthly') body.innerHTML = adminMonthComments();
     else body.innerHTML = adminPayments();
 
     wireAdmin();
@@ -3782,11 +4379,152 @@
       if (sel) sel.addEventListener('change', () => { adminFileEnroll = sel.value; renderAdmin(); });
       wireFilePanels(body, '원장님');
     }
+    if (adminTab === 'monthly') { wireMonthComments(body); }
     if (adminTab === 'live') { wireInviteAdmin(); wireLiveAdmin(); liveLoadInviteCode(true); if (!liveCache.admin && !liveCache.adminError) liveLoadAdmin(true); }
   }
 
   function adminTabBtn(tab, label, count) {
     return `<button data-admin-tab="${tab}" class="${adminTab === tab ? 'on' : ''}">${label}${count ? `<span class="cnt">${count}</span>` : ''}</button>`;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 📋 한 달 코멘트 — 강사의 주별 2줄 코멘트를 학생별·월별로 모아        */
+  /*   카톡 개별톡에 바로 붙여 넣을 수 있는 한 달 리포트 문구를 만듭니다.  */
+  /* ------------------------------------------------------------------ */
+  let adminCommentMonth = '';
+
+  function commentMonthNow() {
+    return adminCommentMonth || todayISO().slice(0, 7);
+  }
+
+  function commentsInMonth(month) {
+    const m = month || commentMonthNow();
+    return (state.lessonComments || [])
+      .filter(c => String(c.date || '').slice(0, 7) === m)
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  }
+
+  function monthCommentStudents(month) {
+    const m = month || commentMonthNow();
+    const map = new Map();
+    commentsInMonth(m).forEach(c => {
+      const key = phoneKey(c.phone || '') || String(c.enrollmentId || c.studentName || '');
+      if (!map.has(key)) {
+        const e = state.enrollments.find(x => x.id === c.enrollmentId)
+          || state.enrollments.find(x => phoneKey(x.student.phone) === phoneKey(c.phone || ''))
+          || null;
+        map.set(key, { key, name: c.studentName, phone: c.phone || '', enrollment: e, comments: [] });
+      }
+      map.get(key).comments.push(c);
+    });
+    return Array.from(map.values()).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  }
+
+  function monthReportText(row, month) {
+    const e = row.enrollment;
+    const t = e ? teacherOfEnrollment(e) : null;
+    const teacherName = (t && teacherDisplayName(t)) || (row.comments[0] && row.comments[0].teacherName) || '';
+    const [y, mm] = String(month || commentMonthNow()).split('-');
+    const lines = [];
+    lines.push(`[${CFG.brand.ko}] ${row.name} 님 ${Number(mm)}월 한 달 학습 리포트`);
+    const meta = [];
+    if (teacherName) meta.push(`담당 ${teacherName} 선생님`);
+    if (e) meta.push(`${subjectText(e)} · 주 ${e.weekly}회 · ${minutesOf(e)}분`);
+    if (meta.length) lines.push(`· ${meta.join(' · ')}`);
+    lines.push(`· 이번 달 코멘트 ${row.comments.length}회`);
+    lines.push('');
+    row.comments.forEach(c => {
+      const d = String(c.date || '').slice(5).replace('-', '/');
+      lines.push(`${d} 수업`);
+      if (c.line1) lines.push(`· ${c.line1}`);
+      if (c.line2) lines.push(`· ${c.line2}`);
+    });
+    lines.push('');
+    lines.push(nextMonthCheer(row, month));
+    lines.push(`▶ ${CFG.siteUrl || 'https://shaonenglish.github.io/shaon-english/'}`);
+    return lines.join('\n');
+  }
+
+  function nextMonthCheer(row, month) {
+    const [y, mm] = String(month || commentMonthNow()).split('-').map(Number);
+    const next = mm === 12 ? 1 : mm + 1;
+    const name = row.name;
+    return `${next}월에도 ${name} 님과 즐겁게 영어로 말해 봅니다. 궁금한 점은 언제든 편하게 연락 주세요. 감사합니다 ♡`;
+  }
+
+  function adminMonthComments() {
+    const month = commentMonthNow();
+    const rows = monthCommentStudents(month);
+    const months = [];
+    for (let i = 0; i < 4; i++) {
+      const d = new Date();
+      d.setMonth(d.getMonth() - i);
+      months.push(iso(d).slice(0, 7));
+    }
+    if (!months.includes(month)) months.push(month);
+    return `
+      <div class="panel panel-pad">
+        <div class="tp-sec-head">
+          <div><h2>📋 한 달 코멘트</h2>
+          <p>강사가 매주 남긴 2줄 코멘트가 학생별·월별로 모입니다. 월 1회 이 화면에서 확인하고 <b>[복사]</b>로 카톡 개별톡에 그대로 붙여 넣으세요.</p></div>
+          <label class="tp-month" style="display:inline-flex;gap:8px;align-items:center">월
+            <select id="mc-month">${months.map(m => `<option value="${m}" ${m === month ? 'selected' : ''}>${m.slice(0, 4)}년 ${Number(m.slice(5))}월</option>`).join('')}</select>
+          </label>
+        </div>
+        <p class="note-line">${L('강사 포털에서 [수업 종료]를 누르면 바로 2줄 코멘트 입력 창이 열립니다. 코멘트가 없으면 강사에게 알려 주세요.', 'In the teacher portal, [End class] opens the two-line note right away. If a note is missing, please remind the teacher.')}</p>
+      </div>
+      ${rows.length ? rows.map((row, i) => `
+        <div class="panel panel-pad month-card" data-month-row="${i}">
+          <div class="month-head">
+            <div>
+              <b>${esc(row.name)}</b>
+              <span>${esc(row.phone)}${row.enrollment ? ` · ${esc(subjectText(row.enrollment))} · 담당 ${esc(teacherDisplayName(teacherOfEnrollment(row.enrollment)))}` : ''} · 코멘트 ${row.comments.length}회</span>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" data-copy-month="${i}">📋 복사</button>
+          </div>
+          <pre class="month-text" data-month-text="${i}">${esc(monthReportText(row, month))}</pre>
+        </div>`).join('') : `<div class="panel empty"><span class="empty-ico">📝</span>이 달에 쌓인 2줄 코멘트가 없습니다. 강사가 수업을 마치면 이곳에 모입니다.</div>`}
+      <div class="panel panel-pad">
+        <h3 style="font-size:15px;margin-bottom:8px">보내기 전에</h3>
+        <ul class="pay-steps">
+          <li><i>1</i><span>학생 이름·담당 선생님·수업 횟수를 한 번만 확인하세요.</span></li>
+          <li><i>2</i><span>[복사]를 누르고 카톡 개별톡(또는 문자)에 붙여 넣으면 그대로 전송됩니다.</span></li>
+          <li><i>3</i><span>다음 달 문구의 인사말은 자동으로 바뀌어 들어갑니다.</span></li>
+        </ul>
+      </div>`;
+  }
+
+  function wireMonthComments(root) {
+    const sel = $('#mc-month', root || document);
+    if (sel) sel.addEventListener('change', () => { adminCommentMonth = sel.value; renderAdmin(); });
+    $$('[data-copy-month]', root || document).forEach(btn => btn.addEventListener('click', async () => {
+      const idx = btn.dataset.copyMonth;
+      const pre = $(`[data-month-text="${idx}"]`, root || document);
+      const text = pre ? pre.textContent : '';
+      const ok = await copyText(text);
+      toast(ok ? '한 달 코멘트를 복사했습니다. 카톡 개별톡에 붙여 넣으세요.' : '복사하지 못했습니다. 문구를 길게 눌러 복사해 주세요.', ok ? 'ok' : 'err');
+    }));
+    /* 실시간 서버에 쌓인 코멘트도 함께 받아 옵니다. */
+    if (liveOn() && !liveCache.monthBusy) {
+      const month = commentMonthNow();
+      const have = new Set((state.lessonComments || []).filter(c => c.serverId).map(c => c.serverId));
+      liveCache.monthBusy = true;
+      livePost('monthComments', { adminPin: CFG.adminPin, month: month }, { timeout: 20000 }).then(res => {
+        liveCache.monthBusy = false;
+        if (!res || !res.ok || !Array.isArray(res.comments)) return;
+        let added = 0;
+        res.comments.forEach(c => {
+          if (!c || !c.commentId || have.has(c.commentId)) return;
+          state.lessonComments.push({
+            id: 'sv' + c.commentId, serverId: c.commentId, teacherId: c.teacherId, teacherName: c.teacherName,
+            studentName: c.studentName, phone: c.studentContact, enrollmentId: c.enrollmentId,
+            bookingId: c.bookingId, date: c.date, week: c.week, line1: c.line1, line2: c.line2, createdAt: c.createdAt
+          });
+          added++;
+        });
+        if (added) { save(); renderAdmin(); }
+      }).catch(() => { liveCache.monthBusy = false; });
+    }
   }
 
   function adminPayments() {
@@ -3949,6 +4687,11 @@
               <div class="sc-meta">${esc(subjectText(e))} · ${esc(teacherName(e))}${teacherOfEnrollment(e) ? ` (담당 ${esc(teacherNameOf(e))})` : ''} · ${minutesOf(e)}분 · 주 ${e.weekly}회 · ${e.months}개월</div>
               <div class="sc-meta">${e.fixed ? `고정 ${weekdayLabel(e.fixed.weekday)} ${fmtTime(e.fixed.time)}${e.confirmedRank ? ` (${e.confirmedRank}순위 확정)` : ''}` : `희망 ${prefSummary(e)}`}</div>
               <div class="sc-meta">${esc(e.student.phone)} · ${esc(e.student.age || '-')} · ${esc(e.student.level || '레벨 미정')}</div>
+              <div class="sc-meta sc-mail">
+                <span>✉️ 이메일</span>
+                <input type="email" data-student-email="${e.id}" value="${esc(e.student.email || '')}" placeholder="minjun@example.com" />
+                <button type="button" class="btn btn-line btn-sm" data-save-email="${e.id}">저장</button>
+              </div>
               <div class="sc-stats">
                 <div class="sc-stat">
                   <span>잔여 수업</span><strong>${creditsLeft(e)}</strong>
@@ -4111,6 +4854,20 @@
     $$('[data-feedback]').forEach(b => b.addEventListener('click', () => openFeedback(b.dataset.feedback)));
     $$('[data-admin-cancel]').forEach(b => b.addEventListener('click', () => adminCancel(b.dataset.adminCancel)));
     $$('[data-credit]').forEach(b => b.addEventListener('click', () => adjustCredit(b.dataset.credit, Number(b.dataset.delta))));
+    /* 수강생 이메일 저장 — 리뷰·학습자료 자동 발송에 씁니다. */
+    $$('[data-save-email]').forEach(b => b.addEventListener('click', () => {
+      const id = b.dataset.saveEmail;
+      const inp = $(`[data-student-email="${id}"]`);
+      const e = state.enrollments.find(x => x.id === id);
+      if (!inp || !e) return;
+      const v = inp.value.trim();
+      if (v && !validEmail(v)) { toast('이메일 주소를 확인해 주세요.', 'err'); return; }
+      e.student.email = v;
+      log(`${e.student.name} 님 이메일 저장 (${v || '비움'})`);
+      save();
+      toast(v ? '이메일을 저장했습니다. 리뷰·학습자료가 이 주소로 발송됩니다.' : '이메일을 비웠습니다.', 'ok');
+      renderAdmin();
+    }));
     $$('[data-coupon]').forEach(b => b.addEventListener('click', () => adjustCoupon(b.dataset.coupon, Number(b.dataset.delta))));
     const mSel = $('#admin-month');
     if (mSel) mSel.addEventListener('change', () => { adminSettleMonth = mSel.value; renderAdmin(); });
@@ -4225,6 +4982,8 @@
     const e = state.enrollments.find(x => x.id === b.enrollmentId);
     let stars = b.feedback ? b.feedback.stars : 5;
     const ex = b.feedback ? b.feedback.expressions : [{ en: '', ko: '' }, { en: '', ko: '' }, { en: '', ko: '' }];
+    const fbEmail = studentEmailOf(e);
+    const fbCanMail = isPaidEnrollment(e) && validEmail(fbEmail);
     const root = openModal(`
       <button class="modal-x" data-close>✕</button>
       <h2>${b.feedback ? L('수업 피드백 수정', 'Edit class feedback') : L('수업 피드백 작성', 'Write class feedback')}</h2>
@@ -4251,11 +5010,23 @@
           </div>
         </div>
         <div class="field">
-          <label>${L('다음 목표', 'Next goal')}</label>
-          <input id="fb-next" type="text" placeholder="${L('예) 다음 시간에는 This is / That is로 소개하기', 'e.g. Next class: introduce things with This is / That is')}" value="${esc(b.feedback ? b.feedback.next : '')}" />
+          <label>${L('다음 수업 안내', 'Next lesson guidance')}</label>
+          <textarea id="fb-next" rows="3" placeholder="${L('예) 다음 시간에는 This is / That is로 소개하기\n예) 숙제: Unit 1 p.12 따라 읽기', 'e.g. Next class: introduce things with This is / That is\ne.g. Homework: read Unit 1 p.12 aloud')}">${esc(b.feedback ? b.feedback.next : '')}</textarea>
+          <span class="hint">${L('여기에 적은 안내가 수강생 메일과 복사할 안내문에 그대로 들어갑니다.', 'What you write here goes into the student email and the copyable note.')}</span>
+        </div>
+        <div class="field">
+          <label class="check-line fb-mail-line ${fbCanMail ? '' : 'off'}">
+            <input type="checkbox" id="fb-mail" ${fbCanMail ? 'checked' : ''} ${fbCanMail ? '' : 'disabled'} />
+            <span>✉️ ${L('학생 이메일로 리뷰+다음수업 자동 발송', 'Email the review and next lesson to the student')}${fbEmail ? ` · ${esc(fbEmail)}` : ''}</span>
+          </label>
+          <span class="hint">${fbCanMail
+            ? L('저장하면 수강생 메일로 국/영문 안내 메일이 바로 나갑니다.', 'On save, a bilingual note goes to the student right away.')
+            : (isPaidEnrollment(e) ? L('학생 이메일이 없어 자동 발송을 켤 수 없습니다. 수강생 정보에 이메일을 넣어 주세요.', 'No student email on file, so auto-send is off. Add one in the student details.') : L('미결제(입금 대기) 수강생은 자동 발송하지 않습니다.', 'Automatic email is off for students who have not paid yet.'))}</span>
         </div>
       </div>
       <div class="modal-foot">
+        <button class="btn btn-line" id="fb-copy">📋 ${L('안내문 복사', 'Copy the note')}</button>
+        <span class="grow"></span>
         <button class="btn btn-line" data-close>${L('취소', 'Cancel')}</button>
         <button class="btn btn-primary" id="fb-save">${L('피드백 저장', 'Save feedback')}</button>
       </div>`, { center: true, wide: true });
@@ -4286,11 +5057,96 @@
       }
       log(`${e ? e.student.name : ''} 님 ${fmtDate(b.date)} 수업 피드백 등록`);
       save();
+      const wantMail = $('#fb-mail', root) && $('#fb-mail', root).checked;
       closeModal();
-      toast(L('피드백을 저장했습니다. 수강생 화면에 바로 보입니다.', 'Feedback saved. It shows on the student’s screen right away.'), 'ok');
+      if (wantMail && liveOn() && e) {
+        const t = currentTeacher();
+        livePost('sendLessonReview', {
+          login: t ? t.login : '', pin: t ? t.pin : '',
+          studentName: e.student.name, studentContact: phoneKey(e.student.phone), studentEmail: fbEmail,
+          teacherName: t ? teacherDisplayName(t) : '', date: b.date, stars: stars,
+          summary: summary, expressions: expressions, next: nextVal, lang: isEn() ? 'en' : 'ko'
+        }, { timeout: 30000 }).then(res => {
+          if (res && res.ok) {
+            b.feedback.emailSentAt = new Date().toISOString();
+            save();
+            toast(L('피드백을 저장하고 학생 이메일로 리뷰+다음수업을 보냈습니다.', 'Feedback saved and the review emailed to the student.'), 'ok');
+          } else {
+            toast(L('피드백은 저장했지만 메일 발송은 실패했습니다. 안내문 복사로 문자·카톡에 붙여 넣어 주세요.', 'Feedback saved, but the email failed. Use Copy the note for text or KakaoTalk.'), 'err');
+          }
+        }).catch(() => toast(L('피드백은 저장했습니다. 메일은 서버 연결 후 발송됩니다.', 'Feedback saved. The email goes out once the server is connected.'), 'err'));
+      } else {
+        toast(L('피드백을 저장했습니다. 수강생 화면에 바로 보입니다.', 'Feedback saved. It shows on the student’s screen right away.'), 'ok');
+      }
       if (session && session.role === 'teacher') renderTeacher();
       else renderAdmin();
     });
+
+    /* 안내문 복사 — 문자·카톡 개별톡에 그대로 붙여 넣습니다. */
+    const copyBtn = $('#fb-copy', root);
+    if (copyBtn) copyBtn.addEventListener('click', async () => {
+      const summary = $('#fb-summary', root).value.trim();
+      const expressions = $$('[data-expr-en]', root).map((inp, i) => ({
+        en: inp.value.trim(), ko: $(`[data-expr-ko="${i}"]`, root).value.trim()
+      })).filter(x => x.en);
+      const text = reviewNoteText({
+        studentName: e ? e.student.name : '', date: b.date, stars: stars, summary: summary,
+        expressions: expressions, next: $('#fb-next', root).value.trim(),
+        teacherName: (currentTeacher() ? teacherDisplayName(currentTeacher()) : '') || teacherNameOf(e)
+      });
+      const ok = await copyText(text);
+      toast(ok ? L('안내문을 복사했습니다. 문자·카톡에 붙여 넣으세요.', 'Note copied — paste it into a text or KakaoTalk message.') : L('복사하지 못했습니다. 화면의 글을 길게 눌러 복사해 주세요.', 'Could not copy. Press and hold the text to copy.'), ok ? 'ok' : 'err');
+    });
+  }
+
+  /* 문자·카톡 복붙용 리뷰 안내문 */
+  function reviewNoteText(o) {
+    const lines = [];
+    const stars = Math.max(0, Math.min(5, Number(o.stars || 0)));
+    if (isEn()) {
+      lines.push(`[${CFG.brand.en}] ${o.studentName} — class review (${o.date})`);
+      if (stars) lines.push('★'.repeat(stars) + '☆'.repeat(5 - stars));
+      if (o.summary) lines.push('', o.summary);
+      if (o.expressions && o.expressions.length) {
+        lines.push('', 'Today’s expressions');
+        o.expressions.forEach((x, i) => lines.push(`${i + 1}. ${x.en}${x.ko ? ' — ' + x.ko : ''}`));
+      }
+      if (o.next) lines.push('', 'Next lesson', o.next);
+      if (o.teacherName) lines.push('', `— Teacher ${o.teacherName}`);
+    } else {
+      lines.push(`[${CFG.brand.ko}] ${o.studentName} 님 수업 리뷰 (${fmtDate(o.date)})`);
+      if (stars) lines.push('★'.repeat(stars) + '☆'.repeat(5 - stars));
+      if (o.summary) lines.push('', o.summary);
+      if (o.expressions && o.expressions.length) {
+        lines.push('', '오늘의 표현');
+        o.expressions.forEach((x, i) => lines.push(`${i + 1}. ${x.en}${x.ko ? ' — ' + x.ko : ''}`));
+      }
+      if (o.next) lines.push('', '다음 수업 안내', o.next);
+      if (o.teacherName) lines.push('', `— ${o.teacherName} 선생님`);
+    }
+    lines.push('', `▶ ${CFG.siteUrl || 'https://shaonenglish.github.io/shaon-english/'}`);
+    return lines.join('\n');
+  }
+
+  async function copyText(text) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (err) { /* 아래 예비 방법 */ }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-1000px';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand && document.execCommand('copy');
+      document.body.removeChild(ta);
+      return !!ok;
+    } catch (err) { return false; }
   }
 
   /* ------------------------------------------------------------------ */

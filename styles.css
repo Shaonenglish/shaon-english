@@ -1227,3 +1227,83 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px;min-width:720px}
   .file-item .fi-main b{white-space:normal}
   .file-form .ff-file{width:100%;justify-content:center}
 }
+
+/* ====================================================================== */
+/* 2026-12-12 — 강사 기본원칙·응원 / 수업용 교재 뷰어 / 2줄 코멘트 /     */
+/*   한 달 코멘트 / 학습자료 이메일·교재 배정                             */
+/* ====================================================================== */
+
+/* 강사 포털 상단 기본원칙 */
+.tp-principle{display:flex;gap:12px;align-items:flex-start;background:linear-gradient(135deg,#0f2547,#1c3a6b);color:#fff;border-radius:16px;padding:16px 18px;margin:0 0 12px;box-shadow:0 8px 24px rgba(15,37,71,.18)}
+.tp-principle-ico{font-size:22px;line-height:1;background:rgba(255,255,255,.12);border-radius:12px;padding:8px 10px}
+.tp-principle strong{display:block;font-size:15px;letter-spacing:-.01em}
+.tp-principle span{display:block;margin-top:3px;font-size:12.5px;color:#c9d6ee}
+
+/* 수업이 있는 날 응원 공지 */
+.tp-cheer{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:#fff7ef;border:1px solid #ffd9c2;color:#b6421f;border-radius:14px;padding:13px 18px;margin:0 0 12px;font-weight:800}
+.tp-cheer span{font-size:15.5px;letter-spacing:-.01em}
+.tp-cheer em{font-style:normal;font-size:12.5px;font-weight:700;color:#8a4a2a;background:#ffe7d8;border-radius:999px;padding:4px 10px}
+
+/* 수업용 교재 카드 */
+.tbooks-series{font-size:15px;margin:0 0 12px;color:var(--ink)}
+.tbooks-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:16px}
+.tbook{background:#fff;border:1px solid #e7ecf6;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 6px 18px rgba(20,40,80,.06)}
+.tbook-cover{position:relative;display:block;border:0;padding:0;background:#eef2f9;cursor:pointer;aspect-ratio:514/772;overflow:hidden}
+.tbook-cover img{width:100%;height:100%;object-fit:cover;display:block}
+.tbook-open{position:absolute;left:8px;right:8px;bottom:8px;background:rgba(15,37,71,.86);color:#fff;font-size:12px;font-weight:800;border-radius:8px;padding:7px 8px;opacity:0;transition:opacity .18s}
+.tbook-cover:hover .tbook-open,.tbook-cover:focus-visible .tbook-open{opacity:1}
+.tbook-body{padding:12px 13px 14px;display:flex;flex-direction:column;gap:4px}
+.tbook-series{font-size:11px;font-weight:800;letter-spacing:.08em;color:#8a97ad;text-transform:uppercase}
+.tbook-body strong{font-size:14.5px;letter-spacing:-.01em}
+.tbook-body span{font-size:12px;color:#6b7891}
+.tbook-body .btn{margin-top:8px}
+
+/* 교재 뷰어 */
+.modal.tbookv{max-width:min(980px,96vw);width:min(980px,96vw)}
+.tbookv-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;padding-right:34px}
+.tbookv-tag{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.1em;color:#8a6410;background:#fff4d8;border-radius:999px;padding:4px 10px}
+.tbookv-head h2{font-size:18px;margin:8px 0 2px}
+.tbookv-head p{font-size:12.5px;color:var(--muted)}
+.tbookv-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 0;border-top:1px solid #eef1f7;border-bottom:1px solid #eef1f7;margin:10px 0}
+.tbookv-page{font-size:13px;font-weight:800;color:#0f2547;min-width:64px;text-align:center}
+.tbookv-status{font-size:12px;color:var(--muted);margin-left:auto}
+.tbookv-stage{position:relative;background:#e9edf5;border-radius:12px;min-height:320px;max-height:66vh;overflow:auto;padding:10px;-webkit-user-select:none;user-select:none;outline:none}
+.tbookv-stage canvas{display:block;margin:0 auto;max-width:100%;height:auto;border-radius:6px;box-shadow:0 4px 16px rgba(10,20,40,.16)}
+.tbookv-pagewrap{position:relative}
+.tbookv-wm{position:absolute;left:8px;bottom:8px;right:8px;text-align:center;font-size:10.5px;font-weight:700;color:rgba(15,37,71,.42);pointer-events:none;letter-spacing:.02em}
+.tbookv-loading,.tbookv-fallback{padding:40px 20px;text-align:center;color:#5a6880;font-size:13.5px}
+.tbookv-fallback strong{display:block;font-size:15px;color:#0f2547;margin-bottom:6px}
+.tbookv-fallback p{margin:6px auto 0;max-width:520px;line-height:1.7}
+.tbookv-note{font-size:11.5px;color:var(--muted);margin-top:8px}
+@media (max-width:560px){
+  .tbooks-grid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px}
+  .tbookv-stage{max-height:58vh}
+  .tbookv-status{width:100%;margin-left:0}
+}
+
+/* 수업 후 2줄 코멘트 */
+.lc-head h2{font-size:18px;margin:6px 0 2px}
+.lc-head p{font-size:12.5px;color:var(--muted)}
+.lc-tag{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.1em;color:#8a6410;background:#fff4d8;border-radius:999px;padding:4px 10px}
+#lc-line1,#lc-line2{min-height:64px}
+.cheer-box{text-align:center;padding:8px 6px 4px}
+.cheer-heart{font-size:40px;color:#ff5a3c;line-height:1}
+.cheer-box h2{font-size:20px;margin:10px 0 4px;letter-spacing:-.02em}
+.cheer-box p{font-size:15px;font-weight:700;color:#1c2740}
+.cheer-box .cheer-sub{font-size:12.5px;font-weight:500;color:var(--muted);margin:10px 0 16px}
+
+/* 한 달 코멘트 */
+.month-card .month-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.month-head b{font-size:15px}
+.month-head span{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+.month-text{white-space:pre-wrap;word-break:break-word;background:#f6f8fc;border:1px solid #e6ebf3;border-radius:12px;padding:14px 16px;font-size:13px;line-height:1.75;color:#22304a;font-family:inherit;margin:0}
+
+/* 학습자료 — 이메일·교재 배정 */
+.ff-notify{margin-top:10px;font-size:12.5px}
+.ff-notify.off{opacity:.6}
+.file-form.book-form{margin-top:14px;padding-top:12px;border-top:1px dashed #e2e8f2}
+.file-form.book-form select{flex:1;min-width:180px}
+.file-item.file-book .fi-ico{background:#fff4d8}
+.sc-mail{display:flex;align-items:center;gap:6px;margin-top:8px}
+.sc-mail span{font-size:11.5px;color:var(--muted);white-space:nowrap}
+.sc-mail input{flex:1;min-width:0;font-size:12.5px;padding:7px 9px;border:1px solid #dfe5ef;border-radius:8px}
