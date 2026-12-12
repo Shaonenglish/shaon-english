@@ -1577,3 +1577,26 @@ button.bt-more:hover{text-decoration:underline}
   .tbookv-tools{width:100%;justify-content:flex-start}
   .tbookv-zoom{margin-left:auto}
 }
+
+/* ====================================================================== */
+/* 2026-12-13 — 1:1 카카오톡 문의 버튼 / 강사 준비 중 트랙 안내            */
+/* ====================================================================== */
+.btn-kakao{background:#fee500;color:#191919;border:0;font-weight:800;box-shadow:0 6px 16px rgba(254,229,0,.32)}
+.btn-kakao:hover{background:#ffeb3b;color:#191919}
+.kakao-fab{position:fixed;right:18px;bottom:18px;z-index:110;display:inline-flex;align-items:center;gap:8px;background:#fee500;color:#191919;font-weight:800;border-radius:999px;padding:11px 16px 11px 13px;box-shadow:0 12px 28px rgba(20,30,60,.26);text-decoration:none;font-size:14px;letter-spacing:-.01em}
+.kakao-fab .kf-ico{font-size:17px;line-height:1}
+.kakao-fab::after{content:"";position:absolute;inset:-5px;border-radius:999px;border:2px solid rgba(254,229,0,.6);animation:kfPulse 2.6s ease-out infinite;pointer-events:none}
+@keyframes kfPulse{0%{opacity:.85;transform:scale(.98)}70%{opacity:0;transform:scale(1.12)}100%{opacity:0}}
+@media (max-width:820px){.kakao-fab{right:12px;bottom:calc(74px + env(safe-area-inset-bottom,0px));padding:10px 14px;font-size:13.5px}}
+
+.track-closed{display:flex;gap:14px;align-items:center;flex-wrap:wrap;background:linear-gradient(135deg,#fff8e8,#fffdf7);border:1px solid #f2dfb0;border-radius:16px;padding:16px 18px;margin:14px 0}
+.tc-ico{font-size:22px;background:#fff4d0;border-radius:12px;padding:8px 10px;line-height:1}
+.tc-body{flex:1 1 260px;min-width:0}
+.tc-body strong{display:block;font-size:15.5px;color:#8a4a10;letter-spacing:-.01em}
+.tc-body p{margin:5px 0 0;font-size:13px;color:#5a4a2a;line-height:1.6}
+.tc-body p.tc-note{font-size:12px;color:#8a7a5a}
+.track-closed .btn-kakao{flex:0 0 auto}
+.track-closed.in-modal{margin:0}
+.opt.off{opacity:.62;border-style:dashed}
+.opt-closed{color:#b06a1f!important;font-weight:800}
+@media print{.kakao-fab{display:none!important}}

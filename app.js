@@ -587,6 +587,7 @@
   let standbyPool = null;      // null = 아직 불러오지 않음 · [] = 불러왔지만 0명
   let standbyPoolAt = 0;
   let standbyPoolBusy = false;
+  let standbyPoolFailed = false;   // 서버에 닿지 못해 명부를 모르는 상태(차단하지 않음)
   let ltRepaint = null;        // 열려 있는 레벨테스트 신청서를 다시 그리는 함수
 
   /* TRUE·'TRUE'·'ON'·1 처럼 여러 모양으로 저장된 값을 참으로 봅니다. */
@@ -638,15 +639,23 @@
     if (!liveOn() || standbyPoolBusy) return;
     if (!force && standbyPoolAt && Date.now() - standbyPoolAt < 30000) return;
     standbyPoolBusy = true;
-    const done = () => { if (typeof ltRepaint === 'function') ltRepaint(); };
+    const done = () => {
+      if (typeof ltRepaint === 'function') ltRepaint();
+      /* 수강 신청 1단계도 명부가 도착하면 강사 유형·안내를 다시 칩니다. */
+      if (currentRoute() === 'apply' && applyState.step === 1 && typeof renderApplyStep === 'function') {
+        try { renderApplyStep(); } catch (e) { /* 무시 */ }
+      }
+    };
     liveCall('pool', {}, { timeout: 20000 }).then(res => {
       standbyPoolBusy = false;
       standbyPoolAt = Date.now();
       if (res && res.ok && Array.isArray(res.pool)) {
         standbyPoolTries = 0;
+        standbyPoolFailed = false;
         standbyPool = res.pool.filter(t => t && isTrueFlag(t.approved) && isTrueFlag(t.standby));
       } else if (standbyPool === null) {
         standbyPool = [];   // 못 불러왔으면 예전처럼 자유 시간 선택으로
+        standbyPoolFailed = true;
       }
       done();
     }).catch(() => {
@@ -657,6 +666,7 @@
         setTimeout(() => refreshStandbyPool(true), 1500);   // 한 번 더 (불러오는 중 화면 유지)
       } else if (standbyPool === null) {
         standbyPool = [];
+        standbyPoolFailed = true;
       }
       done();
     });
@@ -672,6 +682,40 @@
       if (!subs.length) return true;
       return subs.indexOf(wanted) >= 0;
     });
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 강사 준비 중 트랙 차단 (대표님 지시 2026-12-13)                      */
+  /*   · 승인·대기 ON 강사가 0명인 트랙(예: 국내 거주 원어민)은 그동안    */
+  /*     모든 시간이 열려 신청이 들어갔습니다. 이제는 시간 선택·신청을     */
+  /*     막고 1:1 카카오톡 채널 안내를 바로 보여 줍니다.                */
+  /*   · 명부를 아직 못 받았거나 서버에 닿지 못했을 때는 막지 않습니다.   */
+  /*     강사가 등록·대기 ON 되면 자동으로 열립니다.                      */
+  /* ------------------------------------------------------------------ */
+  function trackState(typeId, subjectIds) {
+    if (standbyPool === null || standbyPoolBusy || standbyPoolFailed) return 'unknown';
+    const ids = Array.isArray(subjectIds) ? subjectIds.filter(Boolean) : (subjectIds ? [subjectIds] : []);
+    if (!ids.length) return ltCandidates(typeId, '').length ? 'open' : 'closed';
+    const open = ids.some(sid => ltCandidates(typeId, sid).length > 0);
+    return open ? 'open' : 'closed';
+  }
+  function trackClosed(typeId, subjectIds) { return trackState(typeId, subjectIds) === 'closed'; }
+  function kakaoChatUrl() {
+    const b = CFG.brand || {};
+    return String(b.kakaoChat || b.kakao || '');
+  }
+  /* 강사 준비 중 안내 + 1:1 카카오톡 채널 버튼 */
+  function trackClosedBox(cls) {
+    const url = kakaoChatUrl();
+    return `<div class="track-closed${cls ? ' ' + cls : ''}">
+      <div class="tc-ico">⏳</div>
+      <div class="tc-body">
+        <strong>${L('현재 강사 준비 중입니다.', 'A teacher for this class is being prepared.')}</strong>
+        <p>${L('이 수업을 맡을 선생님이 아직 등록되지 않아 지금은 신청을 받을 수 없습니다. 1:1 카카오톡 채널로 문의해 주세요.', 'No teacher has joined for this class yet, so we cannot take applications right now. Please send us a message on KakaoTalk 1:1 chat.')}</p>
+        <p class="tc-note">${L('선생님이 등록되고 대기 상태가 되면 이 화면에서 바로 신청하실 수 있습니다.', 'As soon as a teacher registers and is on standby, you can apply right here.')}</p>
+      </div>
+      ${url ? `<a class="btn btn-kakao" href="${esc(url)}" target="_blank" rel="noopener">💬 ${L('1:1 문의 (카카오톡 채널)', '1:1 chat (KakaoTalk)')}</a>` : ''}
+    </div>`;
   }
 
   /* 쿠폰 — 수강생 연락처 기준으로 보관해, 새 수강 신청에서도 그대로 쓸 수 있습니다. */
@@ -1920,6 +1964,8 @@
   /* ------------------------------------------------------------------ */
   function renderApply() {
     const view = $('#view-apply');
+    /* 강사 준비 중 트랙 판단을 위해 대기 강사 명부를 미리 받아 둡니다. */
+    if (liveOn() && !standbyPoolBusy) refreshStandbyPool(standbyPool === null);
     if (applyState.step === 4 || applyState.done) {
       view.innerHTML = renderApplyDone();
       return;
@@ -1999,9 +2045,14 @@
     if (!main) return;
     if (applyState.step === 1) {
       const types = teacherTypesFor(applyState.subjectIds);
-      if (!types.some(t => t.id === applyState.teacherType)) applyState.teacherType = types[0].id;
+      /* 강사가 0명인 트랙은 '준비 중'으로 비활성 — 열려 있는 트랙을 먼저 보여 줍니다. */
+      const openTypes = types.filter(t => !trackClosed(t.id, applyState.subjectIds));
+      const allClosed = types.length > 0 && openTypes.length === 0;
+      if (openTypes.length && !openTypes.some(t => t.id === applyState.teacherType)) applyState.teacherType = openTypes[0].id;
+      if (!types.some(t => t.id === applyState.teacherType)) applyState.teacherType = (openTypes[0] || types[0]).id;
       const pickedEtc = applyState.subjectIds.indexOf('etc') >= 0;
       main.innerHTML = `
+        ${allClosed ? `<div class="panel panel-pad">${trackClosedBox()}</div>` : ''}
         <div class="panel panel-pad">
           <h2 style="font-size:17px;margin-bottom:4px">1. ${L('수업 분야', 'Subject')} <span class="req">*</span></h2>
           <p style="font-size:13px;color:var(--muted);margin-bottom:14px">${L('여러 분야를 함께 고르셔도 됩니다. (한 개 이상)', 'You can pick more than one subject — choose at least one.')}</p>
@@ -2029,12 +2080,17 @@
           <p style="font-size:13px;color:var(--muted);margin-bottom:14px">${L('강사 유형에 따라 회당 단가가 다릅니다. 수업 내용·교재는 같습니다.', 'The rate per class depends on the teacher type. Class content and materials are the same.')}</p>
           ${isKoreanSubject(applyState.subjectIds) ? `<p class="note-line" style="margin-bottom:12px">🇰🇷 ${esc(isEn() ? CFG.notes.koreanClassEn : CFG.notes.koreanClass)}</p>` : ''}
           <div class="opt-row">
-            ${types.map(t => `
-              <button type="button" class="opt ${applyState.teacherType === t.id ? 'on' : ''}" data-pick-teacher="${t.id}">
+            ${types.map(t => {
+              const closed = trackClosed(t.id, applyState.subjectIds);
+              return `
+              <button type="button" class="opt ${applyState.teacherType === t.id ? 'on' : ''}${closed ? ' off' : ''}" data-pick-teacher="${t.id}" ${closed ? 'aria-disabled="true"' : ''}>
                 <strong>${t.emoji} ${esc(typeName(t))}</strong><span>${esc(bi(t, 'summary'))}</span>
                 <span class="opt-sub">${L('회당', 'Per class')} 30 ${L('분', 'min')} ${won(t.rate[30])} · 50 ${L('분', 'min')} ${won(t.rate[50])}</span>
-                ${teacherPicker(t.id) ? `<span class="opt-sub" style="color:var(--muted);font-weight:700">${L('담당', 'Teacher')} ${esc(isEn() ? teacherPicker(t.id).name.en : teacherPicker(t.id).name.ko)} ${L('강사', '')}</span>` : ''}
-              </button>`).join('')}
+                ${closed
+                  ? `<span class="opt-sub opt-closed">⏳ ${L('강사 준비 중', 'Teacher being prepared')}</span>`
+                  : (teacherPicker(t.id) ? `<span class="opt-sub" style="color:var(--muted);font-weight:700">${L('담당', 'Teacher')} ${esc(isEn() ? teacherPicker(t.id).name.en : teacherPicker(t.id).name.ko)} ${L('강사', '')}</span>` : '')}
+              </button>`;
+            }).join('')}
           </div>
         </div>
         <div class="panel panel-pad">
@@ -2070,7 +2126,7 @@
             ` <br />Your class is <b>${applyState.minutes} minutes</b>. A regular class is fixed at the day and time we confirm from your three choices; you book the remaining classes in My Classroom.`)}</p>
         </div>
         <div style="display:flex;justify-content:flex-end;gap:8px">
-          <button class="btn btn-primary btn-lg" id="apply-next1">${L('다음 · 수강생 정보', 'Next · your details')} <span aria-hidden="true">→</span></button>
+          <button class="btn btn-primary btn-lg" id="apply-next1" ${allClosed || trackClosed(applyState.teacherType, applyState.subjectIds) ? 'disabled' : ''}>${L('다음 · 수강생 정보', 'Next · your details')} <span aria-hidden="true">→</span></button>
         </div>`;
 
       const grabCustom = () => { const el = $('#f-subject-custom'); if (el) applyState.subjectCustom = el.value.trim(); };
@@ -2092,6 +2148,10 @@
       }));
       $$('[data-pick-teacher]').forEach(el => el.addEventListener('click', () => {
         grabCustom();
+        if (trackClosed(el.dataset.pickTeacher, applyState.subjectIds)) {
+          toast(L('현재 이 수업은 강사 준비 중입니다. 1:1 카카오톡 채널로 문의해 주세요.', 'A teacher for this class is being prepared — please message us on KakaoTalk 1:1 chat.'), 'err');
+          return;
+        }
         applyState.teacherType = el.dataset.pickTeacher;
         renderApply();
       }));
@@ -2112,6 +2172,10 @@
       }));
       $('#apply-next1').addEventListener('click', () => {
         grabCustom();
+        if (trackClosed(applyState.teacherType, applyState.subjectIds)) {
+          toast(L('현재 이 수업은 강사 준비 중입니다. 1:1 카카오톡 채널로 문의해 주세요.', 'A teacher for this class is being prepared — please message us on KakaoTalk 1:1 chat.'), 'err');
+          return;
+        }
         if (!applyState.subjectIds.length) {
           toast(L('수업 분야를 하나 이상 골라 주세요.', 'Please choose at least one subject.'), 'err');
           return;
@@ -2335,6 +2399,11 @@
   }
 
   function submitApplication() {
+    /* 강사가 0명인 트랙은 신청을 받지 않습니다(대표님 지시 2026-12-13). */
+    if (trackClosed(applyState.teacherType, applyState.subjectIds)) {
+      toast(L('현재 이 수업은 강사 준비 중입니다. 1:1 카카오톡 채널로 문의해 주세요.', 'A teacher for this class is being prepared — please message us on KakaoTalk 1:1 chat.'), 'err');
+      return;
+    }
     const s = applyState.student;
     const subjectIds = (applyState.subjectIds || []).slice();
     const subjectNames = subjectIds.map(id => subjectNameOfId(id, applyState.subjectCustom || '기타'));
@@ -6628,6 +6697,10 @@
         `Showing the times ${cands.length === 1 ? 'your teacher is' : 'your teachers are'} free — you are matched right away.`);
     }
     function timesBlockHtml() {
+      /* 강사가 0명인 트랙 — 시간을 열어 두면 신청이 들어가므로 1:1 문의로 안내합니다. */
+      if (!fixedTarget && trackClosed(curType, curSubject)) {
+        return `<div style="margin-top:8px">${trackClosedBox('in-modal')}</div>`;
+      }
       /* 처음 불러오는 중에는 자유 시간표를 먼저 보여 주면 고를 수 없는 시간이 섞이므로 대기 안내만 봅니다. */
       if (standbyPool === null && standbyPoolBusy && liveOn()) {
         return `<div class="notice-box info" style="margin-top:8px"><strong>${L('선생님 가능 시간을 불러오고 있습니다', 'Loading teacher availability')}</strong>
@@ -6761,6 +6834,11 @@
 
     $('#lt-form', root).addEventListener('submit', ev => {
       ev.preventDefault();
+      /* 강사 준비 중 트랙은 신청을 받지 않습니다(대표님 지시 2026-12-13). */
+      if (!fixedTarget && trackClosed(curType, curSubject)) {
+        toast(L('현재 강사 준비 중입니다. 1:1 카카오톡 채널로 문의해 주세요.', 'A teacher for this class is being prepared — please message us on KakaoTalk 1:1 chat.'), 'err');
+        return;
+      }
       const name = $('#lt-name', root).value.trim();
       const phone = $('#lt-phone', root).value.trim();
       if (name.length < 2 || !/^[0-9()+\-\s]{9,}$/.test(phone)) { toast(L('이름과 연락처를 확인해 주세요.', 'Please check your name and phone number.'), 'err'); return; }
@@ -8099,6 +8177,18 @@
     $$('[data-kakao-channel]').forEach(el => {
       if (url) {
         el.href = url;
+        el.hidden = false;
+        el.style.display = '';
+      } else {
+        el.hidden = true;
+        el.style.display = 'none';
+      }
+    });
+    /* 1:1 문의 버튼 — config.js 의 1:1 채팅 주소(없으면 채널 홈)로 */
+    const chat = String((CFG.brand && (CFG.brand.kakaoChat || CFG.brand.kakao)) || '').trim();
+    $$('[data-kakao-chat]').forEach(el => {
+      if (chat) {
+        el.href = chat;
         el.hidden = false;
         el.style.display = '';
       } else {
