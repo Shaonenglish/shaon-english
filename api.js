@@ -2,20 +2,16 @@
    원본: backend/Code.gs · 배포: https://shaonenglish.github.io/shaon-english/backend/api.js */
 function (e) {
   /* GET(JSONP) 과 POST(text/plain 본문) 둘 다 받습니다.
-     파일(base64)처럼 큰 자료는 URL 길이 제한 때문에 POST 로 보냅니다. */
+     파일(base64)처럼 큰 자료는 URL 길이 제한 때문에 POST 로 보냅니다.
+     중요: POST 본문은 여기서 읽어 두기만 하고, 아래 var 선언이 모두 끝난
+     맨 끝에서 처리합니다. (여기서 바로 return 하면 BOOK_CATALOG·ADMIN_PIN
+     같은 값이 아직 undefined 입니다.) */
+  var __postBody = null;
   if (e && e.postData && e.postData.contents) {
-    var raw = String(e.postData.contents);
-    var body = {};
-    try { body = JSON.parse(raw) || {}; } catch (err) { body = {}; }
-    var act = body.action || ((e.parameter || {}).action) || 'ping';
-    if (act === 'debugPost') {
-      var pp = body.p || {};
-      return out_({ ok: true, ct: String((e.postData && e.postData.type) || ''), len: raw.length,
-        head: raw.slice(0, 90), keys: Object.keys(body), pkeys: pp ? Object.keys(pp) : null,
-        pin: String(pp.adminPin || ''), adminPinConst: String(ADMIN_PIN), adminOk: checkAdmin_(pp),
-        qkeys: Object.keys(e.parameter || {}) }, '');
-    }
-    return route_(act, body.p || {}, (e.parameter || {}).callback || '');
+    var __raw = String(e.postData.contents);
+    var __parsed = {};
+    try { __parsed = JSON.parse(__raw) || {}; } catch (err) { __parsed = {}; }
+    __postBody = __parsed;
   }
 /* =========================================================================
    샤온잉글리쉬 (ShaOn English) — 실시간 운영 DB 백엔드
@@ -1484,6 +1480,11 @@ function setup() {
 }
 
   var q = (e && e.parameter) || {};
+  /* POST 로 온 요청은 모든 선언이 끝난 지금 처리합니다. */
+  if (__postBody) {
+    var act = __postBody.action || q.action || 'ping';
+    return route_(act, __postBody.p || {}, q.callback || '');
+  }
   var payload = {};
   if (q.p) { try { payload = JSON.parse(q.p) || {}; } catch (err) { payload = {}; } }
   return route_(q.action || 'ping', payload, q.callback || '');
