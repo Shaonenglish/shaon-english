@@ -212,6 +212,23 @@ a.nav-link{display:inline-block;line-height:1.4}
 .grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
 .note-line{margin-top:18px;color:var(--muted);font-size:13.5px}
 
+/* 국문 화면 — 영문판 안내 깜빡이 배지 (영문 화면에서는 숨김) */
+.ko-en-badge{
+  display:flex;width:max-content;max-width:100%;align-items:center;gap:6px;margin:0 0 12px;padding:8px 14px;
+  border-radius:999px;background:#fff6e0;border:1px solid #f2d79a;color:#8a5a00;
+  font-size:13px;font-weight:800;letter-spacing:-.01em;cursor:pointer;
+  box-shadow:0 8px 18px -14px rgba(138,90,0,.8);
+  animation:koEnPulse 2.6s ease-in-out infinite;
+}
+.ko-en-badge b{color:#b4671c}
+.ko-en-badge:hover{background:#ffefc8}
+html[lang="en"] .ko-en-badge{display:none}
+@keyframes koEnPulse{
+  0%,100%{opacity:.6}
+  50%{opacity:1}
+}
+@media (prefers-reduced-motion:reduce){.ko-en-badge{animation:none;opacity:1}}
+
 .feature{padding:26px 22px;transition:transform .2s,box-shadow .2s}
 .feature:hover{transform:translateY(-4px);box-shadow:var(--shadow)}
 .feature-ico{
@@ -330,6 +347,10 @@ a.nav-link{display:inline-block;line-height:1.4}
 .ftr-brand p{margin-top:12px;color:#93a0b8;font-size:13px;line-height:1.7}
 .ftr-contact a{color:#dfe5f0}
 .ftr-contact a:hover{color:#fff}
+.ftr-kakao{display:inline-flex;align-items:center;gap:4px;margin-left:8px;padding:1px 9px;border-radius:999px;background:#3b1e1e;border:1px solid #5a3434;color:#ffe08a !important;font-size:12px;font-weight:800;text-decoration:none}
+.ftr-kakao:hover{background:#4a2626}
+.kakao-link{background:#fee500 !important;color:#3b1e1e !important;border-color:#fee500 !important;font-weight:800}
+.kakao-link:hover{filter:brightness(.96)}
 .ftr-col h4{color:#fff;font-size:13.5px;margin-bottom:12px;letter-spacing:.02em}
 .ftr-col a,.ftr-col button{display:block;padding:4px 0;color:#93a0b8;font-size:13px;text-align:left}
 .ftr-col a:hover,.ftr-col button:hover{color:#fff}
@@ -562,6 +583,38 @@ a.nav-link{display:inline-block;line-height:1.4}
 .admin-head h1{font-size:22px}
 .admin-head p{color:#a9b5cc;font-size:13px;margin-top:4px}
 .admin-tabs{display:flex;gap:6px;overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px;margin:-24px 0 24px;position:relative;z-index:2;box-shadow:var(--shadow-sm)}
+.admin-tabs.after-roster{margin:0 0 22px}
+
+/* 관리자 첫 화면 — 가입 강사 한눈에 요약 카드 */
+.admin-roster-summary{padding:18px 20px 16px;margin:0 0 14px;border:1px solid #d9e2f2;background:linear-gradient(180deg,#fbfdff 0%,#fff 60%)}
+.ars-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.ars-head h2{font-size:16.5px;letter-spacing:-.02em}
+.ars-head p{font-size:12.5px;color:var(--muted);margin-top:3px}
+.ars-btns{display:flex;gap:6px;flex-wrap:wrap}
+.ars-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0}
+.ars-kpi{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
+.ars-kpi span{font-size:12px;color:var(--muted);font-weight:700}
+.ars-kpi strong{display:block;font-size:22px;letter-spacing:-.03em;margin-top:1px}
+.ars-kpi strong small{font-size:11.5px;color:var(--muted);font-weight:700}
+.ars-kpi.ok{border-color:#bfeadf;background:#f4fdfa}
+.ars-kpi.ok strong{color:#0a8d78}
+.ars-kpi.wait{border-color:#f3e3bd;background:#fffdf5}
+.ars-kpi.wait strong{color:#a5730a}
+.ars-recent{border-top:1px dashed var(--line);padding-top:10px}
+.ars-recent-title{font-size:12px;color:var(--muted);letter-spacing:.02em}
+.ars-recent ul{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:4px}
+.ars-recent li{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;padding:5px 0;border-bottom:1px solid var(--line2)}
+.ars-recent li:last-child{border-bottom:0}
+.ars-name{font-weight:800}
+.ars-meta{font-size:12px;color:var(--muted)}
+.ars-date{margin-left:auto;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.ars-empty{font-size:13px;color:var(--muted);margin-top:6px}
+@media (max-width:640px){
+  .ars-kpis{grid-template-columns:repeat(3,1fr)}
+  .ars-kpi{padding:10px 11px}
+  .ars-kpi strong{font-size:19px}
+  .ars-date{margin-left:0}
+}
 .admin-tabs button{padding:10px 18px;border-radius:999px;font-size:13.5px;font-weight:800;color:var(--ink2);white-space:nowrap;display:flex;align-items:center;gap:7px}
 .admin-tabs button.on{background:var(--ink);color:#fff}
 .admin-tabs .cnt{background:var(--brand);color:#fff;font-size:11px;border-radius:999px;padding:1px 7px;font-weight:800}
@@ -865,6 +918,9 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px;min-width:720px}
 .pref-avail{font-size:11.5px;font-weight:800;white-space:nowrap;color:var(--muted)}
 .pref-avail.ok{color:#0a8d78}
 .pref-avail.no{color:#cf3b3b}
+
+/* 레벨테스트 — 한국어 수업은 대표강사(클라라) 한 분, 고정 가능 시간 안내 */
+.lt-korean-note{margin-top:10px;background:#f4fdfa;border:1px solid #bfeadf;border-radius:12px;padding:10px 12px;color:#194d43;line-height:1.6}
 
 /* 학생 쿠폰함 */
 .coupon-card{display:flex;align-items:center;gap:14px;border:1.5px dashed #ffc9b9;background:linear-gradient(150deg,#fff7f1,#fffdfb);border-radius:14px;padding:14px 16px}
@@ -1351,6 +1407,31 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px;min-width:720px}
 .bt-times em{display:block;font-style:normal;font-size:11.5px;color:var(--muted);margin-top:3px}
 .bt-cta{margin-top:auto;width:100%}
 .bt-cta .btn,button.bt-cta{width:100%}
+/* 첫화면 카드 — 강사 수강료(30분·50분) */
+.bt-rate{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#fff8f4;border:1px solid #ffe0d3;border-radius:10px;padding:7px 10px}
+.bt-rate span{font-size:11px;font-weight:800;letter-spacing:.04em;color:#a4442a}
+.bt-rate b{font-size:13.5px;color:#8b3a22;font-weight:900;letter-spacing:-.01em}
+/* 상세 소개창 — 수강료 */
+.td-rate{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#fff8f4;border:1px solid #ffe0d3;border-radius:12px;padding:10px 14px;margin:14px 0 0}
+.td-rate span{font-size:11.5px;font-weight:800;letter-spacing:.04em;color:#a4442a}
+.td-rate b{font-size:15px;font-weight:900;color:#8b3a22}
+.td-rate em{font-style:normal;font-size:11.5px;color:#9a6a58}
+/* 가능 시간 — 요일·시간대 한 번에 정하기 */
+.avail-quick{background:#f7fafc;border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0 0 12px}
+.aq-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.aq-head b{font-size:13.5px}
+.aq-state{font-size:11.5px;font-weight:800;color:var(--muted)}
+.aq-state.ok{color:#0a8d78}
+.aq-state.wait{color:#a5730a}
+.aq-state.warn{color:#b4671c}
+.aq-days{display:flex;gap:5px;flex-wrap:wrap;margin:9px 0 8px}
+.aq-day{min-width:38px;padding:7px 10px;border-radius:9px;border:1px solid var(--line);background:#fff;font-size:12.5px;font-weight:800;color:var(--ink2)}
+.aq-day.on{background:var(--mint);border-color:var(--mint);color:#fff}
+.aq-times{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.aq-times select{width:auto;min-width:104px;padding:8px 10px;font-size:13px;border-radius:9px;border:1px solid var(--line);background:#fff}
+.aq-tilde{color:var(--muted);font-weight:800}
+.aq-times .btn{padding:8px 12px;font-size:12.5px}
+.avail-quick .hint{display:block;margin-top:7px;font-size:11.5px;color:var(--muted);line-height:1.55}
 /* 카드 전체를 누르면 상세 소개가 열립니다 — 커서와 ‘자세히 보기’ 표시 */
 .bt-card[data-bt-card]{cursor:pointer}
 .bt-card:focus-visible{outline:2px solid var(--brand);outline-offset:3px}

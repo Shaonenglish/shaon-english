@@ -32,7 +32,9 @@ var PROP_INVITE = 'INVITE_CODE';       // 지인 강사가 스스로 등록할 �
 var DEFAULT_INVITE_CODE = 'SHAON1900';
 var ADMIN_PIN = '1900';          // 관리자 비밀번호 (config.js 의 adminPin 과 같게 유지)
 var ROOM_PREFIX = 'shaon';
-var VERSION = '2026-12-12-live-5';
+var VERSION = '2026-12-12-live-6';
+/* 무료 레벨테스트 신청 알림 메일 받는 곳 — 대표님 지시(2026-12-12) */
+var LEVELTEST_NOTIFY_TO = '4tutors2@gmail.com';
 var SITE_URL = 'https://shaonenglish.github.io/shaon-english/';
 var BRAND = { ko: '샤온잉글리쉬', en: 'ShaOn English', email: '4tutors@kakao.com' };
 
@@ -138,6 +140,7 @@ function handle_(action, p) {
 
     /* --- 관리자 --- */
     case 'adminState': return adminState_(p);
+    case 'adminTestNotify': return adminTestNotify_(p);
     case 'adminRegisterTeacher': return adminRegisterTeacher_(p);
     case 'adminSetInviteCode': return adminSetInviteCode_(p);
     case 'adminGetInviteCode': return adminGetInviteCode_(p);
@@ -596,6 +599,9 @@ function publicTest_(l) {
 
 function parsePrefs_(v) {
   if (!v) return [];
+  /* 사이트는 배열을 그대로 보냅니다(JSONP·POST 모두). 예전에는 시트에 적힌 문자열만
+     받아서, 배열로 온 1·2·3순위가 빈 값이 되던 문제가 있었습니다(2026-12-12 수정). */
+  if (Object.prototype.toString.call(v) === '[object Array]') return v;
   try {
     var a = JSON.parse(String(v));
     return Object.prototype.toString.call(a) === '[object Array]' ? a : [];
@@ -669,6 +675,81 @@ function submitBooking_(p) {
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* 무료 레벨테스트 신청 알림 메일                                      */
+/*   · 새 신청이 저장되면 대표님(LEVELTEST_NOTIFY_TO)께 바로 보냅니다. */
+/*   · MailApp 을 씁니다 — 대표님이 script.google.com 에서 __warmup_ 을 */
+/*     한 번 실행해 메일 권한을 승인하면 그때부터 실제로 나갑니다.      */
+/*   · 이 함수는 절대 throw 하지 않습니다(신청 저장을 막지 않기 위해). */
+/* ------------------------------------------------------------------ */
+var PROGRAM_NAMES_ = {
+  'conv': '일상회화', 'reading': '독해', 'grammar': '문법', 'phonics': '파닉스',
+  'ko-hangul': '한국어 · 한글 기초', 'ko-conv': '한국어 · 회화', 'ko-grammar': '한국어 · 문법·읽기', 'etc': '기타'
+};
+var TEACHER_TYPE_NAMES_ = { ph: '필리핀 현지 원어민', kr: '국내 거주 원어민' };
+
+function levelTestMail_(row, prefs, opt) {
+  var o = opt || {};
+  var programName = String(o.programName || '') || (PROGRAM_NAMES_[String(row.program || '')] || String(row.program || ''));
+  var teacherName = String(o.requestedName || row.requestedTeacherName || row.matchedTeacherName || '');
+  var when = (prefs || []).map(function (p, i) {
+    if (!p || !hasDay_(p.weekday) || !p.time) return '';
+    return (i + 1) + '순위 ' + dayLabel_(p.weekday) + ' ' + String(p.time);
+  }).filter(function (x) { return !!x; }).join(' · ');
+  var email = String(o.email || '');
+  var typeName = TEACHER_TYPE_NAMES_[String(row.teacherType || '')] || String(row.teacherType || '');
+  var statusText = (String(row.status) === 'matched')
+    ? ('자동 배정 — ' + String(row.matchedTeacherName || ''))
+    : '매칭 대기 (관리자 페이지에서 배정)';
+  var timeText = Utilities.formatDate(new Date(String(row.createdAt || nowIso_())), 'Asia/Seoul', 'yyyy-MM-dd HH:mm');
+  var rows = [
+    ['이름', String(row.name || '')],
+    ['연락처', String(row.contact || '')],
+    ['이메일', email || '(없음)'],
+    ['희망 분야', programName],
+    ['희망 강사', teacherName ? (teacherName + (typeName ? ' (' + typeName + ')' : '')) : '(자동 배정)'],
+    ['희망 시간', when || '(미정)'],
+    ['메모', String(row.note || '') || '(없음)'],
+    ['접수 시각', timeText + ' (KST)'],
+    ['상태', statusText]
+  ];
+  var subject = '[' + BRAND.ko + '] 무료 레벨테스트 신청 — ' + String(row.name || '') + ' · ' + programName;
+  var text = subject + '\n\n' + rows.map(function (r) { return '· ' + r[0] + ': ' + r[1]; }).join('\n') +
+    '\n\n관리자 페이지 → 🎓 레벨테스트에서 확인하고 시간을 확정해 주세요.\n' + SITE_URL;
+  var bodyHtml = '<p style="margin:0 0 12px">샤온잉글리쉬에 <b>새 무료 레벨테스트 신청</b>이 들어왔습니다.</p>' +
+    '<table style="width:100%;border-collapse:collapse;font-size:14px">' +
+    rows.map(function (r) {
+      return '<tr><th style="text-align:left;padding:7px 10px 7px 0;color:#7a859c;font-weight:700;white-space:nowrap;vertical-align:top;border-bottom:1px solid #eef2f8">' +
+        esc_(r[0]) + '</th><td style="padding:7px 0;color:#1c2740;border-bottom:1px solid #eef2f8">' +
+        esc_(r[1]).split('\n').join('<br />') + '</td></tr>';
+    }).join('') + '</table>' +
+    '<p style="margin:16px 0 0;color:#41506b">관리자 페이지 → <b>🎓 레벨테스트</b>에서 확인하고 1·2·3순위 중 시간을 확정해 주세요.</p>';
+  try {
+    MailApp.sendEmail(LEVELTEST_NOTIFY_TO, subject, text, {
+      htmlBody: mailShell_(subject, bodyHtml, '관리자 페이지 열기'),
+      name: BRAND.ko, replyTo: BRAND.email
+    });
+    return { sent: true, to: LEVELTEST_NOTIFY_TO };
+  } catch (err) {
+    return { sent: false, reason: 'mail', error: String((err && err.message) || err) };
+  }
+}
+
+/* 관리자 — 알림 메일이 실제로 나가는지 시험 발송합니다. */
+function adminTestNotify_(p) {
+  if (!checkAdmin_(p)) return { ok: false, error: 'admin_pin' };
+  var sample = {
+    testId: 'LT-TEST', name: '알림 메일 시험', contact: '010-0000-0000',
+    program: 'ko-hangul', teacherType: 'kr', status: 'waiting',
+    createdAt: nowIso_(), note: '대표님이 관리자 화면에서 보낸 시험 메일입니다.'
+  };
+  var res = levelTestMail_(sample, [{ weekday: 1, time: '10:00' }, { weekday: 6, time: '18:00' }], {
+    programName: '한국어 · 한글 기초', requestedName: '클라라', email: 'test@example.com'
+  });
+  res.ok = !!res.sent;
+  return res;
+}
+
 function submitLevelTest_(p) {
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);
@@ -711,6 +792,20 @@ function submitLevelTest_(p) {
       requestedTeacherName: requested ? String(requested.name || '') : ''
     };
     append_('LevelTests', row);
+
+    /* 새 레벨테스트 신청 → 대표님 메일로 즉시 알림.
+       메일이 실패해도 신청 저장(위 append_)은 그대로 둡니다 — 알림은 덤입니다. */
+    var notify;
+    try {
+      notify = levelTestMail_(row, prefs, {
+        programName: p.programName || '',
+        requestedName: requested ? requested.name : String(p.requestedTeacherName || ''),
+        email: String(p.email || p.studentEmail || ''),
+        lang: String(p.lang || '')
+      });
+    } catch (err) {
+      notify = { sent: false, reason: 'error', error: String((err && err.message) || err) };
+    }
     refreshCounts_();
 
     var saved = publicTest_(row);
@@ -720,6 +815,7 @@ function submitLevelTest_(p) {
       ok: true,
       levelTest: saved,
       matched: !!teacher,
+      notify: notify,
       message: teacher
         ? teacher.name + ' 강사님이 배정되었습니다.'
         : '조건에 맞는 대기 강사가 없어 매칭 대기로 접수되었습니다.'
@@ -1309,6 +1405,9 @@ function warmup_(p) {
     out.books = BOOK_CATALOG.map(function (b) { var x = bookFile_(b); return b.id + ':' + (x ? 'ok' : 'missing'); });
   } catch (e3) { out.booksFolder = 'ERR ' + String(e3); }
   try { out.gmail = GmailApp.getAliases().length >= 0 ? 'ok' : 'ok'; } catch (e4) { out.gmail = 'ERR ' + String(e4); }
+  /* 무료 레벨테스트 알림 메일(MailApp) 권한이 열렸는지 — 오늘 남은 발송 한도로 확인합니다. */
+  try { out.mail = 'ok · 남은 발송 ' + MailApp.getRemainingDailyQuota() + '통'; } catch (e5) { out.mail = 'ERR ' + String(e5); }
+  out.notifyTo = LEVELTEST_NOTIFY_TO;
   return out;
 }
 

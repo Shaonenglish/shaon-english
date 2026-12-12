@@ -7,7 +7,30 @@
    영어(EN) 화면에 쓰이는 문구는 같은 항목의 ...En 값입니다.
    예) brand.ko + brand.en / subjects[].name + subjects[].nameEn
    ========================================================================= */
+/* 대표강사(한국어) 클라라의 가능 시간 — 한국 시간(KST) 기준입니다.
+   대표님 지시(2026-12-12): 월 10:00(10:00~10:50) · 토 18:00~20:00 · 일 18:00~21:00 만 가능.
+   · 여기 적은 시간이 영어 화면 한국어 수업 신청서에 그대로 나옵니다(다른 요일·시간은 나오지 않음).
+   · 30분 수업은 창(window) 안에서 끝나는 시작 시간만, 50분 수업은 30분 칸 두 개가 창 안에 들어야 합니다.
+   · clara 강사의 availabilityTemplate 과 koreanTutor.windows 가 같은 값을 씁니다. */
+var CLARA_WINDOWS = {
+  1: { from: '10:00', to: '10:50' },   // 월요일 — 10:00 한 타임(50분 수업까지)
+  6: { from: '18:00', to: '20:00' },   // 토요일 — 18:00, 18:30, 19:00, 19:30
+  0: { from: '18:00', to: '21:00' }    // 일요일 — 18:00 ~ 20:30
+};
+
 window.TALKTALK = {
+  /* 한국어 대표강사 — 영어(외국 학습자) 화면에서 한국어 수업을 신청하면 이 선생님 한 분만 보입니다. */
+  koreanTutor: {
+    teacherId: 't_clara',
+    login: 'clara',
+    name: { ko: '클라라', en: 'Clara' },
+    /* 수강생에게 보이는 배지 — ‘국내 거주 원어민’ 대신 이 문구를 씁니다.
+       badge: 카드·명부 등 짧은 자리 · badgeDetail: 상세 소개창 */
+    badge: { ko: '🇰🇷 한국어 전담 · 대표강사', en: '🇰🇷 Lead Korean Instructor' },
+    badgeDetail: { ko: '🇰🇷 한국어 1:1 · 저자 직강', en: '🇰🇷 1:1 Korean · taught by the author' },
+    windows: CLARA_WINDOWS
+  },
+
   brand: {
     ko: '샤온잉글리쉬',
     en: 'ShaOn English',
@@ -24,7 +47,10 @@ window.TALKTALK = {
     logoLockup: 'assets/logo-shaon-lockup.jpg', // 이름까지 들어간 로고 (소개·인쇄용)
     phone: '',                        // 표시하지 않습니다 (문의는 이메일)
     email: '4tutors@kakao.com',
-    kakao: '' // 카카오 채널 주소가 생기면 넣어 주세요.
+    /* 카카오톡 채널 — 2026-12-12 개설(대표님). 홈페이지 ‘카카오톡 채널 문의’ 버튼이 이 주소로 갑니다.
+       채널 홈: https://pf.kakao.com/_WTkxmX · 1:1 채팅: https://pf.kakao.com/_WTkxmX/chat */
+    kakao: 'https://pf.kakao.com/_WTkxmX',
+    kakaoChat: 'https://pf.kakao.com/_WTkxmX/chat'
   },
 
   /* ------------------------------------------------------------------
@@ -128,7 +154,9 @@ window.TALKTALK = {
      · 비워 두면 사이트는 예전처럼 브라우저 저장(localStorage)만으로 동작합니다.
      ====================================================================== */
   live: {
-    apiUrl: 'https://script.google.com/macros/s/AKfycbwrRrRDM5dzgiQohGNj1i6qeD9_Hoee1esa6qmJHFZSUYmAOx2tNLLdkmGScRY9T3I6/exec',
+    /* 2026-12-12 v2 배포(대표님 확인) — DB · 교재 11권 · Gmail 알림 모두 ok.
+       (이전 /exec 주소는 권한 승인 전 배포로 남아 있어 이 주소를 씁니다.) */
+    apiUrl: 'https://script.google.com/macros/s/AKfycbzp7wUxNPj27TvBhx0zoZMU0oBNlZNTixdjDEVQ5E30X3nBYekOuneuFR7BMZ83PaSn/exec',
     pollMs: 8000,                    // 강사·관리자 화면 자동 새로고침 간격(ms)
     studentPollMs: 15000,            // 학생 내 강의실 자동 확인 간격(ms)
     /* 강사 유형별 1회 페이 — 시트에서 등재한 강사에게 자동 적용됩니다. */
@@ -264,7 +292,8 @@ window.TALKTALK = {
       },
       subjects: ['ko-hangul', 'ko-conv', 'ko-grammar'],
       featuredOnHome: true,   // 대표님 지시(2026-12-12) — 첫화면 Best Teacher 에 함께 노출
-      availabilityTemplate: { weekdays: [0, 1, 2, 3, 4, 5, 6], from: '10:00', to: '21:00' }
+      /* 대표님 지시(2026-12-12) — 월 10:00 · 토 18:00~20:00 · 일 18:00~21:00 만 가능(다른 요일·시간 없음) */
+      availabilityTemplate: { days: CLARA_WINDOWS }
     }
   ],
 
