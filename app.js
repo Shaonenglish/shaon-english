@@ -6317,8 +6317,7 @@
                : L('선택하신 분야는 이 선생님이 맡습니다.', 'This subject is taught by the teacher shown.'))}</span>
          </div>`;
       }
-      const named = ltCandidates(curType, curSubject).map(t => t.name || L(
-        `${typeName(teacherOf(curType))} 선생님`, `${typeName(teacherOf(curType))}`));
+      const named = ltCandidates(curType, curSubject).map(t => t.name || L('대기 중인 선생님', 'Teacher on standby'));
       const cands = ltCandidates(curType, curSubject);
       const rate = teacherOf(curType).rate || {};
       return `<div class="field"><label>${L('희망 강사', 'Preferred teacher')} <span class="req">*</span></label>
