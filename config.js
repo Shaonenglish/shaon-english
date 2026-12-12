@@ -27,6 +27,16 @@ window.TALKTALK = {
     kakao: '' // 카카오 채널 주소가 생기면 넣어 주세요.
   },
 
+  /* ------------------------------------------------------------------
+     기본 샘플(데모) 데이터
+     · 라이브 사이트는 false — 처음 열었을 때 수강생·예약·레벨테스트가 비어 있고
+       실제 신청이 들어오면 그때부터 쌓입니다(강사가 가상학생을 실제 학생으로
+       오해하거나 잘못 수락하지 않도록).
+     · 자동 테스트만 켜서 씀 — 주소에 ?demo=1 을 붙이거나, 브라우저 저장소
+       localStorage['shaon.demoSeed'] = '1' 로 켰을 때만 샘플이 들어갑니다.
+     ------------------------------------------------------------------ */
+  demoSeed: false,
+
   /* 온라인서점 — 도서출판 마음토닥 서점 연결 */
   bookstore: {
     nameKo: '도서출판 마음토닥',
@@ -247,6 +257,11 @@ window.TALKTALK = {
       },
       strengths: '한국어 1:1 · 한글 입문부터 회화까지 · 『안녕, 한글!』 교재',
       strengthsEn: '1:1 Korean · Hangul basics to conversation · “Annyeong, Hangeul!” textbook',
+      /* 자기어필 — 홈페이지 첫화면 Best Teacher 상세창에 그대로 나옵니다(국문·영문). */
+      appeal: {
+        ko: '『안녕, 한글!』 전 6권을 쓴 사람입니다. 20년 넘게 영어학원 부원장으로 일하며 초급부터 고급까지 가르쳐 왔고, 지금은 그 경험을 살려 외국인 학습자에게 한국어를 1:1로 가르칩니다.\n\n한글을 처음 보는 분은 자모의 모양과 소리부터, 말은 되는데 문장이 안 되는 분은 어순과 쓰기부터 시작합니다. 수업은 늘 배우는 분이 실제로 하고 싶은 말을 기준으로 짭니다. 틀려도 문장을 끝까지 말할 수 있게 기다리고, 고칠 곳은 한 번에 하나씩만 짚어 드립니다.\n\n30분은 매일 조금씩, 50분은 한 가지 주제를 끝까지 — 둘 다 좋습니다.',
+        en: 'I am the author of the six-book Korean series “Annyeong, Hangeul!”. I spent more than twenty years as a vice-principal of an English academy, teaching from beginner to advanced, and I now teach Korean one-to-one using what I learned there.\n\nIf you have never seen Hangul, we start with the shapes and sounds of the letters. If you can speak but your sentences fall apart, we start with word order and writing. Every lesson is built around what you actually want to say. I let you finish your sentence even when it is wrong, and I point out one thing to fix at a time.\n\nThirty minutes for a little every day, fifty minutes to finish one topic properly — both work.'
+      },
       subjects: ['ko-hangul', 'ko-conv', 'ko-grammar'],
       featuredOnHome: true,   // 대표님 지시(2026-12-12) — 첫화면 Best Teacher 에 함께 노출
       availabilityTemplate: { weekdays: [0, 1, 2, 3, 4, 5, 6], from: '10:00', to: '21:00' }

@@ -1351,6 +1351,55 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px;min-width:720px}
 .bt-times em{display:block;font-style:normal;font-size:11.5px;color:var(--muted);margin-top:3px}
 .bt-cta{margin-top:auto;width:100%}
 .bt-cta .btn,button.bt-cta{width:100%}
+/* 카드 전체를 누르면 상세 소개가 열립니다 — 커서와 ‘자세히 보기’ 표시 */
+.bt-card[data-bt-card]{cursor:pointer}
+.bt-card:focus-visible{outline:2px solid var(--brand);outline-offset:3px}
+button.bt-more{
+  align-self:flex-start;background:none;border:0;padding:0;margin:0 0 2px;
+  color:var(--brand-d);font-size:12.8px;font-weight:800;letter-spacing:-.01em;cursor:pointer;
+}
+button.bt-more:hover{text-decoration:underline}
+
+/* ---------------- 강사 상세 소개 모달 (자기어필) ---------------- */
+.modal.td-modal{width:min(760px,100%)}
+.td-head{display:flex;gap:20px;align-items:flex-start;padding-right:34px}
+.td-photo{
+  width:168px;flex:none;aspect-ratio:4/4.6;border-radius:18px;overflow:hidden;position:relative;
+  background:radial-gradient(120% 120% at 30% 15%,#fff8f4 0%,#ffeadf 55%,#ffd9c9 100%);
+}
+.td-photo img{width:100%;height:100%;object-fit:cover;object-position:center top}
+.td-initials{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.td-initials span{
+  display:flex;align-items:center;justify-content:center;width:84px;height:84px;border-radius:50%;
+  background:rgba(255,255,255,.8);color:var(--brand-d);font-size:34px;font-weight:800;
+}
+.td-id{flex:1;min-width:0;padding-top:4px}
+.td-type{
+  display:inline-block;background:rgba(15,27,51,.82);color:#fff;font-size:11.5px;font-weight:800;
+  padding:5px 11px;border-radius:999px;
+}
+.td-name{font-size:23px;letter-spacing:-.03em;margin:10px 0 2px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;padding-right:0}
+.td-name small{font-size:13px;font-weight:700;color:var(--muted);letter-spacing:0}
+.td-place{font-size:13.2px;font-weight:700;color:var(--muted);margin:2px 0 10px}
+.td-tags{display:flex;flex-wrap:wrap;gap:6px}
+.td-tag{
+  background:#fff3ee;border:1px solid #ffdccd;color:var(--brand-d);
+  font-size:12.3px;font-weight:800;padding:5px 11px;border-radius:999px;
+}
+.td-body{margin-top:18px;display:grid;gap:16px}
+.td-sec h3{font-size:13px;font-weight:800;letter-spacing:.02em;color:var(--brand-d);margin-bottom:7px}
+.td-appeal{font-size:14.2px;line-height:1.85;color:var(--ink2);white-space:pre-line;word-break:keep-all}
+.td-times{display:grid;gap:4px}
+.td-times span{font-size:13.6px;font-weight:700;color:#22304a;line-height:1.6}
+.td-note,.td-empty{font-size:12.4px;color:var(--muted);margin-top:6px}
+@media (max-width:640px){
+  .td-head{flex-direction:column;gap:14px;align-items:center;text-align:center;padding-right:0}
+  .td-photo{width:132px}
+  .td-id{text-align:center}
+  .td-tags{justify-content:center}
+  .td-name{justify-content:center}
+  .td-appeal{font-size:13.8px}
+}
 @media (max-width:640px){
   .best-grid{grid-template-columns:1fr;gap:14px}
   .bt-photo{aspect-ratio:16/9}
@@ -1358,6 +1407,13 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px;min-width:720px}
   .bt-initials span{width:78px;height:78px;font-size:32px}
   .bt-name{font-size:18px}
   .bt-strength{min-height:0;font-size:13.4px}
+}
+
+/* ---------------- 기본 샘플(데모) 학생 표시 ---------------- */
+.demo-tag{
+  display:inline-block;background:#fff1d6;border:1px solid #f0c368;color:#7a4d00;
+  font-size:10.5px;font-weight:900;letter-spacing:.02em;padding:2px 7px;border-radius:999px;
+  vertical-align:middle;white-space:nowrap;
 }
 
 /* 강사 사진 올리기 (가입·내 정보) */

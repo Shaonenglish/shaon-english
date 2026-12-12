@@ -32,7 +32,7 @@ var PROP_INVITE = 'INVITE_CODE';       // 지인 강사가 스스로 등록할 �
 var DEFAULT_INVITE_CODE = 'SHAON1900';
 var ADMIN_PIN = '1900';          // 관리자 비밀번호 (config.js 의 adminPin 과 같게 유지)
 var ROOM_PREFIX = 'shaon';
-var VERSION = '2026-12-12-live-4';
+var VERSION = '2026-12-12-live-5';
 var SITE_URL = 'https://shaonenglish.github.io/shaon-english/';
 var BRAND = { ko: '샤온잉글리쉬', en: 'ShaOn English', email: '4tutors@kakao.com' };
 
@@ -41,8 +41,9 @@ var SHEETS = {
     'teacherId', 'name', 'email', 'type', 'subjects', 'availableDays', 'availableSlots',
     'standby', 'pin', 'approved', 'activeCount', 'createdAt',
     'login', 'kakaoId', 'availabilityJson', 'place', 'note', 'updatedAt', 'phone',
-    /* 첫화면 Best Teacher 카드 — 사진(작게 압축한 data URL 또는 주소) · 강점 · 노출 여부 */
-    'photo', 'strengths', 'featuredOnHome'
+    /* 첫화면 Best Teacher 카드 — 사진(작게 압축한 data URL 또는 주소) · 강점 · 노출 여부
+       appeal — 자기어필(여러 줄). 강사가 직접 쓴 소개로 첫화면 상세창에 그대로 나옵니다. */
+    'photo', 'strengths', 'featuredOnHome', 'appeal'
   ],
   Bookings: [
     'bookingId', 'studentName', 'studentContact', 'studentPin', 'program', 'duration', 'days', 'time',
@@ -382,6 +383,10 @@ function busyList_(teacherId) {
   return out;
 }
 
+/* 자기어필 — 강사가 쓴 여러 줄 소개. 시트 한 칸에 넉넉히 들어가도록 길이만 막습니다. */
+var APPEAL_LIMIT = 1200;
+function appealOf_(v) { return String(v == null ? '' : v).slice(0, APPEAL_LIMIT); }
+
 /* 첫화면 노출 여부 — 관리자가 끈 강사(FALSE)는 빼고, 따로 정하지 않았으면 정식 등재 강사를 보여 줍니다.
    (대표님 지시: 테스트 계정 clara 도 함께 노출합니다. 끄고 싶으면 관리자 화면 토글로 FALSE.) */
 function featuredFlag_(t) {
@@ -522,6 +527,7 @@ function publicTeachers_() {
       type: t.type,
       subjects: list_(t.subjects),
       strengths: String(t.strengths || ''),
+      appeal: String(t.appeal || ''),
       photo: String(t.photo || ''),
       place: String(t.place || ''),
       availability: av,
@@ -754,6 +760,7 @@ function teacherView_(t) {
     phone: t.phone || '',
     photo: String(t.photo || ''),
     strengths: String(t.strengths || ''),
+    appeal: String(t.appeal || ''),
     featuredOnHome: featuredFlag_(t),
     place: t.place || '',
     createdAt: t.createdAt || ''
@@ -833,6 +840,10 @@ function setTeacherProfile_(p) {
     patch.photo = photo;
   }
   if (p.strengths !== undefined) patch.strengths = String(p.strengths || '').slice(0, 160);
+  if (p.appeal !== undefined) patch.appeal = appealOf_(p.appeal);
+  /* 메신저 ID — 카카오톡과 LINE 을 한 칸에 함께 적을 수 있습니다(예: Kakao: myid / LINE: myline). */
+  if (p.kakaoId !== undefined) patch.kakaoId = String(p.kakaoId || '').slice(0, 60);
+  if (p.phone !== undefined) patch.phone = String(p.phone || '').slice(0, 30);
   if (p.place !== undefined) patch.place = String(p.place || '').slice(0, 60);
   if (p.name !== undefined && String(p.name).trim()) patch.name = String(p.name).trim().slice(0, 40);
   if (p.availability && typeof p.availability === 'object') {
@@ -1378,14 +1389,15 @@ function inviteRegisterTeacher_(p) {
       activeCount: 0,
       createdAt: nowIso_(),
       login: login,
-      kakaoId: p.kakaoId || '',
-      phone: p.phone || '',
+      kakaoId: String(p.kakaoId || '').slice(0, 60),
+      phone: String(p.phone || '').slice(0, 30),
       availabilityJson: JSON.stringify(av),
       place: p.place || '',
       note: '초대코드로 직접 등록',
       updatedAt: nowIso_(),
       photo: String(p.photo || '').slice(0, PHOTO_LIMIT),
       strengths: String(p.strengths || '').slice(0, 160),
+      appeal: appealOf_(p.appeal),
       featuredOnHome: 'TRUE'
     };
     append_('Teachers', row);
@@ -1482,14 +1494,15 @@ function adminRegisterTeacher_(p) {
       activeCount: 0,
       createdAt: nowIso_(),
       login: login,
-      kakaoId: p.kakaoId || '',
+      kakaoId: String(p.kakaoId || '').slice(0, 60),
       availabilityJson: JSON.stringify(av),
       place: p.place || '',
       note: p.note || '',
       updatedAt: nowIso_(),
-      phone: p.phone || '',
+      phone: String(p.phone || '').slice(0, 30),
       photo: String(p.photo || '').slice(0, PHOTO_LIMIT),
       strengths: String(p.strengths || '').slice(0, 160),
+      appeal: appealOf_(p.appeal),
       featuredOnHome: 'TRUE'
     };
     append_('Teachers', row);
@@ -1532,6 +1545,7 @@ function adminUpdateTeacher_(p) {
     patch.photo = photo;
   }
   if (p.strengths !== undefined) patch.strengths = String(p.strengths || '').slice(0, 160);
+  if (p.appeal !== undefined) patch.appeal = appealOf_(p.appeal);
   if (p.featuredOnHome !== undefined) patch.featuredOnHome = featuredFlag_({ featuredOnHome: p.featuredOnHome, approved: true }) ? 'TRUE' : 'FALSE';
   if (p.availability && typeof p.availability === 'object') {
     var av = {};

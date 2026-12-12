@@ -367,12 +367,15 @@
       return `${names} ${key}`;
     });
   }
+  /* 값이 {ko,en} 이든 한 줄 문자열이든 같은 모양으로 맞춰 줍니다. */
+  function byLang(v) {
+    if (v && typeof v === 'object') return { ko: v.ko || v.en || '', en: v.en || v.ko || '' };
+    return { ko: v || '', en: v || '' };
+  }
   function bestModelFromTeacher(t) {
     if (!t) return null;
-    const nm = t.name && typeof t.name === 'object' ? t.name : { ko: t.name || '', en: t.name || '' };
-    const pl = t.place && typeof t.place === 'object'
-      ? { ko: t.place.ko || t.place.en || '', en: t.place.en || t.place.ko || '' }
-      : { ko: t.place || '', en: t.place || '' };
+    const nm = byLang(t.name);
+    const pl = byLang(t.place);
     return {
       id: t.id || t.teacherId,
       login: t.login || '',
@@ -380,6 +383,8 @@
       type: t.type || CFG.defaultTeacherType,
       strengths: t.strengths || '',
       strengthsEn: t.strengthsEn || '',
+      appeal: byLang(t.appeal),
+      bio: byLang(t.bio),
       subjects: Array.isArray(t.subjects) ? t.subjects.slice() : [],
       photo: t.photo || '',
       availability: t.availability || null,
@@ -395,6 +400,21 @@
   function bestTeacherStrengths(t) {
     if (!t) return '';
     return (isEn() ? (t.strengthsEn || t.strengths) : t.strengths) || '';
+  }
+  /* 자기어필 — 없으면 예전 소개(bio)로 대신합니다. */
+  function bestTeacherAppeal(t) {
+    if (!t) return '';
+    const ap = t.appeal || {};
+    const text = isEn() ? (ap.en || ap.ko) : (ap.ko || ap.en);
+    if (text) return text;
+    const bio = t.bio || {};
+    return isEn() ? (bio.en || bio.ko) : (bio.ko || bio.en);
+  }
+  /* 강점 한 줄을 태그로 나눔 — ‘회화 교정 · 발음’ → [회화 교정, 발음]
+     책 제목처럼 쉼표가 든 말을 쪼개지 않도록 ‘·’와 ‘|’로만 나뉩니다. */
+  function strengthTags(t) {
+    return String(bestTeacherStrengths(t) || '')
+      .split(/[·|•]/).map(x => x.trim()).filter(Boolean);
   }
   /* 이 브라우저에 있는 강사 중 첫화면에 보여 줄 사람 — 대표님 계정·초대코드 등록·서버 명부 */
   function localBestTeachers() {
@@ -418,7 +438,7 @@
       if (!res || !res.ok || !Array.isArray(res.teachers)) return;
       const server = res.teachers.map(t => bestModelFromTeacher({
         id: t.teacherId, name: t.name, type: t.type, strengths: t.strengths, photo: t.photo,
-        place: t.place, availability: t.availability, busy: t.busy, login: t.login
+        appeal: t.appeal, place: t.place, availability: t.availability, busy: t.busy, login: t.login
       })).filter(Boolean);
       /* 서버에 아직 없는(권한 승인 전 등록한) 이 브라우저의 강사도 함께 보여 줍니다. */
       const local = localBestTeachers().filter(l => !server.some(s => s.id === l.id || (s.name.ko && s.name.ko === l.name.ko)));
@@ -546,7 +566,7 @@
       todayStat: '오늘 수업', weekStat: '이번 주 수업', monthStat: '이번 달 정산 예정', couponStat: '발행한 쿠폰',
       connectTitle: '수업 연결 안내 (내장 화상 수업방)',
       connectNote: '수업은 사이트에 내장된 화상 수업방에서 진행됩니다. ‘수업방 입장’을 누르면 학생과 같은 방으로 들어갑니다. 앱 설치·로그인이 필요 없습니다. 방이 열리지 않으면 카카오톡 페이스톡으로 연결해 주세요.',
-      kakaoId: '카카오톡 ID', kakaoIdEmpty: '미등록 · 원장님께 등록 요청',
+      kakaoId: '카카오톡 / LINE ID', kakaoIdEmpty: '미등록 · 원장님께 등록 요청',
       availTitle: '가능 시간 설정 (Availability)',
       availDesc: '내가 수업할 수 있는 요일·시간을 클릭해 켜고 끕니다. 저장하면 수강 신청의 희망 시간 안내와 수강생의 수업 변경·예약 시간표에 바로 반영됩니다.',
       availSaved: '가능 시간이 저장되었습니다. 수강생 시간표에 바로 반영됩니다.',
@@ -600,7 +620,7 @@
       todayStat: 'Today', weekStat: 'This week', monthStat: 'This month payout', couponStat: 'Coupons issued',
       connectTitle: 'How classes connect (built-in video room)',
       connectNote: 'Classes run in the video room built into this site. Press “Join classroom” and you enter the same room as the student — no app or login needed. If the room does not open, call the student on KakaoTalk FaceTalk.',
-      kakaoId: 'KakaoTalk ID', kakaoIdEmpty: 'Not registered · ask the director',
+      kakaoId: 'KakaoTalk / LINE ID', kakaoIdEmpty: 'Not registered · ask the director',
       availTitle: 'Weekly Availability',
       availDesc: 'Click the days and times you can teach. Saved changes apply immediately to student booking and reschedule timetables.',
       availSaved: 'Availability saved. Student timetables now reflect it.',
@@ -782,6 +802,27 @@
   function validEmail(v) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v || '').trim()); }
 
   /* ------------------------------------------------------------------ */
+  /* 기본 샘플(데모) 데이터 표시                                          */
+  /*   이 브라우저에 미리 들어 있는 샘플 수강생·레벨테스트·코멘트를         */
+  /*   새로 합류한 강사님이 실제 수강생으로 오해하지 않도록 배지로 표시합니다. */
+  /*   실제 신청은 id 가 en_demo·lt_1~3·lc_demo 로 시작하지 않아 섞이지 않습니다. */
+  /* ------------------------------------------------------------------ */
+  function isDemoEnrollmentId(id) { return /^en_demo/.test(String(id || '')); }
+  function isDemoEnrollment(e) { return !!(e && (e.demo === true || isDemoEnrollmentId(e.id))); }
+  function isDemoLevelTest(l) {
+    return !!(l && (l.demo === true || ['lt_1', 'lt_2', 'lt_3'].indexOf(String(l.id || '')) >= 0));
+  }
+  function isDemoCommentRow(row) {
+    if (!row) return false;
+    if (row.enrollment && isDemoEnrollment(row.enrollment)) return true;
+    return (row.comments || []).some(c => c && (c.demo === true || /^lc_demo/.test(String(c.id || ''))));
+  }
+  /* 눈에 띄는 배지 — 국문 [테스트 · 가상학생] / 영문 [TEST · Demo Student] */
+  function demoTag(cls) {
+    return `<span class="demo-tag${cls ? ' ' + cls : ''}" title="${L('실제 수강생이 아닌 테스트용 가상학생입니다.', 'Sample data — not a real student.')}">${L('[테스트 · 가상학생]', '[TEST · Demo Student]')}</span>`;
+  }
+
+  /* ------------------------------------------------------------------ */
   /* 상태                                                               */
   /* ------------------------------------------------------------------ */
   let state = null;
@@ -890,8 +931,31 @@
     return { enrollment: e, bookings };
   }
 
+  /* 기본 샘플(데모) 데이터를 지금 넣을지 — 라이브는 비워 두고, 테스트만 켭니다.
+     · CFG.demoSeed === true (config.js)
+     · 주소에 ?demo=1
+     · localStorage['shaon.demoSeed'] === '1'
+     자동 테스트는 브라우저 저장소에 이 값을 넣고 돌립니다. */
+  function demoSeedOn() {
+    try {
+      if (CFG.demoSeed === true) return true;
+      if (/(?:^|[?&])demo=1(?:&|$)/.test(String(location.search || ''))) return true;
+      return String(localStorage.getItem('shaon.demoSeed') || '') === '1';
+    } catch (e) { return false; }
+  }
+
   function defaultState() {
     const now = new Date().toISOString();
+    /* 라이브 기본 상태 — 실제 신청·등록 건만 쌓입니다. 강사 계정(clara 등)만 config.js 그대로 둡니다. */
+    if (!demoSeedOn()) {
+      return {
+        version: 7,
+        teachers: CFG.teachers.map(t => ({ ...t, availability: buildAvailability(t.availabilityTemplate), policyAgreedAt: null })),
+        coupons: [], settlements: [], files: [],
+        enrollments: [], bookings: [], levelTests: [], lessonComments: [],
+        logs: [{ at: now, text: '새 사이트를 시작합니다. 실제 수강 신청·레벨테스트가 들어오면 이 화면에 쌓입니다.' }]
+      };
+    }
     const e1 = {
       id: 'en_demo1', code: 'TT-2612-001',
       subjectId: 'phonics', subjectName: '파닉스', minutes: 30, weekly: 2, months: 1,
@@ -1138,7 +1202,7 @@
       const c = CFG.teachers.find(t => t.id === 't_clara');
       if (c) {
         s.teachers.push({ ...c, availability: buildAvailability(c.availabilityTemplate), policyAgreedAt: null });
-        if (Array.isArray(s.enrollments) && !s.enrollments.some(e => e.id === 'en_demo5')) {
+        if (demoSeedOn() && Array.isArray(s.enrollments) && !s.enrollments.some(e => e.id === 'en_demo5')) {
           const demo = claraDemo();
           s.enrollments.push(demo.enrollment);
           s.bookings = Array.isArray(s.bookings) ? s.bookings : [];
@@ -1151,7 +1215,23 @@
     if (!Array.isArray(s.files)) { s.files = []; try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) { console.warn(e); } }
     /* 2026-12-12 주별 2줄 코멘트·수강생 이메일 — 예전 저장값에도 자리를 만듭니다. */
     if (!Array.isArray(s.lessonComments)) {
-      s.lessonComments = demoLessonComments(new Date().toISOString());
+      s.lessonComments = demoSeedOn() ? demoLessonComments(new Date().toISOString()) : [];
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) { console.warn(e); }
+    }
+    /* 라이브에서는 예전에 저장된 기본 샘플(데모) 수강생·예약·레벨테스트·코멘트를 지웁니다.
+       (강사가 가상학생을 실제 학생으로 오해하지 않도록. 테스트·데모 모드에서는 그대로 둡니다.) */
+    if (!demoSeedOn() && !s.demoPurged) {
+      const demoEnr = {};
+      (s.enrollments || []).forEach(e => { if (isDemoEnrollment(e)) demoEnr[e.id] = 1; });
+      if (Object.keys(demoEnr).length) {
+        s.enrollments = s.enrollments.filter(e => !demoEnr[e.id]);
+        s.bookings = (s.bookings || []).filter(b => !demoEnr[b.enrollmentId]);
+        s.settlements = (s.settlements || []).filter(r => !demoEnr[r.enrollmentId]);
+        s.files = (s.files || []).filter(f => !demoEnr[f.enrollmentId]);
+      }
+      s.levelTests = (s.levelTests || []).filter(l => !isDemoLevelTest(l));
+      s.lessonComments = (s.lessonComments || []).filter(c => !(c && (c.demo === true || /^lc_demo/.test(String(c.id || '')))));
+      s.demoPurged = true;
       try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) { console.warn(e); }
     }
     (s.enrollments || []).forEach(e => {
@@ -1304,7 +1384,8 @@
         : `<span class="bt-initials"><span>${esc(initial)}</span></span>`;
       const enName = isEn() ? '' : (t.name.en && t.name.en !== t.name.ko ? `<small>${esc(t.name.en)}</small>` : '');
       return `
-        <article class="bt-card" data-bt-card="${esc(t.id)}">
+        <article class="bt-card" data-bt-card="${esc(t.id)}" tabindex="0"
+          aria-label="${esc(nm)} · ${L('선생님 상세 소개 보기', 'See this teacher’s profile')}">
           <div class="bt-photo">${photo}<span class="bt-type">${esc(typeName(ty))}</span></div>
           <div class="bt-body">
             <h3 class="bt-name">${esc(nm)}${enName}</h3>
@@ -1316,12 +1397,97 @@
                 : `<span>${L('가능 시간은 확정 후 안내드립니다.', 'Times are confirmed with you first.')}</span>`}
               ${placeText ? `<em>${esc(placeText)}</em>` : ''}
             </div>
+            <button type="button" class="bt-more" data-bt-detail="${esc(t.id)}">${L('자세히 보기', 'View profile')} →</button>
             <button type="button" class="btn btn-primary bt-cta" data-bt-request="${esc(t.id)}">${L('무료 레벨테스트', 'Free level test')}</button>
           </div>
         </article>`;
     }).join('');
-    $$('#best-grid [data-bt-request]').forEach(b => b.addEventListener('click', () => openLevelTest(b.dataset.btRequest)));
+    /* 카드 아무 곳이나 누르면 그 선생님 상세 소개가 열립니다. [무료 레벨테스트]는 그대로 신청으로. */
+    $$('#best-grid [data-bt-card]').forEach(card => {
+      card.addEventListener('click', ev => {
+        if (ev.target.closest('[data-bt-request]')) return;
+        openTeacherDetail(card.dataset.btCard);
+      });
+      card.addEventListener('keydown', ev => {
+        if (ev.key !== 'Enter' && ev.key !== ' ') return;
+        if (ev.target.closest('[data-bt-request]') || ev.target.closest('[data-bt-detail]')) return;
+        ev.preventDefault();
+        openTeacherDetail(card.dataset.btCard);
+      });
+    });
+    $$('#best-grid [data-bt-detail]').forEach(b => b.addEventListener('click', ev => {
+      ev.stopPropagation();
+      openTeacherDetail(b.dataset.btDetail);
+    }));
+    $$('#best-grid [data-bt-request]').forEach(b => b.addEventListener('click', ev => {
+      ev.stopPropagation();
+      openLevelTest(b.dataset.btRequest);
+    }));
     refreshBestTeachers();
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 강사 상세 소개 모달 — 사진 · 강점 태그 · 자기어필 · 가능 시간        */
+  /* ------------------------------------------------------------------ */
+  function findBestTeacher(id) {
+    if (!id) return null;
+    const fromList = (bestTeachers || localBestTeachers()).find(t => String(t.id) === String(id));
+    if (fromList) return fromList;
+    const local = (state.teachers || []).find(t => String(t.id) === String(id));
+    return local ? bestModelFromTeacher(local) : null;
+  }
+
+  function teacherDetailHTML(t) {
+    const nm = bestTeacherName(t);
+    const ty = teacherOf(t.type);
+    const placeText = t.place ? (isEn() ? (t.place.en || t.place.ko) : (t.place.ko || t.place.en)) : '';
+    const tags = strengthTags(t);
+    const times = teacherTimesText(t);
+    const appeal = bestTeacherAppeal(t);
+    const initial = (nm || '?').slice(0, 1);
+    const enName = isEn() ? '' : (t.name.en && t.name.en !== t.name.ko ? `<small>${esc(t.name.en)}</small>` : '');
+    const photo = t.photo
+      ? `<img src="${esc(t.photo)}" alt="${esc(nm)}" />`
+      : `<span class="td-initials"><span>${esc(initial)}</span></span>`;
+    return `
+      <button class="modal-x" data-close aria-label="${L('닫기', 'Close')}">✕</button>
+      <div class="td-head">
+        <div class="td-photo">${photo}</div>
+        <div class="td-id">
+          <span class="td-type">${esc(typeName(ty))}</span>
+          <h2 class="td-name">${esc(nm)}${enName}</h2>
+          ${placeText ? `<p class="td-place">📍 ${esc(placeText)}</p>` : ''}
+          ${tags.length ? `<div class="td-tags">${tags.map(x => `<span class="td-tag">${esc(x)}</span>`).join('')}</div>` : ''}
+        </div>
+      </div>
+      <div class="td-body">
+        <section class="td-sec">
+          <h3>${L('자기어필', 'About this teacher')}</h3>
+          <p class="td-appeal">${esc(appeal || L('경력과 수업 방식은 무료 레벨테스트에서 자세히 안내해 드립니다.', 'Experience and teaching style are covered in the free level test.'))}</p>
+        </section>
+        <section class="td-sec">
+          <h3>🕒 ${L('가능 시간 (KST)', 'AVAILABLE TIMES (KST)')}</h3>
+          ${times.length
+            ? `<div class="td-times">${times.map(l => `<span>${esc(l)}</span>`).join('')}</div>`
+            : `<p class="td-empty">${L('가능 시간은 확정 후 안내드립니다.', 'Times are confirmed with you first.')}</p>`}
+          ${(t.busy && t.busy.length) ? `<p class="td-note">${L('이미 예약된 시간은 빼 두었습니다.', 'Already-booked slots are left out.')}</p>` : ''}
+        </section>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-line" data-close>${L('닫기', 'Close')}</button>
+        <button type="button" class="btn btn-primary" id="td-request">${L('이 선생님과 무료 레벨테스트 신청', 'Free level test with this teacher')}</button>
+      </div>`;
+  }
+
+  function openTeacherDetail(teacherId) {
+    const t = findBestTeacher(teacherId);
+    if (!t) return;
+    const root = openModal(teacherDetailHTML(t), { center: true, wide: true, cls: 'td-modal' });
+    const req = $('#td-request', root);
+    if (req) req.addEventListener('click', () => {
+      closeModal();
+      openLevelTest(t.id);
+    });
   }
 
   function renderCurriculum() {
@@ -2212,6 +2378,12 @@
           <label>${L('강점 · 전문분야 (한 줄)', 'Strengths · specialities (one line)')}</label>
           <input id="inv-strengths" type="text" maxlength="80" placeholder="${L('예) 회화·발음 교정, 초등 파닉스, 비즈니스 영어', 'e.g. conversation, pronunciation, phonics for kids')}" />
         </div>
+        <div class="field full">
+          <label>${L('자기어필 · 수업 이야기 (여러 줄)', 'Self-appeal · your teaching story (several lines)')}</label>
+          <textarea id="inv-appeal" rows="5" maxlength="1200"
+            placeholder="${L('예) 8년째 회화를 가르칩니다. 학생이 문장을 끝까지 말할 수 있게 기다리고, 고칠 곳은 한 번에 하나씩 짚어 드립니다.', 'e.g. I have taught conversation for eight years. I wait until you finish your sentence, then fix one thing at a time.')}"></textarea>
+          <span class="hint">${L('홈페이지 Best Teacher 상세창에 학생들에게 광고·노출됩니다 (영문/국문 자유 작성)', 'Displayed to students on the homepage Best Teacher showcase — highlight your experience, certifications, and teaching style!')}</span>
+        </div>
         <div class="form-row">
           <div class="field"><label>${L('강사 ID', 'Teacher ID')} <span class="req">*</span></label>
             <input id="inv-login" type="text" placeholder="${L('예) maria', 'e.g. maria')}" autocomplete="username" spellcheck="false" />
@@ -2247,8 +2419,14 @@
           <div class="field"><label>${L('가능 종료', 'To')}</label><select id="inv-to">${hours.map(t => `<option value="${t}" ${t === to ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
         </div>
         <div class="form-row">
-          <div class="field"><label>${L('카카오톡 ID', 'KakaoTalk ID')}</label><input id="inv-kakao" type="text" placeholder="${L('선택', 'optional')}" autocomplete="off" /></div>
-          <div class="field"><label>${L('연락처', 'Phone')}</label><input id="inv-phone" type="tel" placeholder="${L('선택', 'optional')}" autocomplete="tel" /></div>
+          <div class="field"><label>${L('카카오톡 ID / LINE ID', 'KakaoTalk / LINE ID')}</label>
+            <input id="inv-kakao" type="text" placeholder="${L('예) Kakao: myid / LINE: myline', 'e.g. Kakao: myid / LINE: myline')}" autocomplete="off" />
+            <span class="hint">${L('둘 다 적어도 됩니다. 수업 연결·연락에 쓰는 메신저 ID입니다.', 'You may write both. This is the messenger ID we use to reach you and run classes.')}</span>
+          </div>
+          <div class="field"><label>${L('연락처', 'Phone')}</label>
+            <input id="inv-phone" type="tel" placeholder="${L('선택', 'optional')}" autocomplete="tel" />
+            <span class="hint">${L('문자로도 연락받을 수 있는 번호입니다.', 'A number we can also text you on.')}</span>
+          </div>
         </div>
         <button class="btn btn-primary btn-block" type="submit" id="inv-submit">${L('초대코드 확인 후 강사 등록', 'Check the code and register')}</button>
         <p class="invite-note">${L('등록하면 바로 정식 강사(대기 ON)로 시작합니다. ID·PIN은 다시 로그인할 때 쓰니 꼭 기억해 두세요.', 'You start right away as a registered teacher with standby ON. Keep your ID and PIN — you need them to sign in again.')}</p>
@@ -2277,13 +2455,14 @@
        서버가 코드만이라도 확인해 주면(시트 권한 오류로 저장이 안 되어도) 아래에 이 브라우저로 저장합니다. */
     let codeOkByServer = false;
     const strengths = String(p.strengths || '').slice(0, 80);
+    const appeal = String(p.appeal || '').slice(0, 1200);
     const photo = String(p.photo || '');
     if (liveOn()) {
       try {
         const payload = {
           code, name, login, pin, type: p.type || 'ph', subjects: p.subjects || [],
           availability, kakaoId: p.kakaoId || '', phone: p.phone || '', standby: 'ON',
-          strengths, photo
+          strengths, appeal, photo
         };
         /* 사진이 들어가면 GET 주소가 너무 길어져 POST 로 보냅니다. */
         const res = photo.length > 1500
@@ -2300,6 +2479,7 @@
             mapped.invitedAt = new Date().toISOString();
             mapped.photo = photo;
             mapped.strengths = strengths;
+            mapped.appeal = appeal;
             mapped.featuredOnHome = true;
           }
           save();
@@ -2332,6 +2512,7 @@
       phone: p.phone || '',
       bio: { ko: '', en: '' },
       strengths,
+      appeal,
       photo,
       featuredOnHome: true,
       subjects: (p.subjects || []).slice(),
@@ -2372,6 +2553,7 @@
     const kakaoId = val('inv-kakao');
     const phone = val('inv-phone');
     const strengths = val('inv-strengths').slice(0, 80);
+    const appeal = val('inv-appeal').slice(0, 1200);
     const photoBox = $('#inv-photo-preview', el);
     const photoImg = photoBox ? photoBox.querySelector('img') : null;
     const photo = photoImg ? photoImg.getAttribute('src') || '' : '';
@@ -2382,11 +2564,11 @@
     if (!/^[0-9]{4}$/.test(pin)) return bad(L('PIN은 숫자 4자리입니다.', 'The PIN must be 4 digits.'));
     if (pin !== pin2) return bad(L('PIN이 서로 다릅니다. 다시 확인해 주세요.', 'The two PINs do not match.'));
     if (!days.length) return bad(L('가능한 요일을 하나 이상 골라 주세요.', 'Please choose at least one day.'));
-    if (!kakaoId && !phone) return bad(L('카카오톡 ID나 연락처 중 하나는 적어 주세요.', 'Please leave a KakaoTalk ID or a phone number.'));
+    if (!kakaoId && !phone) return bad(L('카카오톡/LINE ID나 연락처 중 하나는 적어 주세요.', 'Please leave a KakaoTalk/LINE ID or a phone number.'));
     if (toMin(to) < toMin(from)) return bad(L('가능 종료 시간이 시작보다 빠릅니다.', 'The end time is earlier than the start time.'));
 
     if (btn) { btn.disabled = true; btn.textContent = L('확인 중…', 'Checking…'); }
-    const out = await registerTeacherByInvite({ code, name, login, pin, type, subjects, days, from, to, kakaoId, phone, strengths, photo });
+    const out = await registerTeacherByInvite({ code, name, login, pin, type, subjects, days, from, to, kakaoId, phone, strengths, appeal, photo });
     if (!out.ok) {
       const msg = {
         invite_code: L('초대코드가 맞지 않습니다. 원장님께 최신 초대코드를 다시 확인해 주세요.', 'That invite code does not match — please ask the director for the current code.'),
@@ -2574,7 +2756,7 @@
       <button class="modal-x" data-close aria-label="${L('닫기', 'Close')}">✕</button>
       <div class="lc-head">
         <span class="lc-tag">${L('수업 후 2줄 코멘트', 'Two-line note after class')}</span>
-        <h2>${esc(e.student.name)} ${L('님', '')}</h2>
+        <h2>${esc(e.student.name)} ${L('님', '')}${isDemoEnrollment(e) ? ' ' + demoTag() : ''}</h2>
         <p>${esc(when)} ${L('수업', 'class')} · ${esc(subjectText(e))}</p>
       </div>
       <p class="modal-sub">${L('두 줄만 남겨 주세요. 이 코멘트가 쌓여 매달 학부모·수강생께 보낼 ‘한 달 학습 리포트’가 됩니다.', 'Two lines is enough. These notes become the monthly learning report we send to students and parents.')}</p>
@@ -3890,7 +4072,7 @@
         <div class="tp-lesson">
           <div class="tpl-time"><strong>${fmtTimeLang(b.time)}</strong><span>${minutesOf(e)}min</span></div>
           <div class="tpl-main">
-            <strong>${esc(e.student.name)}</strong>
+            <strong>${esc(e.student.name)}${isDemoEnrollment(e) ? ' ' + demoTag() : ''}</strong>
             <span>${esc(subjectText(e))} · ${fmtDateLang(b.date)}</span>
           </div>
           <span class="badge ${b.kind === 'makeup' ? 'badge-blue' : 'badge-gray'}">${b.kind === 'makeup' ? L('보강', 'Make-up') : L('정규', 'Regular')}</span>
@@ -3907,7 +4089,7 @@
         <div class="tp-lesson">
           <div class="tpl-time"><strong>${fmtTimeLang(b.time)}</strong><span>${minutesOf(e)}min</span></div>
           <div class="tpl-main">
-            <strong>${esc(e.student.name)}</strong>
+            <strong>${esc(e.student.name)}${isDemoEnrollment(e) ? ' ' + demoTag() : ''}</strong>
             <span>${esc(subjectText(e))} · ${fmtDateLang(b.date)}</span>
           </div>
           ${b.feedback ? `<span class="badge badge-mint">${L('피드백 완료', 'Feedback sent')}</span>` : `<span class="badge badge-gray">${L('피드백 전', 'No feedback yet')}</span>`}
@@ -3967,6 +4149,9 @@
   function teacherProfileTab(t) {
     const times = teacherTimesText(t);
     const place = (t.place && (t.place.ko || t.place.en)) || '';
+    const appealText = (t.appeal && typeof t.appeal === 'object')
+      ? (isEn() ? (t.appeal.en || t.appeal.ko) : (t.appeal.ko || t.appeal.en))
+      : (t.appeal || '');
     return `
       <div class="panel panel-pad">
         <div class="tp-sec-head">
@@ -3992,8 +4177,26 @@
             placeholder="${L('예) 회화·발음 교정, 초등 파닉스, 한국어 1:1', 'e.g. conversation, pronunciation, 1:1 Korean')}" />
         </div>
         <div class="field full">
+          <label>${L('자기어필 · 수업 이야기 (여러 줄)', 'Self-appeal · your teaching story (several lines)')}</label>
+          <textarea id="tp-appeal" rows="6" maxlength="1200"
+            placeholder="${L('예) 『안녕, 한글!』 교재를 쓴 사람으로서, 처음 한글을 배우는 분께 자모의 모양과 소리부터 차근차근 가르칩니다.', 'e.g. I have taught conversation and phonics for eight years — I wait until you finish your sentence, then fix one thing at a time.')}">${esc(appealText)}</textarea>
+          <span class="hint">${L('홈페이지 Best Teacher 상세창에 학생들에게 광고·노출됩니다 (영문/국문 자유 작성)', 'Displayed to students on the homepage Best Teacher showcase — highlight your experience, certifications, and teaching style!')}</span>
+        </div>
+        <div class="field full">
           <label>${L('거주지', 'Where you are based')}</label>
           <input id="tp-place" type="text" maxlength="60" value="${esc(place)}" placeholder="${L('예) 필리핀 세부 / 서울', 'e.g. Cebu, Philippines / Seoul')}" />
+        </div>
+        <div class="form-row">
+          <div class="field"><label>${L('카카오톡 ID / LINE ID', 'KakaoTalk / LINE ID')}</label>
+            <input id="tp-kakao" type="text" maxlength="60" value="${esc(t.kakaoId || '')}"
+              placeholder="${L('예) Kakao: myid / LINE: myline', 'e.g. Kakao: myid / LINE: myline')}" autocomplete="off" />
+            <span class="hint">${L('둘 다 적어도 됩니다. 수업 연결·연락에 쓰는 메신저 ID이고, 관리자 명부에도 그대로 표시됩니다.', 'You may write both. This is the messenger ID used to reach you and run classes — it also shows in the director’s teacher list.')}</span>
+          </div>
+          <div class="field"><label>${L('연락처', 'Phone')}</label>
+            <input id="tp-phone" type="tel" maxlength="30" value="${esc(t.phone || '')}"
+              placeholder="${L('예) 010-0000-0000', 'e.g. 010-0000-0000')}" autocomplete="tel" />
+            <span class="hint">${L('문자로도 연락받을 수 있는 번호입니다.', 'A number we can also text you on.')}</span>
+          </div>
         </div>
         <div style="border:1px dashed var(--line);border-radius:14px;padding:14px 16px;margin-top:14px">
           <b style="font-size:13.5px">🕒 ${L('가능 시간 (KST)', 'Available times (KST)')}</b>
@@ -4018,7 +4221,13 @@
     if (btn) btn.addEventListener('click', async () => {
       const st = $('#tp-strengths');
       const pl = $('#tp-place');
+      const ap = $('#tp-appeal');
+      const kk = $('#tp-kakao');
+      const ph = $('#tp-phone');
       t.strengths = (st ? st.value : '').trim().slice(0, 80);
+      t.appeal = (ap ? ap.value : '').trim().slice(0, 1200);
+      t.kakaoId = (kk ? kk.value : '').trim().slice(0, 60);
+      t.phone = (ph ? ph.value : '').trim().slice(0, 30);
       const place = (pl ? pl.value : '').trim().slice(0, 60);
       t.place = { ko: place, en: place };
       if (t.featuredOnHome === undefined) t.featuredOnHome = true;
@@ -4031,6 +4240,7 @@
         try {
           const res = await livePost('setTeacherProfile', {
             login: cred.login, pin: cred.pin, photo: t.photo || '', strengths: t.strengths,
+            appeal: t.appeal || '', kakaoId: t.kakaoId || '', phone: t.phone || '',
             place: t.place.ko, availability: t.availability || {}
           }, { timeout: 45000 });
           if (res && res.ok && res.teacher) {
@@ -4144,7 +4354,7 @@
                 <tr>
                   <td>${fmtDateLang(r.date)}<span class="sub">${fmtTimeLang(r.time)}</span></td>
                   <td><span class="badge ${r.type === 'normal' ? 'badge-gray' : r.type === 'student_late_cancel' ? 'badge-blue' : 'badge-red'}">${typeLabel(r)}</span></td>
-                  <td>${esc(r.studentName)}</td>
+                  <td>${esc(r.studentName)}${isDemoEnrollmentId(r.enrollmentId) ? ' ' + demoTag() : ''}</td>
                   <td class="num">${money(baseOf(r))}</td>
                   <td class="num">${rateText(r)}</td>
                   <td class="num">${money(r.teacherPay)}</td>
@@ -4528,7 +4738,7 @@
       ${enr.length ? enr.map(e => `
         <div class="panel panel-pad file-student">
           <div class="fs-head">
-            <b>${esc(e.student.name)}</b>
+            <b>${esc(e.student.name)}${isDemoEnrollment(e) ? ' ' + demoTag() : ''}</b>
             <span>${esc(subjectText(e))} · ${minutesOf(e)}${L('분', ' min')} · ${esc(e.student.phone)}</span>
             <span class="badge ${isPaidEnrollment(e) ? 'badge-mint' : 'badge-yellow'}">${isPaidEnrollment(e) ? L('결제 확인', 'Paid') : L('입금 대기', 'Unpaid')}</span>
           </div>
@@ -4806,7 +5016,7 @@
         <div class="panel panel-pad month-card" data-month-row="${i}">
           <div class="month-head">
             <div>
-              <b>${esc(row.name)}</b>
+              <b>${esc(row.name)}</b>${isDemoCommentRow(row) ? ' ' + demoTag() : ''}
               <span>${esc(row.phone)}${row.enrollment ? ` · ${esc(subjectText(row.enrollment))} · 담당 ${esc(teacherDisplayName(teacherOfEnrollment(row.enrollment)))}` : ''} · 코멘트 ${row.comments.length}회</span>
             </div>
             <button type="button" class="btn btn-primary btn-sm" data-copy-month="${i}">📋 복사</button>
@@ -4871,7 +5081,7 @@
             <div class="apply-review">
               <div class="ar-head">
                 <div>
-                  <strong style="font-size:15.5px">${esc(e.student.name)}</strong>
+                  <strong style="font-size:15.5px">${esc(e.student.name)}${isDemoEnrollment(e) ? ' ' + demoTag() : ''}</strong>
                   <span class="sub" style="display:block;font-size:12px;color:var(--muted);margin-top:2px">${fmtDate(dateOfIso(e.createdAt))} 접수 · ${esc(e.code)} · ${esc(e.student.phone)} · ${esc(e.student.age || '-')}</span>
                 </div>
                 <span class="badge badge-yellow">입금 대기</span>
@@ -4926,7 +5136,7 @@
             return `
             <div class="lt-card">
               <div class="lt-head">
-                <strong style="font-size:15px">${esc(l.name)} <span style="font-size:12.5px;color:var(--muted);font-weight:600">${esc(l.age)}</span></strong>
+                <strong style="font-size:15px">${esc(l.name)}${isDemoLevelTest(l) ? ' ' + demoTag() : ''} <span style="font-size:12.5px;color:var(--muted);font-weight:600">${esc(l.age)}</span></strong>
                 ${badge(l.status)}
               </div>
               <div class="lt-meta">
@@ -4987,7 +5197,7 @@
                   return `
                     <div class="lesson">
                       <div class="l-when"><strong>${fmtTime(b.time)}</strong><span>${b.kind === 'makeup' ? '보강' : '정규'} · ${minutesOf(e)}분</span></div>
-                      <div class="l-main"><strong>${esc(e.student.name)} <span class="badge ${b.status === 'completed' ? 'badge-gray' : 'badge-mint'}">${b.status === 'completed' ? '완료' : '예정'}</span></strong><p>${esc(subjectText(e))} · ${esc(teacherName(e))}</p></div>
+                      <div class="l-main"><strong>${esc(e.student.name)}${isDemoEnrollment(e) ? ' ' + demoTag() : ''} <span class="badge ${b.status === 'completed' ? 'badge-gray' : 'badge-mint'}">${b.status === 'completed' ? '완료' : '예정'}</span></strong><p>${esc(subjectText(e))} · ${esc(teacherName(e))}</p></div>
                       <div class="l-actions">
                         ${b.status === 'completed' ? (b.feedback ? '<span class="badge badge-mint">피드백 완료</span>' : `<button class="btn btn-primary btn-sm" data-feedback="${b.id}">피드백 작성</button>`) : `<button class="btn btn-line btn-sm" data-admin-cancel="${b.id}">일정 취소</button>`}
                       </div>
@@ -5001,6 +5211,7 @@
 
   function adminStudents() {
     const list = state.enrollments.filter(e => e.status !== 'ended');
+    if (!list.length) return `<div class="panel empty"><span class="empty-ico">👩‍🎓</span>아직 수강생이 없습니다. 수강 신청이 들어오면 이곳에 카드로 쌓입니다.</div>`;
     return `
       <div class="student-grid">
         ${list.map(e => {
@@ -5009,7 +5220,7 @@
           return `
             <div class="panel student-card">
               <div class="sc-head">
-                <strong>${esc(e.student.name)}</strong>
+                <strong>${esc(e.student.name)}${isDemoEnrollment(e) ? ' ' + demoTag() : ''}</strong>
                 <span class="badge ${e.status === 'active' ? 'badge-mint' : 'badge-yellow'}">${e.status === 'active' ? '수강 중' : '입금 대기'}</span>
                 <span class="badge badge-gray">${esc(e.code)}</span>
               </div>
@@ -5898,6 +6109,7 @@
       phone: t.phone || '',
       photo: t.photo || '',
       strengths: t.strengths || '',
+      appeal: t.appeal || '',
       featuredOnHome: (t.featuredOnHome === true || String(t.featuredOnHome).toUpperCase() === 'TRUE') ? true
         : ((t.featuredOnHome === false || String(t.featuredOnHome).toUpperCase() === 'FALSE') ? false : undefined),
       subjects: (t.subjects || []).slice(),
@@ -5921,6 +6133,7 @@
     if (prev) {
       if (!m.photo && prev.photo) m.photo = prev.photo;
       if (!m.strengths && prev.strengths) m.strengths = prev.strengths;
+      if (!m.appeal && prev.appeal) m.appeal = prev.appeal;
       if (m.featuredOnHome === undefined && prev.featuredOnHome !== undefined) m.featuredOnHome = prev.featuredOnHome;
     }
     if (!m.bio || typeof m.bio !== 'object') m.bio = { ko: '', en: '' };
@@ -6247,7 +6460,7 @@
               <span class="hint" id="live-new-pay">강사 페이 30분 ${won(payOfType('ph', 30))} · 50분 ${won(payOfType('ph', 50))}</span>
             </div>
             <div class="field"><label>거주지</label><input name="place" type="text" placeholder="예) 필리핀 세부 / 서울" /></div>
-            <div class="field"><label>카카오톡 ID</label><input name="kakaoId" type="text" placeholder="보조 연결용(선택)" /></div>
+            <div class="field"><label>카카오톡 ID / LINE ID</label><input name="kakaoId" type="text" placeholder="예) Kakao: myid / LINE: myline" /></div>
             <div class="field full" style="grid-column:1/-1"><label>담당 분야</label>
               <div class="live-chips" id="live-new-subjects">${CFG.subjects.filter(s => !s.custom).map(s => `<button type="button" class="live-chip ${['conv'].indexOf(s.id) >= 0 ? 'on' : ''}" data-new-subject="${esc(s.id)}">${esc(s.name)}</button>`).join('')}</div>
             </div>
@@ -6272,7 +6485,7 @@
             ${teachers.map(t => `
               <div class="live-row" data-teacher-row="${esc(t.teacherId)}">
                 <div>
-                  <b>${esc(t.name)}</b> <span class="sub">${esc((CFG.teacherTypes.find(x => x.id === t.type) || {}).short || t.type)} · ID ${esc(t.login)} · PIN ${esc(t.pin || '')}</span>
+                  <b>${esc(t.name)}</b> <span class="sub">${esc((CFG.teacherTypes.find(x => x.id === t.type) || {}).short || t.type)} · ID ${esc(t.login)} · PIN ${esc(t.pin || '')}${t.kakaoId ? ` · 💬 ${esc(t.kakaoId)}` : ''}</span>
                 </div>
                 <div class="sub">${(t.subjects || []).map(id => esc(((CFG.subjects.find(s => s.id === id) || {}).name || id))).join(' · ') || '-'}</div>
                 <div class="sub">${(t.availableDays || []).map(d => CFG.weekdays.find(w => w.value === Number(d)) ? CFG.weekdays.find(w => w.value === Number(d)).label : d).join(' ') || '-'}</div>
@@ -6379,7 +6592,7 @@
         <div class="panel-pad" style="padding-top:12px">
           ${inv.map(t => `
             <div class="live-row" style="grid-template-columns:1.5fr 1fr .8fr .7fr auto">
-              <div><b>${esc(t.name.ko || t.name.en)}</b> <span class="sub">${esc((CFG.teacherTypes.find(x => x.id === t.type) || {}).short || t.type)} · ID ${esc(t.login)} · PIN ${esc(t.pin || '')}</span></div>
+              <div><b>${esc(t.name.ko || t.name.en)}</b> <span class="sub">${esc((CFG.teacherTypes.find(x => x.id === t.type) || {}).short || t.type)} · ID ${esc(t.login)} · PIN ${esc(t.pin || '')}${t.kakaoId ? ` · 💬 ${esc(t.kakaoId)}` : ''}</span></div>
               <div class="sub">${(t.subjects || []).map(id => esc(((CFG.subjects.find(s => s.id === id) || {}).name || id))).join(' · ') || '-'}</div>
               <div class="sub">${Object.keys(t.availability || {}).map(d => (CFG.weekdays.find(w => w.value === Number(d)) || {}).label || d).join(' ')}</div>
               <div><span class="live-pill ${t.standby === 'ON' ? '' : 'off'}"><span class="dot"></span>${esc(t.standby || 'OFF')}</span></div>
