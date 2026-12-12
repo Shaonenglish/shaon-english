@@ -571,6 +571,8 @@
       if (JSON.stringify(merged) !== JSON.stringify(bestTeachers || [])) {
         bestTeachers = merged;
         if (currentRoute() === 'home') renderBestTeachers();
+        /* 레벨테스트 신청서가 열려 있으면 강사 이름이 채워진 것으로 다시 그립니다. */
+        if (typeof ltRepaint === 'function') ltRepaint();
       }
     }).catch(() => { bestLoading = false; bestTeachersAt = Date.now(); });
   }
@@ -629,16 +631,19 @@
     });
     return out;
   }
-  /* 서버에서 승인·대기 ON 명부를 새로 받아 옵니다. (30초에 한 번) */
+  /* 서버에서 승인·대기 ON 명부를 새로 받아 옵니다. (30초에 한 번)
+     Apps Script 가 느릴 때(10초 넘게 걸리는 일이 있음)를 대비해 한 번 더 시도합니다. */
+  let standbyPoolTries = 0;
   function refreshStandbyPool(force) {
     if (!liveOn() || standbyPoolBusy) return;
     if (!force && standbyPoolAt && Date.now() - standbyPoolAt < 30000) return;
     standbyPoolBusy = true;
     const done = () => { if (typeof ltRepaint === 'function') ltRepaint(); };
-    liveCall('pool', {}, { timeout: 12000 }).then(res => {
+    liveCall('pool', {}, { timeout: 20000 }).then(res => {
       standbyPoolBusy = false;
       standbyPoolAt = Date.now();
       if (res && res.ok && Array.isArray(res.pool)) {
+        standbyPoolTries = 0;
         standbyPool = res.pool.filter(t => t && isTrueFlag(t.approved) && isTrueFlag(t.standby));
       } else if (standbyPool === null) {
         standbyPool = [];   // 못 불러왔으면 예전처럼 자유 시간 선택으로
@@ -647,7 +652,12 @@
     }).catch(() => {
       standbyPoolBusy = false;
       standbyPoolAt = Date.now();
-      if (standbyPool === null) standbyPool = [];
+      if (standbyPool === null && standbyPoolTries < 2) {
+        standbyPoolTries += 1;
+        setTimeout(() => refreshStandbyPool(true), 1500);   // 한 번 더 (불러오는 중 화면 유지)
+      } else if (standbyPool === null) {
+        standbyPool = [];
+      }
       done();
     });
   }
@@ -6230,7 +6240,9 @@
     let chosenId = fixedTarget ? String(fixedTarget.id || '') : String(preset.chosenTeacherId || '');
     /* 신청서를 열 때마다 대기 강사 명부를 최신으로(30초에 한 번) — 방금 대기 ON 한 강사도 바로 보이게 */
     if (liveOn() && !standbyPoolBusy) refreshStandbyPool(standbyPool === null);
-    if (!fixedTarget && chosenId && !standbyPoolList().some(t => t.id === chosenId)) chosenId = '';
+    /* 분야·유형이 맞지 않는 강사가 preset 으로 남아 있으면 자동 배정으로 돌립니다.
+       (예: 한국어 상담 중 클라라를 골랐다가 영어 분야로 바꾸면 클라라 선택은 지움) */
+    if (!fixedTarget && chosenId && !ltCandidates(curType, curSubject).some(t => t.id === chosenId)) chosenId = '';
 
     /* 가능 시간을 아직 열지 않은 강사는 ‘제한 없음’으로 봅니다(예전 신청서와 같은 동작). */
     function limitedTime(t) { return !!(t && t.availability && Object.keys(t.availability).length > 0); }
@@ -6242,12 +6254,14 @@
       return isAvailable(t, wd, time) && windowFits(t, wd, time, LT_MINUTES) && !busyAtOf(t, wd, time);
     }
     /* 지금 배정 후보 — 특정 선생님을 골랐으면 그 한 사람, 자동 배정이면 조건에 맞는 대기 강사 전원 */
+    function chosenOne() {
+      if (!chosenId) return null;
+      return ltCandidates(curType, curSubject).find(x => x.id === chosenId) || null;
+    }
     function candidates() {
       if (fixedTarget) return [fixedTarget];
-      if (chosenId) {
-        const one = standbyPoolList().find(x => x.id === chosenId);
-        if (one) return [one];
-      }
+      const one = chosenOne();
+      if (one) return [one];
       return ltCandidates(curType, curSubject);
     }
     /* 자유 시간으로 돌리는 경우 — 고정된 강사가 시간을 안 열었거나, 조건에 맞는 대기 강사가 0명 */
@@ -6303,7 +6317,9 @@
                : L('선택하신 분야는 이 선생님이 맡습니다.', 'This subject is taught by the teacher shown.'))}</span>
          </div>`;
       }
-      const named = ltCandidates(curType, curSubject).filter(t => t.name);
+      const named = ltCandidates(curType, curSubject).map(t => t.name || L(
+        `${typeName(teacherOf(curType))} 선생님`, `${typeName(teacherOf(curType))}`));
+      const cands = ltCandidates(curType, curSubject);
       const rate = teacherOf(curType).rate || {};
       return `<div class="field"><label>${L('희망 강사', 'Preferred teacher')} <span class="req">*</span></label>
             <select id="lt-type">${CFG.teacherTypes.map(t => `<option value="${t.id}" ${t.id === curType ? 'selected' : ''}>${esc(typeName(t))}</option>`).join('')}</select>
@@ -6312,9 +6328,9 @@
           <div class="field"><label>${L('선생님 고르기', 'Choose a teacher')}</label>
             <select id="lt-teacher">
               <option value="">${L('자동 배정 — 시간에 맞는 선생님', 'Auto — any teacher who is free')}</option>
-              ${named.map(t => `<option value="${esc(t.id)}" ${t.id === chosenId ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}
+              ${cands.map((t, i) => `<option value="${esc(t.id)}" ${t.id === chosenId ? 'selected' : ''}>${esc(named[i])}</option>`).join('')}
             </select>
-            <span class="hint">${named.length
+            <span class="hint">${cands.length
               ? L('한 분을 고르시면 그 선생님이 가능한 시간만 보입니다.', 'Pick one teacher to see only that teacher’s times.')
               : L('지금은 이 유형에 대기 중인 선생님이 없습니다.', 'No teacher of this type is on standby right now.')}</span>
           </div>`;
@@ -6327,7 +6343,7 @@
       : '';
     /* 시간 안내 문구 — 자동 배정/특정 선생님/대기 강사 0명(매칭 대기)을 구분합니다. */
     function timesHintHtml() {
-      if (fixedTarget || chosenId) {
+      if (fixedTarget || chosenOne()) {
         return L('고른 선생님이 가능한 요일·시간만 보입니다. 이미 예약된 시간은 빼 두었습니다.', 'Only this teacher’s available days and times are shown; already-booked slots are hidden.');
       }
       const cands = candidates();
@@ -6340,6 +6356,11 @@
         `Showing the times ${cands.length === 1 ? 'your teacher is' : 'your teachers are'} free — you are matched right away.`);
     }
     function timesBlockHtml() {
+      /* 처음 불러오는 중에는 자유 시간표를 먼저 보여 주면 고를 수 없는 시간이 섞이므로 대기 안내만 봅니다. */
+      if (standbyPool === null && standbyPoolBusy && liveOn()) {
+        return `<div class="notice-box info" style="margin-top:8px"><strong>${L('선생님 가능 시간을 불러오고 있습니다', 'Loading teacher availability')}</strong>
+          <p>${L('잠시만 기다려 주세요. 대기 중인 선생님이 열어 둔 시간이 곧 표시됩니다.', 'One moment — the times your teachers are free will appear shortly.')}</p></div>`;
+      }
       const dates = dateList();
       if (!dates.length) {
         return `<div class="notice-box info" style="margin-top:8px"><strong>${L('지금은 2주 안에 가능한 시간이 없습니다', 'No open time in the next two weeks')}</strong>
@@ -6401,7 +6422,9 @@
           focusId: focusSel.value,
           name: val('#lt-name'), phone: val('#lt-phone'), age: val('#lt-age'),
           note: val('#lt-note'), focusCustom: val('#lt-focus-custom'),
-          teacherType: curType, chosenTeacherId: chosenId
+          /* 한국어 상담에서 영어 분야로 돌아오면 유형은 기본값부터 다시 고르게 합니다. */
+          teacherType: koreanFocus ? (CFG.defaultTeacherType || curType) : curType,
+          chosenTeacherId: chosenId
         });
       } else {
         /* 같은 언어 안에서 분야만 바뀐 경우 — 그 분야를 가르치는 대기강사 시간으로 다시 채웁니다. */
@@ -6476,10 +6499,10 @@
       const teacherTypeId = fixedTarget ? fixedTarget.type : curType;
       const teacher = teacherOf(teacherTypeId);
       /* 특정 선생님 — 카드에서 고른 선생님이나 드롭다운에서 이름을 고른 경우 */
-      const chosenOne = (!fixedTarget && chosenId) ? (standbyPoolList().find(t => t.id === chosenId) || null) : null;
+      const chosen = (!fixedTarget && chosenOne()) ? chosenOne() : null;
       const specific = fixedTarget
         ? { id: String(fixedTarget.id || ''), name: bestTeacherName(fixedTarget), nameEn: (fixedTarget.name || {}).en || (fixedTarget.name || {}).ko || '' }
-        : (chosenOne ? { id: String(chosenOne.id), name: poolTeacherName(chosenOne), nameEn: poolTeacherName(chosenOne) } : null);
+        : (chosen ? { id: String(chosen.id), name: poolTeacherName(chosen), nameEn: poolTeacherName(chosen) } : null);
       const hasDates = !!$('#lt-date-0', root);
       const prefs = hasDates
         ? [0, 1, 2].map(i => ({ date: $(`#lt-date-${i}`, root).value, time: $(`#lt-time-${i}`, root).value }))
