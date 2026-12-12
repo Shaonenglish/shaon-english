@@ -1705,7 +1705,7 @@
         <h3>${esc(lengthLabel(Ln))} ${L('수업', 'class')}</h3>
         <div class="p-target">${esc(bi(Ln, 'note'))}</div>
         <div class="p-rate">${L('회당', 'per class')} <b>${won(per)}</b> <small>· ${esc(bi(TT, 'short'))}</small></div>
-        <p class="p-sum">${L('수업 분야는 일상회화 · 독해 · 문법 · 파닉스 · 한국어 · 기타 중에서 고르시면 됩니다.', 'Choose your subject: daily conversation, reading, grammar, phonics, Korean, or something else.')}</p>
+        <p class="p-sum">${L('수업 분야는 일상회화 · 독해 · 문법 · 파닉스 · 기타 중에서 고르시면 됩니다.', 'Choose your subject: daily conversation, reading, grammar, phonics, Korean, or something else.')}</p>
         <div class="p-price-list">
           ${CFG.weeklyOptions.map(w => {
             const total = priceFor(w, homeTerm, Ln.minutes, TT.id);
