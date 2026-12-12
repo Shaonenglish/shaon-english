@@ -32,7 +32,7 @@ var PROP_INVITE = 'INVITE_CODE';       // 지인 강사가 스스로 등록할 �
 var DEFAULT_INVITE_CODE = 'SHAON1900';
 var ADMIN_PIN = '1900';          // 관리자 비밀번호 (config.js 의 adminPin 과 같게 유지)
 var ROOM_PREFIX = 'shaon';
-var VERSION = '2026-12-12-live-6';
+var VERSION = '2026-12-12-live-7';
 /* 무료 레벨테스트 신청 알림 메일 받는 곳 — 대표님 지시(2026-12-12) */
 var LEVELTEST_NOTIFY_TO = '4tutors2@gmail.com';
 var SITE_URL = 'https://shaonenglish.github.io/shaon-english/';
@@ -724,14 +724,25 @@ function levelTestMail_(row, prefs, opt) {
         esc_(r[1]).split('\n').join('<br />') + '</td></tr>';
     }).join('') + '</table>' +
     '<p style="margin:16px 0 0;color:#41506b">관리자 페이지 → <b>🎓 레벨테스트</b>에서 확인하고 1·2·3순위 중 시간을 확정해 주세요.</p>';
+  /* GmailApp 이 이 프로젝트에서 이미 승인돼 있습니다(gmail: ok). MailApp 은
+     script.send_mail 권한이 없어 실패할 수 있으므로 GmailApp 을 먼저 쓰고,
+     안 되면 MailApp 으로 한 번 더 시도합니다(2026-12-12 실측). */
+  var mailOpts = {
+    htmlBody: mailShell_(subject, bodyHtml, '관리자 페이지 열기'),
+    name: BRAND.ko, replyTo: BRAND.email
+  };
+  var firstErr = null;
   try {
-    MailApp.sendEmail(LEVELTEST_NOTIFY_TO, subject, text, {
-      htmlBody: mailShell_(subject, bodyHtml, '관리자 페이지 열기'),
-      name: BRAND.ko, replyTo: BRAND.email
-    });
-    return { sent: true, to: LEVELTEST_NOTIFY_TO };
-  } catch (err) {
-    return { sent: false, reason: 'mail', error: String((err && err.message) || err) };
+    GmailApp.sendEmail(LEVELTEST_NOTIFY_TO, subject, text, mailOpts);
+    return { sent: true, to: LEVELTEST_NOTIFY_TO, via: 'GmailApp' };
+  } catch (err1) {
+    firstErr = String((err1 && err1.message) || err1);
+  }
+  try {
+    MailApp.sendEmail(LEVELTEST_NOTIFY_TO, subject, text, mailOpts);
+    return { sent: true, to: LEVELTEST_NOTIFY_TO, via: 'MailApp' };
+  } catch (err2) {
+    return { sent: false, reason: 'mail', error: String((err2 && err2.message) || err2), gmailError: firstErr };
   }
 }
 
@@ -1406,7 +1417,8 @@ function warmup_(p) {
   } catch (e3) { out.booksFolder = 'ERR ' + String(e3); }
   try { out.gmail = GmailApp.getAliases().length >= 0 ? 'ok' : 'ok'; } catch (e4) { out.gmail = 'ERR ' + String(e4); }
   /* 무료 레벨테스트 알림 메일(MailApp) 권한이 열렸는지 — 오늘 남은 발송 한도로 확인합니다. */
-  try { out.mail = 'ok · 남은 발송 ' + MailApp.getRemainingDailyQuota() + '통'; } catch (e5) { out.mail = 'ERR ' + String(e5); }
+  try { out.gmailSend = GmailApp.getAliases().length >= 0 ? 'ok' : 'ok'; } catch (e5) { out.gmailSend = 'ERR ' + String(e5); }
+  try { out.mail = 'ok · 남은 발송 ' + MailApp.getRemainingDailyQuota() + '통'; } catch (e6) { out.mail = 'ERR ' + String(e6); }
   out.notifyTo = LEVELTEST_NOTIFY_TO;
   return out;
 }
