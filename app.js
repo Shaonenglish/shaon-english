@@ -564,6 +564,9 @@
     return (state.teachers || [])
       .filter(t => {
         if (!t) return false;
+        /* 서버(실시간 명부)에 올라가지 않은 초대 강사는 공개 홈페이지 카드에 올리지 않습니다.
+           — 이 기기에서만 ‘올렸다고 보이는’ 상태를 만들지 않기 위해서입니다. */
+        if (t.registeredVia === 'invite' && !t.live) return false;
         if (t.approved === false) return false;
         if (t.featuredOnHome === false) return false;
         return t.featuredOnHome === true || t.live || t.registeredVia === 'invite';
