@@ -6118,8 +6118,8 @@
       <div class="admin-head">
         <div class="wrap">
           <div>
-            <h1>관리자 대시보드</h1>
-            <p>${esc(CFG.business.company)} · ${esc(CFG.brand.ko)} 운영 화면</p>
+            <h1>${focusTeachers ? '새 강사 승인' : '관리자 대시보드'}</h1>
+            <p>${focusTeachers ? esc(CFG.brand.ko) + ' · 강사 리스트 — 카드의 [✅ 승인]만 누르면 됩니다' : esc(CFG.business.company) + ' · ' + esc(CFG.brand.ko) + ' 운영 화면'}</p>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <a class="btn btn-ghost-light btn-sm" href="#/home">사이트 보기</a>
@@ -8218,8 +8218,18 @@
       return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
     });
 
+    /* 강사 카드 패널 — 메일 링크로 들어오면 맨 위에, 평소에는 명부 자리에 둡니다. */
+    const rosterPanel = `<div class="panel" style="margin-bottom:16px">
+        <div class="panel-head"><div><h2>🧑‍🏫 강사 등재 · 대기</h2><p>사진·이름·경력을 한눈에 보고, 초대코드로 들어온 강사는 <b>[✅ 승인]</b>만 누르면 홈페이지·시간표에 바로 나오고 수업용 교재가 열립니다. [대기 ON/OFF]·첫화면 노출은 카드의 <b>⚙️ 더보기</b>에 있습니다.</p></div></div>
+        <div class="panel-pad" style="padding-top:12px" id="live-roster">
+          ${teachers.length ? `
+            ${pendingCards.length ? `<div class="tcard-callout">⏳ <b>승인 대기 ${pendingCards.length}명</b> — 아래 카드에서 <b>[✅ 승인]</b>만 누르면 됩니다.</div>` : ''}
+            <div class="tcard-list">${rosterList.map(adminTeacherCard).join('')}</div>` : '<div class="live-empty">아직 등재된 강사가 없습니다. 위에서 첫 강사를 등재해 주세요.</div>'}
+        </div>
+      </div>`;
+
     return `
-      ${invite}
+      ${adminFocus ? rosterPanel : invite}
       <div class="kpi-grid" id="live-kpis">
         <div class="kpi"><span>정식 등재 강사</span><strong>${st.approved || 0}<small> 명</small></strong></div>
         <div class="kpi"><span>승인 대기</span><strong>${teachers.filter(t => !t.approved).length}<small> 명</small></strong></div>
@@ -8258,14 +8268,7 @@
         </div>
       </details>
 
-      <div class="panel" style="margin-bottom:16px">
-        <div class="panel-head"><div><h2>🧑‍🏫 강사 등재 · 대기</h2><p>사진·이름·경력을 한눈에 보고, 초대코드로 들어온 강사는 <b>[✅ 승인]</b>만 누르면 홈페이지·시간표에 바로 나오고 수업용 교재가 열립니다. [대기 ON/OFF]·첫화면 노출은 카드의 <b>⚙️ 더보기</b>에 있습니다.</p></div></div>
-        <div class="panel-pad" style="padding-top:12px" id="live-roster">
-          ${teachers.length ? `
-            ${pendingCards.length ? `<div class="tcard-callout">⏳ <b>승인 대기 ${pendingCards.length}명</b> — 아래 카드에서 <b>[✅ 승인]</b>만 누르면 됩니다.</div>` : ''}
-            <div class="tcard-list">${rosterList.map(adminTeacherCard).join('')}</div>` : '<div class="live-empty">아직 등재된 강사가 없습니다. 위에서 첫 강사를 등재해 주세요.</div>'}
-        </div>
-      </div>
+      ${adminFocus ? '' : rosterPanel}
 
       <div class="panel" style="margin-bottom:16px">
         <div class="panel-head"><div><h2>학생 신청 · 자동 매칭 결과</h2><p>매칭이 안 된 신청은 오른쪽에서 강사를 골라 직접 배정할 수 있습니다.</p></div></div>
