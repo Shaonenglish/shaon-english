@@ -1707,6 +1707,8 @@
 
   function router() {
     const route = currentRoute();
+    /* 관리자 화면을 떠나면 ‘새 강사 승인’ 집중 화면은 풀립니다 — 다시 들어오면 평소 대시보드. */
+    if (route !== 'admin') adminFocus = false;
     autoComplete();
     if (route !== 'apply' && applyState.done) resetApply();
     $$('.view').forEach(v => { v.hidden = true; });
