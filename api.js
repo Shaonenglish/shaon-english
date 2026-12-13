@@ -13,7 +13,7 @@ var PROP_INVITE = 'INVITE_CODE';       // 지인 강사가 스스로 등록할 �
 var DEFAULT_INVITE_CODE = 'SHAON1900';
 var ADMIN_PIN = '1900';          // 관리자 비밀번호 (config.js 의 adminPin 과 같게 유지)
 var ROOM_PREFIX = 'shaon';
-var VERSION = '2026-12-14-live-14';
+var VERSION = '2026-12-14-live-15';
 var LEVELTEST_NOTIFY_TO = '4tutors2@gmail.com';
 var TEACHER_NOTIFY_TO = '4tutors2@gmail.com';
 var NOTIFY_CC = '4tutors@kakao.com';
@@ -477,6 +477,7 @@ var out = [];
 rows.forEach(function (t) {
 out.push({
 teacherId: t.teacherId,
+name: t.name,
 type: t.type,
 subjects: list_(t.subjects),
 days: Object.keys(availabilityOf_(t)).map(Number),

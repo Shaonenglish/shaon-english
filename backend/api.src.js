@@ -32,7 +32,7 @@ var PROP_INVITE = 'INVITE_CODE';       // 지인 강사가 스스로 등록할 �
 var DEFAULT_INVITE_CODE = 'SHAON1900';
 var ADMIN_PIN = '1900';          // 관리자 비밀번호 (config.js 의 adminPin 과 같게 유지)
 var ROOM_PREFIX = 'shaon';
-var VERSION = '2026-12-14-live-14';
+var VERSION = '2026-12-14-live-15';
 /* 무료 레벨테스트 신청 알림 메일 받는 곳 — 대표님 지시(2026-12-12) */
 var LEVELTEST_NOTIFY_TO = '4tutors2@gmail.com';
 /* 새 강사 등록(승인 대기) 알림·승인 안내 메일 — 대표님 지시(2026-12-13) */
@@ -603,6 +603,9 @@ function pool_() {
   rows.forEach(function (t) {
     out.push({
       teacherId: t.teacherId,
+      /* 이름 — 신청서 ‘선생님 고르기’에 ‘대기 중인 선생님’ 대신 실제 이름이 뜨도록.
+         (Best Teacher 에 이미 공개되는 이름이라 공개 목록에 넣어도 됩니다.) */
+      name: t.name,
       type: t.type,
       subjects: list_(t.subjects),
       days: Object.keys(availabilityOf_(t)).map(Number),
