@@ -1872,7 +1872,12 @@
     const fromList = (bestTeachers || localBestTeachers()).find(t => String(t.id) === String(id));
     if (fromList) return fromList;
     const local = (state.teachers || []).find(t => String(t.id) === String(id));
-    return local ? bestModelFromTeacher(local) : null;
+    if (local) return bestModelFromTeacher(local);
+    const seeded = (CFG.teachers || []).find(t => String(t.id) === String(id));
+    if (seeded) return bestModelFromTeacher(seeded);
+    /* 첫화면 명부에 아직 없는 대기 강사 — 신청서 명부에서 이름·가능 시간만이라도 채워 보여 줍니다. */
+    const pooled = standbyPoolList().find(t => String(t.id) === String(id));
+    return pooled ? bestModelFromTeacher(pooled) : null;
   }
 
   function teacherDetailHTML(t) {
@@ -1919,15 +1924,18 @@
       </div>`;
   }
 
-  function openTeacherDetail(teacherId) {
+  /* opts.stack = true 이면 지금 열린 창(예: 레벨테스트 신청서)을 남긴 채 위에 겹쳐 엽니다.
+     창을 닫으면 신청서가 그대로 남아 있어 이어 쓸 수 있습니다. */
+  function openTeacherDetail(teacherId, opts = {}) {
     const t = findBestTeacher(teacherId);
-    if (!t) return;
-    const root = openModal(teacherDetailHTML(t), { center: true, wide: true, cls: 'td-modal' });
+    if (!t) return false;
+    const root = openModal(teacherDetailHTML(t), { center: true, wide: true, cls: 'td-modal', stack: !!opts.stack });
     const req = $('#td-request', root);
     if (req) req.addEventListener('click', () => {
       closeModal();
       openLevelTest(t.id);
     });
+    return true;
   }
 
   function renderCurriculum() {
@@ -3996,7 +4004,7 @@
     const slots = slotsFor(minutesOf(e)).map(t => slotHTML(e, bookingDate, t)).join('');
 
     return `
-      ${kstBanner()}
+      ${kstLine()}
       ${changePolicyBox(L('아래 시간표는 강사 가능 시간입니다. 다른 요일·시간을 클릭하면 바로 예약됩니다.',
         'This timetable shows when your teacher is available. Click another day and time to book it.'))}
       ${e.coupons > 0 ? `
@@ -5331,7 +5339,7 @@
       <h2>${L('수업 시간 변경', 'Change class time')}</h2>
       <p class="modal-sub">${L(`현재 ${fmtDate(b.date)} ${fmtTime(b.time)} · 수업 하루 전(24시간 전)까지 변경할 수 있습니다.`,
         `Now ${fmtDate(b.date)} ${fmtTime(b.time)} · you can change a class up to 24 hours before it starts.`)}</p>
-      ${kstBanner()}
+      ${kstLine()}
       ${changePolicyBox(L('아래 <b>강사 가능 시간표</b>에서 다른 요일·시간을 클릭하면 바로 변경됩니다.',
         'In the <b>teacher’s timetable</b> below, click another day and time to change it. It applies immediately.'))}
       <div class="date-strip" id="rs-dates"></div>
@@ -8262,6 +8270,22 @@
       </div>`;
     };
 
+    /* 선택한 선생님의 이력(프로필) 창으로 바로 가는 버튼 — ‘선생님 고르기’ 바로 아래.
+       자동 배정일 때는 비활성으로 두고 고르면 열린다고 안내합니다. */
+    function teacherDetailRow(id) {
+      const tid = String(id || '');
+      if (!tid) {
+        return `<div class="lt-detail-row">
+            <button type="button" class="btn btn-line btn-sm lt-detail-btn" disabled>${L('👩‍🏫 선택한 선생님 이력(프로필) 보기', '👩‍🏫 See the selected teacher’s profile')}</button>
+            <span class="hint">${L('선생님을 한 분 고르시면 이력·경력·사진을 바로 볼 수 있습니다.', 'Choose one teacher and their profile opens from here.')}</span>
+          </div>`;
+      }
+      if (!findBestTeacher(tid)) return '';
+      return `<div class="lt-detail-row">
+            <button type="button" class="btn btn-line btn-sm lt-detail-btn" data-lt-detail="${esc(tid)}">${L('👩‍🏫 선택한 선생님 이력(프로필) 보기', '👩‍🏫 See this teacher’s profile')}</button>
+            <span class="hint">${L('이력·경력·사진을 보고 창을 닫으면 그대로 신청서로 돌아옵니다.', 'It opens over this form — close it to carry on where you were.')}</span>
+          </div>`;
+    }
     /* 희망 강사 — 카드에서 온 신청은 그 선생님으로 고정,
        일반 신청은 유형을 고르고 이름을 고르면 그 한 사람, 비워 두면 자동 배정입니다. */
     function teacherPickHtml() {
@@ -8272,6 +8296,7 @@
              ? L('한국어 수업은 대표강사 클라라 선생님이 맡습니다.', 'Korean classes are taught by Clara, our lead Korean teacher.')
              : (picked ? L('카드에서 고른 선생님으로 신청합니다.', 'You are booking with the teacher you picked.')
                : L('선택하신 분야는 이 선생님이 맡습니다.', 'This subject is taught by the teacher shown.'))}</span>
+           ${teacherDetailRow(fixedTarget.id)}
          </div>`;
       }
       const named = ltCandidates(curType, curSubject).map(t => t.name || L('대기 중인 선생님', 'Teacher on standby'));
@@ -8289,6 +8314,7 @@
             <span class="hint">${cands.length
               ? L('한 분을 고르시면 그 선생님이 가능한 시간만 보입니다.', 'Pick one teacher to see only that teacher’s times.')
               : L('지금은 이 유형에 대기 중인 선생님이 없습니다.', 'No teacher of this type is on standby right now.')}</span>
+            ${teacherDetailRow(chosenId)}
           </div>`;
     }
     /* 한국어 수업 안내 — 대표강사 이름과 고정 가능 시간(KST)을 그대로 보여 줍니다. */
@@ -8327,7 +8353,7 @@
           <p>${L('그래도 신청하시면 선생님이 시간을 맞춰 연락드립니다. 다른 선생님을 고르셔도 됩니다.', 'You can still send the request and the teacher will get in touch; you may also choose another teacher.')}</p></div>
           <p class="note-line" style="margin-top:8px">${timesHintHtml()}</p>`;
       }
-      return `${kstBanner()}
+      return `${kstLine()}
         <div class="pref-block">${[0, 1, 2].map(i => prefRow(i)).join('')}</div>
         <p class="note-line" style="margin-top:10px">${timesHintHtml()}</p>`;
     }
@@ -8430,6 +8456,16 @@
     ltRepaint = paint;
 
     /* 유형·선생님·날짜를 바꾸면 그에 맞는 시간만 다시 채웁니다. */
+    if (dyn) dyn.addEventListener('click', ev => {
+      const b = ev.target && ev.target.closest ? ev.target.closest('[data-lt-detail]') : null;
+      if (!b || b.disabled) return;
+      const id = b.dataset.ltDetail;
+      if (!id) return;
+      /* 신청서는 그대로 두고 프로필 창만 위에 겹쳐 엽니다 — 닫으면 쓰던 신청서로 돌아옵니다. */
+      if (!openTeacherDetail(id, { stack: true })) {
+        toast(L('선생님 이력을 찾지 못했습니다. 잠시 뒤 다시 시도해 주세요.', 'We could not open that teacher’s profile — please try again in a moment.'), 'err');
+      }
+    });
     if (dyn) dyn.addEventListener('change', ev => {
       const el = ev.target;
       const id = (el && el.id) ? el.id : '';
@@ -8927,6 +8963,11 @@
       <span class="kst-line">⏰ 모든 수업·대기 시간은 <b>한국 시간(KST, UTC+9)</b> 기준입니다. <span class="kst-sub">필리핀 PHT +1시간 · 예: 19:00 KST = 18:00 PHT</span></span>
       <span class="kst-line en">⏰ All schedules &amp; standby slots are in <b>Korea Standard Time (KST, UTC+9)</b>. <span class="kst-sub">(Philippines PHT +1 hr · e.g. 19:00 KST = 18:00 PHT)</span></span>
     </div>`;
+  }
+  /* 학생 화면용 — 시간 안내는 한국 시간(KST) 기준 한 줄로만 (대표님 지시 2026-12-13).
+     필리핀 PHT +1시간 같은 강사용 안내는 강사 포털(kstBanner)에만 남깁니다. */
+  function kstLine() {
+    return `<p class="kst-one-line" role="note" aria-label="시간 기준 안내">${L('⏰ 모든 수업 시간은 한국 시간(KST) 기준입니다.', '⏰ All class times are in Korea Standard Time (KST).')}</p>`;
   }
 
   /* ------------------------------------------------------------------ */

@@ -1213,6 +1213,24 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px;min-width:720px}
   .kst-banner { font-size: 11.8px; padding: 9px 12px; }
 }
 
+/* 학생 화면용 — 한국 시간(KST) 기준 한 줄 안내 (2026-12-13 대표님 지시) */
+.kst-one-line {
+  margin: 8px 0 14px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #f2f5fb;
+  border: 1px solid #e3e8f4;
+  color: #4b5876;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+/* ‘선생님 고르기’ 바로 아래 — 선택한 선생님 이력(프로필) 바로가기 */
+.lt-detail-row { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; margin-top: 4px; }
+.lt-detail-btn { font-weight: 800; }
+.lt-detail-row .hint { font-size: 12px; color: var(--muted); }
+
 /* 실시간(백엔드) 화면 */
 .live-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 800; color: #0b7a4b; background: #e7f7ee; border: 1px solid #bfe8d2; padding: 3px 9px; border-radius: 999px; }
 .live-pill.off { color: #8a5a00; background: #fff5e0; border-color: #f4dfae; }
