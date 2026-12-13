@@ -5877,6 +5877,17 @@
       toast(why, 'err');
       renderTeacher();
     }));
+    /* 공용 수업 가이드 · 시험지 — 내장 PDF.js 뷰어로 펼칩니다(인쇄·내려받기 허용). */
+    $$('[data-open-teach-guide]').forEach(b => b.addEventListener('click', () => {
+      const g = teacherSharedGuide(b.dataset.openTeachGuide);
+      if (!g || !g.file) return;
+      openBook({
+        title: g.title.ko, titleEn: g.title.en,
+        desc: g.desc.ko, descEn: g.desc.en,
+        file: g.file, fileName: g.fileName
+      });
+    }));
+
     /* 파닉스 수업가이드 링크 복사 */
     $$('[data-copy-guide]').forEach(b => b.addEventListener('click', () => {
       const url = b.dataset.copyGuide || '';
@@ -7163,8 +7174,96 @@
             <span>${L('아래에서 학생별로 올리면 학생 ‘내 강의실’에서 내려받기·인쇄합니다. PDF는 📖 판서 뷰어로 열어 수업합니다.', 'Upload below for a student — they download or print it in My Classroom. PDFs open in the 📖 annotation viewer.')}</span>
           </div>
         </div>
+        ${teacherSharedGuidesHTML()}
         <p class="note-line">${L('자사 교재(와우파닉스 · 안녕, 한글!)는 📚 수업 교재에서 화면 열람 전용으로 열립니다. 강사님이 올린 PDF는 강사님 원본이라 판서·내려받기·인쇄가 모두 열려 있습니다.', 'Our own textbooks stay view-only in Class textbooks. A PDF you upload is yours, so annotating, downloading and printing are all open.')}</p>
       </div>`;
+  }
+
+  /* 📘 공용 수업 가이드 · 시험지 — 모든 강사가 함께 쓰는 자료.
+     · 자사 교재(수업용 교재 탭)는 화면 열람 전용이지만, 이 자료들은 인쇄·배포용이라
+       열람(내장 PDF.js 뷰어)과 내려받기(download)를 모두 열어 둡니다. */
+  const TEACHER_SHARED_GUIDES = [
+    {
+      id: 'annyeong-guide',
+      icon: '📘',
+      title: { ko: '안녕, 한글 — 수업 가이드', en: 'Annyeong Hangul — Teaching guide' },
+      badge: { ko: '교재별 가이드', en: 'Book guide' },
+      badgeTone: 'badge-mint',
+      desc: {
+        ko: '전 6권 구성, 50분 수업 흐름, 급별 지도법, 교실 영어 문장 (A4 2쪽)',
+        en: 'All six levels, a 50-minute lesson flow, level-by-level guidance and classroom English (2 A4 pages)'
+      },
+      file: 'assets/guides/annyeong-hangul-teaching-guide.pdf',
+      fileName: 'annyeong-hangul-teaching-guide.pdf'
+    },
+    {
+      id: 'wow-phonics-test',
+      icon: '📝',
+      title: { ko: '와우파닉스 — 단어 시험지 (10문항)', en: 'Wow! Phonics — Word test (10 items)' },
+      badge: { ko: '시험지', en: 'Test sheet' },
+      badgeTone: 'badge-blue',
+      desc: {
+        ko: '이름·점수·10문항 칸, A4 한 장에 3매 인쇄용',
+        en: 'Name, score and ten item boxes — three copies per A4 sheet'
+      },
+      file: 'assets/guides/wow-phonics-word-test-10.pdf',
+      fileName: 'wow-phonics-word-test-10.pdf'
+    },
+    {
+      id: 'wow-phonics-guide',
+      icon: '📕',
+      title: { ko: '와우파닉스 — 티칭 가이드', en: 'Wow! Phonics — Teaching guide' },
+      badge: { ko: '작성 중', en: 'In progress' },
+      badgeTone: 'badge-yellow',
+      desc: {
+        ko: '대표님이 작성 중이며 완성되면 이 자리에 올라옵니다.',
+        en: 'Being written now — it will appear here as soon as it is finished.'
+      },
+      pending: true
+    }
+  ];
+
+  function teacherSharedGuide(id) {
+    return TEACHER_SHARED_GUIDES.find(g => g.id === id) || null;
+  }
+
+  function teacherSharedGuidesHTML() {
+    const guideUrl = String((CFG && CFG.teachingGuide && CFG.teachingGuide.url) || '').trim();
+    const txt = o => (isEn() ? (o.en || o.ko) : o.ko);
+    return `
+        <div class="tp-guide-block">
+          <div class="tp-guide-head">
+            <b>📘 ${L('공용 수업 가이드 · 시험지', 'Shared teaching guides & test sheets')}</b>
+            <span>${L('모든 강사가 함께 쓰는 자료입니다. ‘열기’로 바로 펼쳐 보고, ‘다운로드’로 인쇄해 쓰세요.', 'For every teacher. Open it here, or download it to print.')}</span>
+          </div>
+          <ul class="file-list">
+            ${TEACHER_SHARED_GUIDES.map(g => {
+              const title = txt(g.title);
+              const badge = txt(g.badge);
+              const desc = txt(g.desc);
+              if (g.pending) {
+                /* 티칭 가이드 자리 — config.js teachingGuide.url 이 채워지면 그 파일이 바로 열립니다. */
+                return `<li class="file-item" data-guide-row="${g.id}">
+                  <span class="fi-ico">${g.icon}</span>
+                  <span class="fi-main">
+                    <b>${esc(title)}</b>
+                    <span class="fi-sub"><span class="badge ${g.badgeTone}">${esc(badge)}</span> ${esc(desc)}</span>
+                  </span>
+                  ${guideUrl ? `<a class="btn btn-line btn-sm" href="${esc(guideUrl)}" target="_blank" rel="noopener">${L('열기', 'Open')}</a>` : `<span class="badge badge-gray">${L('준비 중', 'Preparing')}</span>`}
+                </li>`;
+              }
+              return `<li class="file-item file-pdf" data-guide-row="${g.id}">
+                <span class="fi-ico">${g.icon}</span>
+                <span class="fi-main">
+                  <b>${esc(title)}</b>
+                  <span class="fi-sub"><span class="badge ${g.badgeTone}">${esc(badge)}</span> ${esc(desc)}</span>
+                </span>
+                <button type="button" class="btn btn-primary btn-sm" data-open-teach-guide="${g.id}">${L('열기', 'Open')}</button>
+                <a class="btn btn-line btn-sm" href="${esc(g.file)}" download="${esc(g.fileName)}">${L('다운로드', 'Download')}</a>
+              </li>`;
+            }).join('')}
+          </ul>
+        </div>`;
   }
 
   /* 강사 포털 — 내 수강생별 학습자료 올리기 */

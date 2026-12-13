@@ -1376,6 +1376,14 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px;min-width:720px}
 .tp-mat-card .btn{margin-top:4px;justify-self:start}
 .tp-mat-card.is-key{border-color:#c9ddf7;background:#f4f9ff}
 .tp-mat-card.is-key b{color:#1d4f91}
+/* 공용 수업 가이드 · 시험지 — 강사 포털 📁 수업 자료 */
+.tp-guide-block{margin-top:16px;padding-top:14px;border-top:1px dashed var(--line)}
+.tp-guide-head{display:grid;gap:3px}
+.tp-guide-head b{font-size:13.5px;color:#0f2547;display:flex;align-items:center;gap:6px}
+.tp-guide-head span{font-size:12.5px;color:var(--muted);line-height:1.65}
+.tp-guide-block .file-list{margin-top:10px}
+.tp-guide-block .file-item .fi-sub{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;line-height:1.6}
+.tp-guide-block .file-item .fi-sub .badge{flex:none}
 .file-item.file-pdf{background:#fbfcff}
 .file-item.file-pdf .fi-ico{background:#fff0f0;border-radius:8px;padding:2px 4px}
 .tp-pdf-list{margin-top:10px}
