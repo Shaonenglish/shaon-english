@@ -204,7 +204,7 @@ window.TALKTALK = {
   teachingGuide: {
     title: 'Phonics Teaching Guide 1–5',
     titleEn: 'Phonics Teaching Guide 1–5',
-    subtitle: '와우파닉스 1~5권 영문 수업가이드 — 수업 흐름·발음 포인트·차시별 진도표',
+    subtitle: '와우파닉스 1~5권 화상수업 가이드 — 수업 흐름·발음 포인트·차시별 진도표',
     subtitleEn: 'Wow! Phonics Books 1–5 — lesson flow, sound points and class-by-class pacing',
     note: '권별 가이드 5종(한글·영문)은 📁 수업 자료 탭에 모두 있습니다. 이 버튼은 화면 언어에 맞는 Book 1 가이드를 엽니다.',
     noteEn: 'All five book guides (English and Korean) are in the Teaching materials tab; this button opens Book 1 in your screen language.',
