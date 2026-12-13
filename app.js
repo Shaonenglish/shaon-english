@@ -7236,16 +7236,69 @@
       fileName: 'wow-phonics-word-test-10.pdf'
     },
     {
-      id: 'wow-phonics-guide',
+      id: 'wow-phonics-1-guide',
       icon: '📕',
-      title: { ko: '와우파닉스 — 티칭 가이드', en: 'Wow! Phonics — Teaching guide' },
-      badge: { ko: '작성 중', en: 'In progress' },
-      badgeTone: 'badge-yellow',
+      title: { ko: '와우파닉스 Book 1 — 티칭 가이드', en: 'Wow! Phonics Book 1 — Teaching guide' },
+      badge: { ko: '티칭 가이드', en: 'Teaching guide' },
+      badgeTone: 'badge-mint',
       desc: {
-        ko: '대표님이 작성 중이며 완성되면 이 자리에 올라옵니다.',
-        en: 'Being written now — it will appear here as soon as it is finished.'
+        ko: 'Aa–Zz 첫소리 · 8단원 72단어 · 30분 25차시 / 50분 13차시 진도표 (영문 8쪽)',
+        en: 'Beginning sounds Aa–Zz · 8 units, 72 words · 25 classes at 30 min, 13 at 50 min, with pacing tables (8 pages)'
       },
-      pending: true
+      file: 'assets/guides/wow-phonics-1-teacher-guide.pdf',
+      fileName: 'wow-phonics-1-teacher-guide.pdf'
+    },
+    {
+      id: 'wow-phonics-2-guide',
+      icon: '📕',
+      title: { ko: '와우파닉스 Book 2 — 티칭 가이드', en: 'Wow! Phonics Book 2 — Teaching guide' },
+      badge: { ko: '티칭 가이드', en: 'Teaching guide' },
+      badgeTone: 'badge-mint',
+      desc: {
+        ko: '단모음 a·e·i·o·u, CVC 단어와 word family · 8단원 72단어 · 30분 25차시 / 50분 13차시 (영문 8쪽)',
+        en: 'Short vowels in CVC words and word families · 8 units, 72 words · 25 classes at 30 min, 13 at 50 min (8 pages)'
+      },
+      file: 'assets/guides/wow-phonics-2-teacher-guide.pdf',
+      fileName: 'wow-phonics-2-teacher-guide.pdf'
+    },
+    {
+      id: 'wow-phonics-3-guide',
+      icon: '📕',
+      title: { ko: '와우파닉스 Book 3 — 티칭 가이드', en: 'Wow! Phonics Book 3 — Teaching guide' },
+      badge: { ko: '티칭 가이드', en: 'Teaching guide' },
+      badgeTone: 'badge-mint',
+      desc: {
+        ko: '장모음 — silent e와 이중모음(ai·ay·ee·ea·oa·ow·oo·ou·oi·oy) · 8단원 72단어 · 30분 25차시 / 50분 13차시 (영문 8쪽)',
+        en: 'Long vowels: silent e and vowel teams (ai, ay, ee, ea, oa, ow, oo, ou, oi, oy) · 8 units, 72 words · 25 classes at 30 min, 13 at 50 min (8 pages)'
+      },
+      file: 'assets/guides/wow-phonics-3-teacher-guide.pdf',
+      fileName: 'wow-phonics-3-teacher-guide.pdf'
+    },
+    {
+      id: 'wow-phonics-4-guide',
+      icon: '📕',
+      title: { ko: '와우파닉스 Book 4 — 티칭 가이드', en: 'Wow! Phonics Book 4 — Teaching guide' },
+      badge: { ko: '티칭 가이드', en: 'Teaching guide' },
+      badgeTone: 'badge-mint',
+      desc: {
+        ko: 'blends(bl·cr·st…)와 digraphs(sh·ch·th·wh·ph·ng·nk·ck) · 8단원 72단어 · 30분 27차시 / 50분 14차시 (영문 8쪽)',
+        en: 'Blends (bl, cr, st…) and digraphs (sh, ch, th, wh, ph, ng, nk, ck) · 8 units, 72 words · 27 classes at 30 min, 14 at 50 min (8 pages)'
+      },
+      file: 'assets/guides/wow-phonics-4-teacher-guide.pdf',
+      fileName: 'wow-phonics-4-teacher-guide.pdf'
+    },
+    {
+      id: 'wow-phonics-5-guide',
+      icon: '📕',
+      title: { ko: '와우파닉스 Book 5 (Speed Phonics) — 티칭 가이드', en: 'Wow! Phonics Book 5 (Speed Phonics) — Teaching guide' },
+      badge: { ko: '티칭 가이드', en: 'Teaching guide' },
+      badgeTone: 'badge-mint',
+      desc: {
+        ko: 'Book 1~4 총복습 16단원 144단어 · 30분 25차시 / 50분 17차시 진도표 (영문 9쪽)',
+        en: 'A full review of Books 1–4 · 16 units, 144 words · 25 classes at 30 min, 17 at 50 min, with pacing tables (9 pages)'
+      },
+      file: 'assets/guides/wow-phonics-5-teacher-guide.pdf',
+      fileName: 'wow-phonics-5-teacher-guide.pdf'
     }
   ];
 

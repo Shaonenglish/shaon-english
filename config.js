@@ -202,14 +202,14 @@ window.TALKTALK = {
      · 승인 전(approved=false) 강사에게는 교재와 함께 잠겨 있습니다.
      ------------------------------------------------------------------ */
   teachingGuide: {
-    title: 'Phonics Teaching Guide',
-    titleEn: 'Phonics Teaching Guide',
-    subtitle: '파닉스 수업가이드 — 수업 흐름·발음 포인트·활동 예시',
-    subtitleEn: 'Phonics teaching guide — lesson flow, sound points and activity ideas',
-    note: '와우파닉스 1~5권과 함께 쓰는 수업안내서입니다. 수업 중 화면으로 함께 펼쳐 두세요.',
-    noteEn: 'Use it alongside Wow! Phonics 1–5 — keep it open on screen during class.',
+    title: 'Phonics Teaching Guide 1–5',
+    titleEn: 'Phonics Teaching Guide 1–5',
+    subtitle: '와우파닉스 1~5권 영문 수업가이드 — 수업 흐름·발음 포인트·차시별 진도표',
+    subtitleEn: 'Wow! Phonics Books 1–5 — lesson flow, sound points and class-by-class pacing',
+    note: '권별 가이드 5종은 📁 수업 자료 탭에 모두 있습니다. 이 버튼은 Book 1 가이드를 엽니다.',
+    noteEn: 'All five book guides are in the Teaching materials tab; this button opens Book 1.',
     kind: 'pdf',        // 'pdf' | 'link' — 표시 배지에만 쓰입니다
-    url: ''             // 예) 드라이브 공유 링크 또는 사이트에 올린 PDF 주소
+    url: 'assets/guides/wow-phonics-1-teacher-guide.pdf'   // 강사 포털 📁 수업 자료 탭에 5권 전체 등록됨
   },
 
   /* 기간 할인 (months 개월 / discount 비율) */
