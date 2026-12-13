@@ -1245,6 +1245,9 @@
   let homeTeacher = CFG.defaultTeacherType;
   let myTab = 'dashboard';
   let adminTab = 'payments';
+  /* 메일의 ‘관리자 강사 리스트’ 링크로 들어왔을 때 — PIN 입력 직후 강사 리스트로 직행합니다. */
+  let adminLandingTab = '';   // '' | 'live'
+  let adminFocus = false;     // 대시보드 요약·KPI를 접고 강사 리스트만 크게 보여 줍니다
   let adminSettleMonth = '';
   let adminFileEnroll = '';
   let bookingDate = null;
@@ -2662,6 +2665,8 @@
           setSession({ role: 'admin' });
           closeModal();
           toast(L('관리자 화면으로 들어왔습니다.', 'Welcome to the admin screen.'), 'ok');
+          /* 메일 링크로 들어온 경우 — 입력 직후 바로 강사 리스트가 열립니다. */
+          if (adminLandingTab) { adminTab = adminLandingTab; adminFocus = true; adminLandingTab = ''; }
           location.hash = '#/admin';
           if (currentRoute() === 'admin') router();
         });
@@ -2803,6 +2808,11 @@
           </div>
         </div>
         <div class="field full">
+          <label>${L('경력 (예: 8년)', 'Experience (e.g. 8 years)')}</label>
+          <input id="inv-career" type="text" maxlength="40" placeholder="${L('예) 8년 / 초등 3년·성인 5년', 'e.g. 8 years')}" />
+          <span class="hint">${L('원장님이 강사 리스트에서 한눈에 보는 경력입니다.', 'The director sees this experience line in the teacher list.')}</span>
+        </div>
+        <div class="field full">
           <label>${L('강점 · 전문분야 (한 줄)', 'Strengths · specialities (one line)')}</label>
           <input id="inv-strengths" type="text" maxlength="80" placeholder="${L('예) 회화·발음 교정, 초등 파닉스, 비즈니스 영어', 'e.g. conversation, pronunciation, phonics for kids')}" />
         </div>
@@ -2889,13 +2899,14 @@
     let codeOkByServer = false;
     const strengths = String(p.strengths || '').slice(0, 80);
     const appeal = String(p.appeal || '').slice(0, 1200);
+    const career = String(p.career || '').slice(0, 40);
     const photo = String(p.photo || '');
     if (liveOn()) {
       try {
         const payload = {
           code, name, login, pin, type: p.type || 'ph', subjects: p.subjects || [],
           availability, kakaoId: p.kakaoId || '', phone: p.phone || '', standby: 'ON',
-          strengths, appeal, photo, email: p.email || ''
+          strengths, appeal, photo, email: p.email || '', career
         };
         /* 사진이 들어가면 GET 주소가 너무 길어져 POST 로 보냅니다. */
         const res = photo.length > 1500
@@ -2913,6 +2924,7 @@
             mapped.photo = photo;
             mapped.strengths = strengths;
             mapped.appeal = appeal;
+            mapped.career = career;
             /* approved 는 서버가 준 값 그대로 둡니다(승인 대기 false). */
             mapped.featuredOnHome = true;
           }
@@ -2947,6 +2959,7 @@
       bio: { ko: '', en: '' },
       strengths,
       appeal,
+      career,
       photo,
       featuredOnHome: true,
       subjects: (p.subjects || []).slice(),
@@ -2987,6 +3000,7 @@
     const kakaoId = val('inv-kakao');
     const phone = val('inv-phone');
     const email = val('inv-email');
+    const career = val('inv-career').slice(0, 40);
     const strengths = val('inv-strengths').slice(0, 80);
     const appeal = val('inv-appeal').slice(0, 1200);
     const photoBox = $('#inv-photo-preview', el);
@@ -3004,7 +3018,7 @@
     if (toMin(to) < toMin(from)) return bad(L('가능 종료 시간이 시작보다 빠릅니다.', 'The end time is earlier than the start time.'));
 
     if (btn) { btn.disabled = true; btn.textContent = L('확인 중…', 'Checking…'); }
-    const out = await registerTeacherByInvite({ code, name, login, pin, type, subjects, days, from, to, kakaoId, phone, strengths, appeal, photo, email });
+    const out = await registerTeacherByInvite({ code, name, login, pin, type, subjects, days, from, to, kakaoId, phone, strengths, appeal, photo, email, career });
     if (!out.ok) {
       const msg = {
         invite_code: L('초대코드가 맞지 않습니다. 원장님께 최신 초대코드를 다시 확인해 주세요.', 'That invite code does not match — please ask the director for the current code.'),
@@ -5005,6 +5019,12 @@
           </div>
         </div>
         <div class="field full" style="margin-top:16px">
+          <label>${L('경력 (예: 8년)', 'Experience (e.g. 8 years)')}</label>
+          <input id="tp-career" type="text" maxlength="40" value="${esc(t.career || '')}"
+            placeholder="${L('예) 8년 / 초등 3년·성인 5년', 'e.g. 8 years')}" />
+          <span class="hint">${L('원장님이 강사 리스트에서 한눈에 보는 경력입니다.', 'The director sees this experience line in the teacher list.')}</span>
+        </div>
+        <div class="field full">
           <label>${L('강점 · 전문분야 (한 줄)', 'Strengths · specialities (one line)')}</label>
           <input id="tp-strengths" type="text" maxlength="80" value="${esc(t.strengths || '')}"
             placeholder="${L('예) 회화·발음 교정, 초등 파닉스, 한국어 1:1', 'e.g. conversation, pronunciation, 1:1 Korean')}" />
@@ -5084,8 +5104,10 @@
       const ap = $('#tp-appeal');
       const kk = $('#tp-kakao');
       const ph = $('#tp-phone');
+      const cr = $('#tp-career');
       t.strengths = (st ? st.value : '').trim().slice(0, 80);
       t.appeal = (ap ? ap.value : '').trim().slice(0, 1200);
+      t.career = (cr ? cr.value : '').trim().slice(0, 40);
       t.kakaoId = (kk ? kk.value : '').trim().slice(0, 60);
       t.phone = (ph ? ph.value : '').trim().slice(0, 30);
       const place = (pl ? pl.value : '').trim().slice(0, 60);
@@ -5100,7 +5122,7 @@
         try {
           const res = await livePost('setTeacherProfile', {
             login: cred.login, pin: cred.pin, photo: t.photo || '', strengths: t.strengths,
-            appeal: t.appeal || '', kakaoId: t.kakaoId || '', phone: t.phone || '',
+            appeal: t.appeal || '', career: t.career || '', kakaoId: t.kakaoId || '', phone: t.phone || '',
             place: t.place.ko, availability: t.availability || {}
           }, { timeout: 45000 });
           if (res && res.ok && res.teacher) {
@@ -6089,6 +6111,8 @@
     const newLt = state.levelTests.filter(l => l.status === 'new');
     const todays = state.bookings.filter(b => b.date === todayISO() && !['cancelled', 'deferred', 'cancelled_late', 'cancelled_teacher'].includes(b.status));
     const noFb = state.bookings.filter(b => b.status === 'completed' && !b.feedback);
+    /* 메일 링크로 들어온 직후에는 강사 리스트만 크게 — 요약·KPI는 [다른 탭]을 누를 때 돌아옵니다. */
+    const focusTeachers = adminFocus && adminTab === 'live';
 
     view.innerHTML = `
       <div class="admin-head">
@@ -6105,30 +6129,34 @@
       </div>
       <div class="page" style="padding-top:0">
         <div class="wrap">
-          ${adminRosterSummary()}
+          ${focusTeachers ? '' : adminRosterSummary()}
           <div class="admin-tabs after-roster">
             ${adminTabBtn('payments', '💰 입금 확인', pending.length)}
             ${adminTabBtn('leveltests', '🎓 레벨테스트', newLt.length)}
             ${adminTabBtn('schedule', '📅 수업 현황')}
             ${adminTabBtn('students', '👥 수강생 · 피드백', noFb.length)}
-            ${adminTabBtn('live', '🧑‍🏫 강사 등재·대기', (liveCache.admin && liveCache.admin.stats) ? liveCache.admin.stats.waiting : 0)}
+            ${adminTabBtn('live', '🧑‍🏫 강사 등재·대기', (liveCache.admin && liveCache.admin.stats) ? liveCache.admin.stats.pending : 0)}
             ${adminTabBtn('settlements', '💳 강사 정산')}
             ${adminTabBtn('files', '📎 학습자료')}
             ${adminTabBtn('monthly', '📋 한 달 코멘트', monthCommentStudents().length)}
           </div>
 
-          <div class="kpi-grid">
+          ${focusTeachers ? '' : `<div class="kpi-grid">
             <div class="kpi"><span>입금 대기</span><strong>${pending.length}<small> 건</small></strong></div>
             <div class="kpi"><span>수강 중</span><strong>${active.length}<small> 명</small></strong></div>
             <div class="kpi"><span>오늘 수업</span><strong>${todays.length}<small> 건</small></strong></div>
             <div class="kpi"><span>피드백 대기</span><strong>${noFb.length}<small> 건</small></strong></div>
-          </div>
+          </div>`}
 
           <div id="admin-body"></div>
         </div>
       </div>`;
 
-    $$('[data-admin-tab]').forEach(b => b.addEventListener('click', () => { adminTab = b.dataset.adminTab; renderAdmin(); }));
+    $$('[data-admin-tab]').forEach(b => b.addEventListener('click', () => {
+      adminFocus = false;      // 탭을 직접 고르면 평소 관리자 화면으로
+      adminTab = b.dataset.adminTab;
+      renderAdmin();
+    }));
     wireAdminRosterSummary();
     if (session && session.role === 'admin') liveLoadAdminRoster(false);
     const body = $('#admin-body');
@@ -7603,6 +7631,7 @@
       photo: t.photo || '',
       strengths: t.strengths || '',
       appeal: t.appeal || '',
+      career: t.career || '',
       featuredOnHome: (t.featuredOnHome === true || String(t.featuredOnHome).toUpperCase() === 'TRUE') ? true
         : ((t.featuredOnHome === false || String(t.featuredOnHome).toUpperCase() === 'FALSE') ? false : undefined),
       subjects: (t.subjects || []).slice(),
@@ -7627,6 +7656,7 @@
       if (!m.photo && prev.photo) m.photo = prev.photo;
       if (!m.strengths && prev.strengths) m.strengths = prev.strengths;
       if (!m.appeal && prev.appeal) m.appeal = prev.appeal;
+      if (!m.career && prev.career) m.career = prev.career;
       if (m.featuredOnHome === undefined && prev.featuredOnHome !== undefined) m.featuredOnHome = prev.featuredOnHome;
       /* 아직 서버에 못 올린 가능 시간이 있으면, 폴링이 서버의 예전 시간으로 되돌리지 않게 합니다. */
       if (prev.availDirty && prev.availability) {
@@ -8098,6 +8128,70 @@
     return out;
   };
 
+  /* 관리자 강사 카드 — 사진·이름·경력(경력 연수 + 한 줄 소개)·가능 시간을 한눈에 보고
+     [✅ 승인]만 누르면 되는 형태. 승인 대기 카드를 맨 위에 둡니다. */
+  function adminTeacherWhen(t) {
+    const days = (t.availableDays || []).map(d => {
+      const w = CFG.weekdays.find(x => String(x.value) === String(Number(d)));
+      return w ? w.label : String(d);
+    });
+    const slots = (t.availableSlots || []).slice().sort((a, b) => toMin(a) - toMin(b));
+    const span = slots.length
+      ? (slots[0] !== slots[slots.length - 1] ? `${slots[0]}~${slots[slots.length - 1]}` : slots[0])
+      : '';
+    return [days.join('·'), span].filter(Boolean).join(' ') || L('가능 시간 미정', 'no hours yet');
+  }
+
+  function adminTeacherCard(t) {
+    const id = esc(t.teacherId);
+    const approved = !!t.approved;
+    const typeLabel = isKoreanTutor({ id: t.teacherId, login: t.login })
+      ? L('한국어 전담 · 대표강사', 'Korean lead teacher')
+      : ((CFG.teacherTypes.find(x => x.id === t.type) || {}).short || t.type);
+    const place = String(t.place || '').trim();
+    const career = String(t.career || '').trim();
+    const strengths = String(t.strengths || '').trim();
+    const appeal = String(t.appeal || '').replace(/\s+/g, ' ').trim();
+    const initial = String(t.name || '?').trim().slice(0, 1);
+    const photo = String(t.photo || '').trim();
+    const subjects = (t.subjects || []).map(sid => ((CFG.subjects.find(s => s.id === sid) || {}).name || sid)).join(' · ');
+    return `<article class="tcard ${approved ? '' : 'pending'}" data-teacher-card="${id}">
+      <div class="tcard-photo">${photo ? `<img src="${esc(photo)}" alt="" loading="lazy" />` : `<span>${esc(initial)}</span>`}</div>
+      <div class="tcard-main">
+        <div class="tcard-top">
+          <div class="tcard-name">
+            <b>${esc(t.name)}</b>
+            ${approved ? '<span class="badge badge-mint">✅ 등재</span>' : '<span class="badge badge-yellow">⏳ 승인 대기</span>'}
+            ${career ? `<span class="tcard-chip">${L('경력', 'Experience')} ${esc(career)}</span>` : ''}
+            <p class="tcard-sub">${esc(typeLabel)}${place ? ' · ' + esc(place) : ''} · ID ${esc(t.login)} · PIN ${esc(t.pin || '')}</p>
+          </div>
+          <div class="tcard-actions">
+            ${approved ? '' : `<button type="button" class="btn btn-primary tcard-approve" data-live-approve="${id}" data-approved="0">✅ ${L('승인', 'Approve')}</button>`}
+            ${(!approved && t.email) ? `<button type="button" class="btn btn-line btn-sm" data-live-approve-mail="${id}" title="${L('승인하고 그 강사에게 안내 메일도 보냅니다.', 'Approve and also email the teacher.')}">✉️ ${L('승인+메일', 'Approve+mail')}</button>` : ''}
+            ${approved
+              ? `<button type="button" class="btn btn-line btn-sm" data-live-del-teacher="${id}">${L('삭제', 'Delete')}</button>`
+              : `<button type="button" class="btn btn-line tcard-reject" data-live-del-teacher="${id}" data-reject="1">${L('거부·삭제', 'Reject')}</button>`}
+          </div>
+        </div>
+        <p class="tcard-line">${strengths ? esc(strengths) : `<span style="color:#8a93a6">${L('한 줄 소개 미작성', 'no one-line intro yet')}</span>`}</p>
+        ${appeal ? `<p class="tcard-appeal">${esc(appeal)}</p>` : ''}
+        <div class="tcard-meta">
+          <span><span class="k">${L('분야', 'Subjects')}</span> ${esc(subjects || '-')}</span>
+          <span><span class="k">${L('가능', 'Hours')}</span> ${esc(adminTeacherWhen(t))} <span class="k">KST</span></span>
+          <span class="live-pill ${t.standby === 'ON' ? '' : 'off'}"><span class="dot"></span>${esc(t.standby || 'OFF')}</span>
+          <span><span class="k">${L('배정', 'Classes')}</span> ${t.activeCount || 0}${L('건', '')}</span>
+        </div>
+        <div class="tcard-more" hidden>
+          <button type="button" class="btn btn-line btn-sm" data-live-toggle-standby="${id}" data-standby="${esc(t.standby)}">${t.standby === 'ON' ? L('대기 OFF', 'Standby OFF') : L('대기 ON', 'Standby ON')}</button>
+          <button type="button" class="btn ${t.featuredOnHome ? 'btn-soft' : 'btn-line'} btn-sm" data-live-feature="${id}" data-on="${t.featuredOnHome ? '1' : '0'}">${t.featuredOnHome ? L('⭐ 첫화면 ON', '⭐ Home ON') : L('첫화면 OFF', 'Home OFF')}</button>
+          ${approved ? `<button type="button" class="btn btn-line btn-sm" data-live-approve="${id}" data-approved="1">${L('비활성', 'Deactivate')}</button>` : ''}
+          ${t.kakaoId ? `<span class="tcard-kakao">💬 ${esc(t.kakaoId)}</span><button type="button" class="btn btn-line btn-sm" data-copy-text="${esc(t.kakaoId)}">📋</button>` : ''}
+        </div>
+        <button type="button" class="btn btn-line btn-sm tcard-more-btn" data-tcard-more="${id}">⚙️ ${L('더보기', 'More')}</button>
+      </div>
+    </article>`;
+  }
+
   function liveAdminTab() {
     const d = liveCache.admin;
     const invite = inviteAdminPanel(!!d);
@@ -8116,6 +8210,13 @@
     const bookings = d.bookings || [];
     const tests = d.levelTests || [];
     const waiting = bookings.filter(b => b.status === 'waiting');
+    /* 승인 대기 강사를 맨 위로 — 대표님이 위에서부터 [✅ 승인]만 누르면 되도록. */
+    const pendingCards = teachers.filter(t => !t.approved);
+    const rosterList = teachers.slice().sort((a, b) => {
+      const pa = a.approved ? 1 : 0, pb = b.approved ? 1 : 0;
+      if (pa !== pb) return pa - pb;
+      return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+    });
 
     return `
       ${invite}
@@ -8158,28 +8259,11 @@
       </details>
 
       <div class="panel" style="margin-bottom:16px">
-        <div class="panel-head"><div><h2>🧑‍🏫 강사 등재 · 대기</h2><p>대기 ON/OFF·배정 건수·PIN·가능 시간을 확인하고, 초대코드로 들어온 강사는 [✅ 승인]으로 정식 등재합니다.</p></div></div>
+        <div class="panel-head"><div><h2>🧑‍🏫 강사 등재 · 대기</h2><p>사진·이름·경력을 한눈에 보고, 초대코드로 들어온 강사는 <b>[✅ 승인]</b>만 누르면 홈페이지·시간표에 바로 나오고 수업용 교재가 열립니다. [대기 ON/OFF]·첫화면 노출은 카드의 <b>⚙️ 더보기</b>에 있습니다.</p></div></div>
         <div class="panel-pad" style="padding-top:12px" id="live-roster">
           ${teachers.length ? `
-            <div class="live-row head"><span>강사</span><span>분야</span><span>가능 요일</span><span>대기</span><span>배정</span><span>관리</span></div>
-            ${teachers.map(t => `
-              <div class="live-row" data-teacher-row="${esc(t.teacherId)}">
-                <div>
-                  <b>${esc(t.name)}</b> ${t.approved ? '' : '<span class="badge badge-yellow">⏳ 승인 대기</span>'} <span class="sub">${esc(isKoreanTutor({ id: t.teacherId, login: t.login }) ? '한국어 전담 · 대표강사' : ((CFG.teacherTypes.find(x => x.id === t.type) || {}).short || t.type))} · ID ${esc(t.login)} · PIN ${esc(t.pin || '')}${t.kakaoId ? ` · 💬 ${esc(t.kakaoId)}` : ''}${t.email ? ` · ✉️ ${esc(t.email)}` : ''}</span>
-                </div>
-                <div class="sub">${(t.subjects || []).map(id => esc(((CFG.subjects.find(s => s.id === id) || {}).name || id))).join(' · ') || '-'}</div>
-                <div class="sub">${(t.availableDays || []).map(d => CFG.weekdays.find(w => w.value === Number(d)) ? CFG.weekdays.find(w => w.value === Number(d)).label : d).join(' ') || '-'}</div>
-                <div><span class="live-pill ${t.standby === 'ON' ? '' : 'off'}"><span class="dot"></span>${t.standby}</span></div>
-                <div><b>${t.activeCount || 0}</b> 건</div>
-                <div style="display:flex;gap:6px;flex-wrap:wrap">
-                  ${t.approved ? '' : `<button type="button" class="btn btn-primary btn-sm" data-live-approve="${esc(t.teacherId)}" data-approved="0">✅ 승인</button>`}
-                  ${(!t.approved && t.email) ? `<button type="button" class="btn btn-line btn-sm" data-live-approve-mail="${esc(t.teacherId)}" title="${L('승인하고 그 강사에게 안내 메일도 보냅니다.', 'Approve and also email the teacher.')}">✉️ 승인+메일</button>` : ''}
-                  <button type="button" class="btn btn-line btn-sm" data-live-toggle-standby="${esc(t.teacherId)}" data-standby="${esc(t.standby)}">${t.standby === 'ON' ? '대기 OFF' : '대기 ON'}</button>
-                  ${t.approved ? `<button type="button" class="btn btn-line btn-sm" data-live-approve="${esc(t.teacherId)}" data-approved="1">${L('비활성', 'Deactivate')}</button>` : ''}
-                  <button type="button" class="btn ${t.featuredOnHome ? 'btn-soft' : 'btn-line'} btn-sm" data-live-feature="${esc(t.teacherId)}" data-on="${t.featuredOnHome ? '1' : '0'}" title="${L('클릭하면 첫화면 Best Teacher 노출을 켜고 끕니다.', 'Click to turn the home-page card on or off.')}">${t.featuredOnHome ? '⭐ 첫화면 ON' : '첫화면 OFF'}</button>
-                  <button type="button" class="btn btn-line btn-sm" data-live-del-teacher="${esc(t.teacherId)}">삭제</button>
-                </div>
-              </div>`).join('')}` : '<div class="live-empty">아직 등재된 강사가 없습니다. 위에서 첫 강사를 등재해 주세요.</div>'}
+            ${pendingCards.length ? `<div class="tcard-callout">⏳ <b>승인 대기 ${pendingCards.length}명</b> — 아래 카드에서 <b>[✅ 승인]</b>만 누르면 됩니다.</div>` : ''}
+            <div class="tcard-list">${rosterList.map(adminTeacherCard).join('')}</div>` : '<div class="live-empty">아직 등재된 강사가 없습니다. 위에서 첫 강사를 등재해 주세요.</div>'}
         </div>
       </div>
 
@@ -8562,12 +8646,24 @@
 
     $$('[data-live-del-teacher]').forEach(btn => btn.addEventListener('click', async () => {
       const id = btn.dataset.liveDelTeacher;
-      const ok = await confirmDialog({ title: '강사를 삭제할까요?', message: '명부에서 지웁니다. 그 강사의 수업은 남지만 담당 강사 표시가 비워집니다.', okText: '삭제', tone: 'danger' });
+      const reject = btn.dataset.reject === '1';
+      const ok = await confirmDialog(reject
+        ? { title: '이 강사 등록을 거부할까요?', message: '명부에서 지웁니다. 승인 전 등록이라 홈페이지·시간표에는 나온 적이 없습니다.', okText: '거부', tone: 'danger' }
+        : { title: '강사를 삭제할까요?', message: '명부에서 지웁니다. 그 강사의 수업은 남지만 담당 강사 표시가 비워집니다.', okText: '삭제', tone: 'danger' });
       if (!ok) return;
       try {
         const res = await liveCall('adminDelete', { adminPin: String(CFG.adminPin), kind: 'teacher', id });
-        if (res && res.ok) { toast('삭제했습니다.', 'ok'); await liveLoadAdmin(true); }
+        if (res && res.ok) { toast(reject ? '등록을 거부해 명부에서 지웠습니다.' : '삭제했습니다.', 'ok'); await liveLoadAdmin(true); }
       } catch (err) { toast('서버에 연결하지 못했습니다.', 'err'); }
+    }));
+
+    /* 강사 카드의 ⚙️ 더보기 — 대기 ON/OFF·첫화면·비활성·카톡 ID는 접어 둡니다. */
+    $$('[data-tcard-more]').forEach(btn => btn.addEventListener('click', () => {
+      const card = btn.closest('.tcard');
+      const box = card ? card.querySelector('.tcard-more') : null;
+      if (!box) return;
+      box.hidden = !box.hidden;
+      btn.textContent = box.hidden ? '⚙️ 더보기' : '⚙️ 접기';
     }));
 
     $$('[data-live-assign]').forEach(sel => sel.addEventListener('change', async () => {
@@ -8760,7 +8856,7 @@
       state = loadState();
       session = null;
       resetApply();
-      myTab = 'dashboard'; adminTab = 'payments'; adminSettleMonth = ''; makeupMode = false; bookingDate = null; teacherTab = 'today';
+      myTab = 'dashboard'; adminTab = 'payments'; adminLandingTab = ''; adminFocus = false; adminSettleMonth = ''; makeupMode = false; bookingDate = null; teacherTab = 'today';
       updateHeader();
       location.hash = '#/home';
       router();
@@ -8780,12 +8876,16 @@
     }
   }
 
-  /* QR·링크로 바로 열기 — ?modal=leveltest 또는 ?leveltest=1 로 들어오면
-     페이지가 뜬 뒤 무료 레벨테스트 신청 모달을 바로 열어 줍니다(국문·영문 공통). */
+  /* QR·링크로 바로 열기
+     · ?modal=leveltest 또는 ?leveltest=1 — 무료 레벨테스트 신청 모달을 바로 엽니다(국문·영문 공통).
+     · ?modal=admin&tab=teachers — 새 강사 등록 알림 메일의 [강사 리스트에서 바로 승인] 링크.
+       홈 화면에 머물지 않고 관리자 강사 리스트(사진·이름·경력 + [✅ 승인])로 들어가며,
+       관리자 인증이 없으면 PIN 입력창을 먼저 띄우고, 입력 직후 그 리스트가 바로 열립니다. */
   function openFromQuery() {
     let q;
     try { q = new URLSearchParams(location.search); } catch (e) { return; }
     const modal = String(q.get('modal') || '').toLowerCase();
+    if (modal === 'admin' || modal === 'teachers') { openAdminDeepLink(q); return; }
     const wantLevelTest = modal === 'leveltest' || modal === 'level-test' || String(q.get('leveltest') || '') === '1';
     if (!wantLevelTest) return;
     /* 초대 링크(?invite=…#/teacher)처럼 다른 화면을 여는 값과 겹치면 그쪽을 먼저 둡니다. */
@@ -8793,6 +8893,42 @@
     setTimeout(() => {
       if ($('#modal-root .modal')) return;   // 이미 다른 창이 떠 있으면 그대로 둡니다
       openLevelTest();
+    }, 300);
+  }
+
+  /* 관리자 직행 링크 — tab=teachers(또는 modal=teachers)면 강사 리스트 탭으로. */
+  function adminDeepLinkTab(q) {
+    const tab = String(q.get('tab') || '').toLowerCase();
+    if (['teachers', 'teacher', 'live', 'roster'].indexOf(tab) >= 0) return 'live';
+    return String(q.get('modal') || '').toLowerCase() === 'teachers' ? 'live' : '';
+  }
+
+  /* 주소창의 modal·tab 은 한 번 쓰고 지웁니다 — 새로고침해도 PIN 창이 또 뜨지 않게. */
+  function clearDeepLinkQuery() {
+    try {
+      const url = new URL(location.href);
+      url.searchParams.delete('modal');
+      url.searchParams.delete('tab');
+      history.replaceState(null, '', url.pathname + (url.search || '') + url.hash);
+    } catch (e) { /* ignore */ }
+  }
+
+  function openAdminDeepLink(q) {
+    const tab = adminDeepLinkTab(q);
+    clearDeepLinkQuery();
+    adminLandingTab = tab;
+    adminFocus = !!tab;
+    if (session && session.role === 'admin') {
+      if (tab) adminTab = tab;
+      adminLandingTab = '';
+      location.hash = '#/admin';
+      if (currentRoute() === 'admin') router();
+      return;
+    }
+    /* 관리자 인증이 없으면 PIN 입력창을 바로 띄웁니다 — 입력 직후 강사 리스트가 열립니다. */
+    setTimeout(() => {
+      if ($('#modal-root .modal')) return;
+      openLogin('admin');
     }, 300);
   }
 

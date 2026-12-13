@@ -32,7 +32,7 @@ var PROP_INVITE = 'INVITE_CODE';       // 지인 강사가 스스로 등록할 �
 var DEFAULT_INVITE_CODE = 'SHAON1900';
 var ADMIN_PIN = '1900';          // 관리자 비밀번호 (config.js 의 adminPin 과 같게 유지)
 var ROOM_PREFIX = 'shaon';
-var VERSION = '2026-12-13-live-10';
+var VERSION = '2026-12-13-live-11';
 /* 무료 레벨테스트 신청 알림 메일 받는 곳 — 대표님 지시(2026-12-12) */
 var LEVELTEST_NOTIFY_TO = '4tutors2@gmail.com';
 /* 새 강사 등록(승인 대기) 알림·승인 안내 메일 — 대표님 지시(2026-12-13) */
@@ -47,6 +47,9 @@ var MAIL_TAG = {
   lesson: '[샤온 수업]'
 };
 var SITE_URL = 'https://shaonenglish.github.io/shaon-english/';
+/* 새 강사 알림 메일의 바로가기 — 홈 화면을 거치지 않고 관리자 PIN → 강사 리스트(사진·이름·경력·[승인])로
+   바로 들어갑니다(2026-12-13 대표님: "강사승인메일와서 들어가니 그냥저거뜨는데 / 바로 강사리스트"). */
+var ADMIN_TEACHERS_URL = SITE_URL + '?modal=admin&tab=teachers';
 var KAKAO_CHAT_URL = 'https://pf.kakao.com/_WTkxmX/chat';   // 카카오톡 1:1 채널(문의·일정 변경)
 var BRAND = { ko: '샤온잉글리쉬', en: 'ShaOn English', email: '4tutors@kakao.com' };
 /* 와우파닉스 종이책 — 쿠팡 판매 링크 (config.js 의 bookstore.coupang 과 같은 주소)
@@ -64,8 +67,9 @@ var SHEETS = {
     'standby', 'pin', 'approved', 'activeCount', 'createdAt',
     'login', 'kakaoId', 'availabilityJson', 'place', 'note', 'updatedAt', 'phone',
     /* 첫화면 Best Teacher 카드 — 사진(작게 압축한 data URL 또는 주소) · 강점 · 노출 여부
-       appeal — 자기어필(여러 줄). 강사가 직접 쓴 소개로 첫화면 상세창에 그대로 나옵니다. */
-    'photo', 'strengths', 'featuredOnHome', 'appeal'
+       appeal — 자기어필(여러 줄). 강사가 직접 쓴 소개로 첫화면 상세창에 그대로 나옵니다.
+       career — 경력 연수(‘8년’처럼 강사가 적은 그대로). 관리자 강사 리스트 카드에 표시합니다. */
+    'photo', 'strengths', 'featuredOnHome', 'appeal', 'career'
   ],
   Bookings: [
     'bookingId', 'studentName', 'studentContact', 'studentPin', 'program', 'duration', 'days', 'time',
@@ -862,8 +866,8 @@ function subjectNames_(list) {
   }).join(' · ') || '(없음)';
 }
 
-function sendNoticeMail_(to, subject, text, bodyHtml, btnText, cc) {
-  var mailOpts = { htmlBody: mailShell_(subject, bodyHtml, btnText), name: BRAND.ko, replyTo: BRAND.email };
+function sendNoticeMail_(to, subject, text, bodyHtml, btnText, cc, href) {
+  var mailOpts = { htmlBody: mailShell_(subject, bodyHtml, btnText, href), name: BRAND.ko, replyTo: BRAND.email };
   if (cc) mailOpts.cc = cc;
   var firstErr = null;
   try {
@@ -891,12 +895,14 @@ function teacherPendingMail_(row, av) {
     var phone = String(row.phone || '');
     var appeal = String(row.appeal || '').slice(0, 1200);
     var strengths = String(row.strengths || '');
+    var career = String(row.career || '');
     var at = Utilities.formatDate(new Date(String(row.createdAt || nowIso_())), 'Asia/Seoul', 'yyyy-MM-dd HH:mm');
     var subject = MAIL_TAG.reg + ' 새 강사 등록 대기 — ' + name + ' (' + String(row.teacherId || '') + ')';
     var rows = [
       ['이름', name],
       ['강사 ID', login],
       ['트랙', typeName],
+      ['경력', career || '(없음)'],
       ['가능 요일·시간 (KST)', when],
       ['분야', subjects],
       ['강점', strengths || '(없음)'],
@@ -907,7 +913,8 @@ function teacherPendingMail_(row, av) {
       ['상태', '승인 대기 (홈페이지·시간표에 아직 노출되지 않음)']
     ];
     var text = subject + '\n\n' + rows.map(function (r) { return '· ' + r[0] + ': ' + r[1]; }).join('\n') +
-      '\n\n관리자 화면(🧑‍🏫 강사 등재·대기)에서 [✅ 승인]을 누르면 홈페이지·시간표에 바로 노출되고, 수업용 교재와 파닉스 수업가이드가 함께 열립니다.\n' + SITE_URL;
+      '\n\n아래 링크를 누르면 이 강사의 카드가 바로 열립니다. 카드의 [✅ 승인]만 누르면 홈페이지·시간표에 노출되고, 수업용 교재와 파닉스 수업가이드가 함께 열립니다.\n' +
+      '관리자 강사 리스트: ' + ADMIN_TEACHERS_URL;
     var bodyHtml = '<p style="margin:0 0 12px">샤온잉글리쉬에 <b>새 강사가 등록 대기</b>로 들어왔습니다.</p>' +
       '<table style="width:100%;border-collapse:collapse;font-size:14px">' +
       rows.map(function (r) {
@@ -915,8 +922,11 @@ function teacherPendingMail_(row, av) {
           esc_(r[0]) + '</th><td style="padding:7px 0;color:#1c2740;border-bottom:1px solid #eef2f8">' +
           esc_(r[1]).split('\n').join('<br />') + '</td></tr>';
       }).join('') + '</table>' +
-      '<p style="margin:16px 0 0;color:#41506b">관리자 화면 → <b>🧑‍🏫 강사 등재·대기</b>에서 <b>[✅ 승인]</b>을 누르면 홈페이지 Best Teacher·시간표에 바로 노출되고, 그 강사의 수업용 교재(와우파닉스 1~5권)와 파닉스 수업가이드가 함께 열립니다.</p>';
-    return sendNoticeMail_(TEACHER_NOTIFY_TO, subject, text, bodyHtml, '관리자 화면 열기', NOTIFY_CC);
+      '<div style="margin:16px 0 0;background:#f6f8fc;border-radius:12px;padding:13px 15px;color:#41506b">' +
+      '<b style="color:#0f2547">아래 링크 = 이 강사의 카드가 있는 관리자 강사 리스트</b><br />' +
+      '<a href="' + ADMIN_TEACHERS_URL + '" style="color:#1d4f91;font-weight:700;word-break:break-all">' + ADMIN_TEACHERS_URL + '</a><br />' +
+      '<span style="font-size:12.5px">관리자 비밀번호를 한 번 넣으면 바로 강사 리스트(사진·이름·경력)가 뜨고, 카드의 <b>[✅ 승인]</b>만 누르면 홈페이지 Best Teacher·시간표에 노출되고 그 강사의 수업용 교재(와우파닉스 1~5권)와 파닉스 수업가이드가 함께 열립니다.</span></div>';
+    return sendNoticeMail_(TEACHER_NOTIFY_TO, subject, text, bodyHtml, '강사 리스트에서 바로 승인', NOTIFY_CC, ADMIN_TEACHERS_URL);
   } catch (err) {
     return { sent: false, reason: 'mail', error: String((err && err.message) || err) };
   }
@@ -1335,6 +1345,7 @@ function teacherView_(t) {
     photo: String(t.photo || ''),
     strengths: String(t.strengths || ''),
     appeal: String(t.appeal || ''),
+    career: String(t.career || ''),
     featuredOnHome: featuredFlag_(t),
     place: t.place || '',
     createdAt: t.createdAt || ''
@@ -1436,6 +1447,7 @@ function setTeacherProfile_(p) {
   }
   if (p.strengths !== undefined) patch.strengths = String(p.strengths || '').slice(0, 160);
   if (p.appeal !== undefined) patch.appeal = appealOf_(p.appeal);
+  if (p.career !== undefined) patch.career = String(p.career || '').slice(0, 40);
   /* 메신저 ID — 카카오톡과 LINE 을 한 칸에 함께 적을 수 있습니다(예: Kakao: myid / LINE: myline). */
   if (p.kakaoId !== undefined) patch.kakaoId = String(p.kakaoId || '').slice(0, 60);
   if (p.phone !== undefined) patch.phone = String(p.phone || '').slice(0, 30);
@@ -1678,15 +1690,17 @@ function coupangBlock_(ko) {
     '<p style="margin:8px 0 0;color:#7a859c;font-size:12px">' + (ko ? '쿠팡에서 ‘와우파닉스’로 검색하셔도 됩니다.' : 'You can also search “와우파닉스” in Coupang.') + '</p></div>';
 }
 
-/* 공통 메일 틀 — 네이비·골드 */
-function mailShell_(title, bodyHtml, btnText) {
+/* 공통 메일 틀 — 네이비·골드
+   href 를 주면 단추가 그 주소로 갑니다(새 강사 알림은 관리자 강사 리스트 직행 링크). */
+function mailShell_(title, bodyHtml, btnText, href) {
+  var link = String(href || SITE_URL);
   return '<div style="margin:0;padding:0;background:#eef2f9">' +
     '<div style="max-width:560px;margin:0 auto;padding:28px 18px;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif">' +
     '<div style="background:#0f2547;border-radius:16px 16px 0 0;padding:22px 24px;color:#fff">' +
     '<div style="font-size:12px;letter-spacing:.18em;color:#d9b566;font-weight:700">SHAON ENGLISH</div>' +
     '<div style="font-size:19px;font-weight:800;margin-top:6px">' + esc_(title) + '</div></div>' +
     '<div style="background:#fff;padding:24px;border-radius:0 0 16px 16px;color:#1c2740;font-size:15px;line-height:1.7">' + bodyHtml +
-    '<div style="margin:22px 0 4px"><a href="' + SITE_URL + '" style="display:inline-block;background:#ff5a3c;color:#fff;text-decoration:none;font-weight:800;padding:12px 20px;border-radius:10px">' + esc_(btnText) + ' →</a></div>' +
+    '<div style="margin:22px 0 4px"><a href="' + link + '" style="display:inline-block;background:#ff5a3c;color:#fff;text-decoration:none;font-weight:800;padding:12px 20px;border-radius:10px">' + esc_(btnText) + ' →</a></div>' +
     '<div style="margin-top:18px;padding-top:14px;border-top:1px solid #e6ebf3;color:#7a859c;font-size:12px">' + BRAND.ko + ' · ' + BRAND.en + ' · ' + BRAND.email + '</div>' +
     '</div></div></div>';
 }
@@ -2059,6 +2073,7 @@ function inviteRegisterTeacher_(p) {
       photo: String(p.photo || '').slice(0, PHOTO_LIMIT),
       strengths: String(p.strengths || '').slice(0, 160),
       appeal: appealOf_(p.appeal),
+      career: String(p.career || '').slice(0, 40),
       featuredOnHome: 'TRUE'
     };
     append_('Teachers', row);
@@ -2111,6 +2126,7 @@ function adminState_(p) {
       return {
         teacherId: t.teacherId, name: t.name, login: t.login, type: t.type,
         email: t.email || '', phone: t.phone || '', kakaoId: t.kakaoId || '',
+        career: t.career || '', strengths: t.strengths || '',
         subjects: t.subjects || [], availableDays: t.availableDays || [], availableSlots: t.availableSlots || [],
         createdAt: t.createdAt || '', approved: false
       };
@@ -2182,6 +2198,7 @@ function adminRegisterTeacher_(p) {
       photo: String(p.photo || '').slice(0, PHOTO_LIMIT),
       strengths: String(p.strengths || '').slice(0, 160),
       appeal: appealOf_(p.appeal),
+      career: String(p.career || '').slice(0, 40),
       featuredOnHome: 'TRUE'
     };
     append_('Teachers', row);
@@ -2226,6 +2243,7 @@ function adminUpdateTeacher_(p) {
   }
   if (p.strengths !== undefined) patch.strengths = String(p.strengths || '').slice(0, 160);
   if (p.appeal !== undefined) patch.appeal = appealOf_(p.appeal);
+  if (p.career !== undefined) patch.career = String(p.career || '').slice(0, 40);
   if (p.featuredOnHome !== undefined) patch.featuredOnHome = featuredFlag_({ featuredOnHome: p.featuredOnHome, approved: true }) ? 'TRUE' : 'FALSE';
   if (p.availability && typeof p.availability === 'object') {
     var av = {};
