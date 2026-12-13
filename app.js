@@ -9409,7 +9409,7 @@
         <div class="tcard-meta">
           <span><span class="k">${L('분야', 'Subjects')}</span> ${esc(subjects || '-')}</span>
           <span><span class="k">${L('가능', 'Hours')}</span> ${esc(adminTeacherWhen(t))} <span class="k">KST</span></span>
-          <span class="live-pill ${t.standby === 'ON' ? '' : 'off'}"><span class="dot"></span>${esc(t.standby || 'OFF')}</span>
+          <button type="button" class="live-pill live-pill-btn ${t.standby === 'ON' ? '' : 'off'}" data-live-toggle-standby="${id}" data-standby="${esc(t.standby || 'OFF')}" title="${L('눌러서 대기 ON/OFF를 바꿉니다', 'Tap to switch standby ON/OFF')}" aria-label="${L('대기 상태 바꾸기', 'Toggle standby')}"><span class="dot"></span>${t.standby === 'ON' ? L('대기 ON', 'Standby ON') : L('대기 OFF', 'Standby OFF')}<i class="pill-ico" aria-hidden="true">↻</i></button>
           <span><span class="k">${L('배정', 'Classes')}</span> ${t.activeCount || 0}${L('건', '')}</span>
         </div>
         <div class="tcard-more" hidden>
@@ -9451,7 +9451,7 @@
 
     /* 강사 카드 패널 — 메일 링크로 들어오면 맨 위에, 평소에는 명부 자리에 둡니다. */
     const rosterPanel = `<div class="panel" style="margin-bottom:16px">
-        <div class="panel-head"><div><h2>🧑‍🏫 강사 등재 · 대기</h2><p>사진·이름·경력을 한눈에 보고, 초대코드로 들어온 강사는 <b>[✅ 승인]</b>만 누르면 홈페이지·시간표에 바로 나오고 수업용 교재가 열립니다. [대기 ON/OFF]·첫화면 노출은 카드의 <b>⚙️ 더보기</b>에 있습니다.</p></div></div>
+        <div class="panel-head"><div><h2>🧑‍🏫 강사 등재 · 대기</h2><p>사진·이름·경력을 한눈에 보고, 초대코드로 들어온 강사는 <b>[✅ 승인]</b>만 누르면 홈페이지·시간표에 바로 나오고 수업용 교재가 열립니다. 카드의 <b>● 대기 ON/OFF</b> 배지를 <b>직접 눌러</b> 바로 바꿀 수 있고, 첫화면 노출은 <b>⚙️ 더보기</b>에 있습니다.</p></div></div>
         <div class="panel-pad" style="padding-top:12px" id="live-roster">
           ${teachers.length ? `
             ${pendingCards.length ? `<div class="tcard-callout">⏳ <b>승인 대기 ${pendingCards.length}명</b> — 아래 카드에서 <b>[✅ 승인]</b>만 누르면 됩니다.</div>` : ''}

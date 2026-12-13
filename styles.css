@@ -1216,6 +1216,14 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px;min-width:720px}
 /* 실시간(백엔드) 화면 */
 .live-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 800; color: #0b7a4b; background: #e7f7ee; border: 1px solid #bfe8d2; padding: 3px 9px; border-radius: 999px; }
 .live-pill.off { color: #8a5a00; background: #fff5e0; border-color: #f4dfae; }
+/* 관리자 강사 카드 — ● 대기 배지를 눌러 바로 ON/OFF (2026-12-13) */
+.live-pill-btn { cursor: pointer; font-family: inherit; line-height: 1.2; min-height: 30px; padding: 5px 11px; box-shadow: 0 1px 2px rgba(20,30,60,.06); transition: transform .12s ease, background .15s ease, box-shadow .15s ease; -webkit-tap-highlight-color: transparent; }
+.live-pill-btn .pill-ico { font-style: normal; font-size: 11px; opacity: .55; margin-left: 1px; }
+.live-pill-btn:hover { background: #d9f3e4; box-shadow: 0 3px 10px rgba(20,30,60,.12); }
+.live-pill-btn.off:hover { background: #ffeccb; }
+.live-pill-btn:active { transform: scale(.96); }
+.live-pill-btn:disabled { opacity: .6; cursor: progress; }
+.live-pill-btn:focus-visible { outline: 3px solid rgba(29,79,145,.35); outline-offset: 2px; }
 .live-pill .dot { width: 7px; height: 7px; border-radius: 50%; background: #12b76a; box-shadow: 0 0 0 3px rgba(18,183,106,.18); }
 .live-pill.off .dot { background: #d29a1e; box-shadow: none; }
 .standby-card { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
@@ -1701,11 +1709,15 @@ button.bt-more:hover{text-decoration:underline}
 /* ====================================================================== */
 .btn-kakao{background:#fee500;color:#191919;border:0;font-weight:800;box-shadow:0 6px 16px rgba(254,229,0,.32)}
 .btn-kakao:hover{background:#ffeb3b;color:#191919}
-.kakao-fab{position:fixed;right:18px;bottom:18px;z-index:110;display:inline-flex;align-items:center;gap:8px;background:#fee500;color:#191919;font-weight:800;border-radius:999px;padding:11px 16px 11px 13px;box-shadow:0 12px 28px rgba(20,30,60,.26);text-decoration:none;font-size:14px;letter-spacing:-.01em}
+.kakao-fab{position:fixed;right:20px;bottom:18px;z-index:110;display:inline-flex;align-items:center;gap:8px;background:#fee500;color:#191919;font-weight:800;border-radius:999px;padding:11px 16px 11px 13px;box-shadow:0 12px 28px rgba(20,30,60,.26);text-decoration:none;font-size:14px;letter-spacing:-.01em;max-width:calc(100vw - 32px);white-space:nowrap}
 .kakao-fab .kf-ico{font-size:17px;line-height:1}
 .kakao-fab::after{content:"";position:absolute;inset:-5px;border-radius:999px;border:2px solid rgba(254,229,0,.6);animation:kfPulse 2.6s ease-out infinite;pointer-events:none}
 @keyframes kfPulse{0%{opacity:.85;transform:scale(.98)}70%{opacity:0;transform:scale(1.12)}100%{opacity:0}}
-@media (max-width:820px){.kakao-fab{right:12px;bottom:calc(74px + env(safe-area-inset-bottom,0px));padding:10px 14px;font-size:13.5px}}
+@media (max-width:820px){
+  /* 모바일 — 화면 오른쪽·아래 끝에 붙지 않고 여백을 두어 잘리지 않게 (2026-12-13) */
+  .kakao-fab{right:max(16px, env(safe-area-inset-right,0px));bottom:calc(80px + env(safe-area-inset-bottom,0px));padding:10px 15px;font-size:13.5px;max-width:calc(100vw - 32px)}
+  .kakao-fab::after{inset:-3px}
+}
 
 .track-closed{display:flex;gap:14px;align-items:center;flex-wrap:wrap;background:linear-gradient(135deg,#fff8e8,#fffdf7);border:1px solid #f2dfb0;border-radius:16px;padding:16px 18px;margin:14px 0}
 .tc-ico{font-size:22px;background:#fff4d0;border-radius:12px;padding:8px 10px;line-height:1}
