@@ -4448,7 +4448,9 @@
         if (status) status.textContent = isEn() ? `Page ${n} of ${doc.numPages}` : `${n} / ${doc.numPages}쪽`;
         await new Promise(r => setTimeout(r, 0));
       }
-      if (status && wrap.isConnected) status.textContent = L(`전체 ${doc.numPages}쪽 · 넘겨 보실 수 있습니다.`, `All ${doc.numPages} pages — scroll to read.`);
+      if (status && wrap.isConnected) status.textContent = doc.numPages === 1
+        ? L('전체 1쪽 · 넘겨 보실 수 있습니다.', '1 page — scroll to read.')
+        : L(`전체 ${doc.numPages}쪽 · 넘겨 보실 수 있습니다.`, `All ${doc.numPages} pages — scroll to read.`);
     } catch (err) {
       fail(err);
     }
