@@ -3625,7 +3625,7 @@
 
   /* 수업방 위에 교재 뷰어를 겹쳐 엽니다 — 화상 연결은 끊기지 않습니다. */
   function openRoomTextbooks(e, role) {
-    const mine = assignedBooks(e);
+    const mine = assignedBooks(e).map(b => teachingBook(b.id)).filter(Boolean);
     const list = mine.length ? mine : TEACHING_BOOKS;
     const openBook = book => openTeachingBook(book, {
       role: role === 'student' ? 'student' : 'teacher',
