@@ -15,7 +15,7 @@ var PROP_INVITE = 'INVITE_CODE';       // 지인 강사가 스스로 등록할 �
 var DEFAULT_INVITE_CODE = 'SHAON1900';
 var ADMIN_PIN = '1900';          // 관리자 비밀번호 (config.js 의 adminPin 과 같게 유지)
 var ROOM_PREFIX = 'shaon';
-var VERSION = '2026-12-13-live-12';
+var VERSION = '2026-12-13-live-13';
 
 var LEVELTEST_NOTIFY_TO = '4tutors2@gmail.com';
 
@@ -47,7 +47,9 @@ Teachers: [
 'standby', 'pin', 'approved', 'activeCount', 'createdAt',
 'login', 'kakaoId', 'availabilityJson', 'place', 'note', 'updatedAt', 'phone',
 
-'photo', 'strengths', 'featuredOnHome', 'appeal', 'career'
+'photo', 'strengths', 'featuredOnHome', 'appeal', 'career',
+
+'payoutMethod', 'payoutAccount', 'payoutHolder'
 ],
 Bookings: [
 'bookingId', 'studentName', 'studentContact', 'studentPin', 'program', 'duration', 'days', 'time',
@@ -207,13 +209,8 @@ if (!last) return [];
 return sh.getRange(1, 1, 1, last).getValues()[0].map(String);
 }
 
-function pinColumn_(sh) {
-var head = headerOf_(sh);
-for (var i = 0; i < head.length; i++) { if (String(head[i]).trim() === 'pin') return i + 1; }
-return 0;
-}
-function pinCellAsText_(sh, rowIndex) {
-var col = pinColumn_(sh);
+function textCell_(sh, name, rowIndex) {
+var col = headerOf_(sh).indexOf(name) + 1;
 if (!col) return;
 try {
 if (rowIndex && rowIndex > 1) sh.getRange(rowIndex, col).setNumberFormat('@');
@@ -252,7 +249,8 @@ var v = obj[h];
 return (v === undefined || v === null) ? '' : v;
 });
 
-if (obj && obj.pin !== undefined) pinCellAsText_(sh, sh.getLastRow() + 1);
+if (obj && obj.pin !== undefined) textCell_(sh, 'pin', sh.getLastRow() + 1);
+if (obj && obj.payoutAccount !== undefined) textCell_(sh, 'payoutAccount', sh.getLastRow() + 1);
 sh.appendRow(row);
 return obj;
 }
@@ -269,7 +267,8 @@ head.forEach(function (h) { merged[h] = hit[h]; });
 Object.keys(patch).forEach(function (k) { if (head.indexOf(k) >= 0) merged[k] = patch[k]; });
 merged.updatedAt = nowIso_();
 
-if (patch && patch.pin !== undefined) pinCellAsText_(sh, hit._row);
+if (patch && patch.pin !== undefined) textCell_(sh, 'pin', hit._row);
+if (patch && patch.payoutAccount !== undefined) textCell_(sh, 'payoutAccount', hit._row);
 sh.getRange(hit._row, 1, 1, head.length).setValues([head.map(function (h) { return merged[h]; })]);
 return merged;
 }
@@ -351,6 +350,19 @@ days.forEach(function (wd) { out[String(wd)] = slots.slice(); });
 return out;
 }
 
+function availCols_(a) {
+var av = {}, slots = {}, days = [];
+Object.keys(a || {}).forEach(function (wd) {
+var s = (a[wd] || []).map(String).filter(Boolean);
+if (s.length) { av[String(wd)] = s; days.push(Number(wd)); s.forEach(function (x) { slots[x] = 1; }); }
+});
+return {
+availabilityJson: JSON.stringify(av),
+availableDays: days.sort(function (x, y) { return x - y; }).join(','),
+availableSlots: Object.keys(slots).sort(function (x, y) { return toMin_(x) - toMin_(y); }).join(',')
+};
+}
+
 function availAt_(t, weekday, time, minutes) {
 var av = availabilityOf_(t);
 var slots = av[String(weekday)] || [];
@@ -396,6 +408,33 @@ return out;
 
 var APPEAL_LIMIT = 1200;
 function appealOf_(v) { return String(v == null ? '' : v).slice(0, APPEAL_LIMIT); }
+
+var PAYOUT_METHODS = ['GCash', 'Maya', 'BDO', 'BPI', 'Metrobank', 'UnionBank'];
+function payoutMethodOf_(v) {
+var s = String(v == null ? '' : v).trim().toLowerCase(), m = '';
+for (var i = 0; i < PAYOUT_METHODS.length; i++) if (PAYOUT_METHODS[i].toLowerCase() === s) m = PAYOUT_METHODS[i];
+return m;
+}
+function isWallet_(m) { return m === 'GCash' || m === 'Maya'; }
+
+function payoutOf_(t) {
+var m = payoutMethodOf_(t && t.payoutMethod);
+var a = String((t && t.payoutAccount) || '').replace(/[^0-9]/g, '').slice(0, 24);
+if (isWallet_(m) && a.length === 10 && a.charAt(0) === '9') a = '0' + a;
+var h = String((t && t.payoutHolder) || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+return { payoutMethod: m, payoutAccount: a, payoutHolder: h };
+}
+
+function payoutPatch_(p) {
+if (p.payoutMethod === undefined && p.payoutAccount === undefined && p.payoutHolder === undefined) return null;
+var v = payoutOf_(p), m = v.payoutMethod, a = v.payoutAccount;
+if (!m && !a && !v.payoutHolder) return { patch: v };
+if (!m) return { error: 'payout_method' };
+if (isWallet_(m)) { if (!/^09[0-9]{9}$/.test(a)) return { error: 'payout_account' }; }
+else if (a.length < 6 || a.length > 20) return { error: 'payout_account' };
+if (!/[A-Za-z]/.test(v.payoutHolder)) return { error: 'payout_holder' };
+return { patch: v };
+}
 
 function featuredFlag_(t) {
 var raw = t && t.featuredOnHome;
@@ -1230,6 +1269,7 @@ return null;
 }
 
 function teacherView_(t) {
+var pv = payoutOf_(t);
 return {
 teacherId: t.teacherId,
 name: t.name,
@@ -1251,7 +1291,11 @@ appeal: String(t.appeal || ''),
 career: String(t.career || ''),
 featuredOnHome: featuredFlag_(t),
 place: t.place || '',
-createdAt: t.createdAt || ''
+createdAt: t.createdAt || '',
+
+payoutMethod: pv.payoutMethod,
+payoutAccount: pv.payoutAccount,
+payoutHolder: pv.payoutHolder
 };
 }
 
@@ -1351,23 +1395,17 @@ if (p.kakaoId !== undefined) patch.kakaoId = String(p.kakaoId || '').slice(0, 60
 if (p.phone !== undefined) patch.phone = String(p.phone || '').slice(0, 30);
 if (p.place !== undefined) patch.place = String(p.place || '').slice(0, 60);
 
+var pv = payoutPatch_(p);
+if (pv && pv.error) return { ok: false, error: pv.error };
+if (pv && pv.patch) Object.assign(patch, pv.patch);
+
 if (p.name !== undefined) {
 var newName = String(p.name === null ? '' : p.name).replace(/\s+/g, ' ').trim();
 if (!newName) return { ok: false, error: 'name_empty', message: '표시 이름을 입력해 주세요.' };
 if (newName.length > 60) return { ok: false, error: 'name_too_long', message: '표시 이름은 60자까지 쓸 수 있습니다.' };
 patch.name = newName;
 }
-if (p.availability && typeof p.availability === 'object') {
-var av = {};
-var allSlots = {};
-Object.keys(p.availability).forEach(function (wd) {
-var slots = (p.availability[wd] || []).map(String).filter(Boolean);
-if (slots.length) { av[String(wd)] = slots; slots.forEach(function (s) { allSlots[s] = 1; }); }
-});
-patch.availabilityJson = JSON.stringify(av);
-patch.availableDays = Object.keys(av).map(Number).sort(function (a, b) { return a - b; }).join(',');
-patch.availableSlots = Object.keys(allSlots).sort(function (a, b) { return toMin_(a) - toMin_(b); }).join(',');
-}
+if (p.availability && typeof p.availability === 'object') Object.assign(patch, availCols_(p.availability));
 var saved = updateById_('Teachers', 'teacherId', t.teacherId, patch) || t;
 return { ok: true, teacher: teacherView_(saved) };
 }
@@ -1409,19 +1447,7 @@ var t = findTeacherByLogin_(p.login, p.pin);
 if (!t) return { ok: false, error: 'login_or_pin' };
 if (!isTrue_(t.approved)) return { ok: false, error: 'not_approved' };
 var patch = { updatedAt: nowIso_() };
-if (p.availability && typeof p.availability === 'object') {
-var av = {};
-var days = [];
-var allSlots = {};
-Object.keys(p.availability).forEach(function (wd) {
-var slots = (p.availability[wd] || []).map(String).filter(Boolean);
-if (slots.length) { av[String(wd)] = slots; days.push(Number(wd)); }
-slots.forEach(function (s) { allSlots[s] = 1; });
-});
-patch.availabilityJson = JSON.stringify(av);
-patch.availableDays = days.sort(function (a, b) { return a - b; }).join(',');
-patch.availableSlots = Object.keys(allSlots).sort(function (a, b) { return toMin_(a) - toMin_(b); }).join(',');
-}
+if (p.availability && typeof p.availability === 'object') Object.assign(patch, availCols_(p.availability));
 if (p.availableDays) patch.availableDays = list_(p.availableDays).join(',');
 if (p.availableSlots) patch.availableSlots = list_(p.availableSlots).join(',');
 if (p.subjects) patch.subjects = list_(p.subjects).join(',');
@@ -1888,15 +1914,7 @@ var rows = readRows_('Teachers');
 var dup = rows.filter(function (t) { return String(t.login || '').toLowerCase() === login; });
 if (dup.length) return { ok: false, error: 'login already used', message: '이미 쓰고 있는 강사 ID입니다.' };
 
-var av = {};
-if (p.availability && typeof p.availability === 'object') {
-Object.keys(p.availability).forEach(function (wd) {
-var slots = (p.availability[wd] || []).map(String).filter(Boolean);
-if (slots.length) av[String(wd)] = slots;
-});
-}
-var allSlots = {};
-Object.keys(av).forEach(function (wd) { av[wd].forEach(function (s) { allSlots[s] = 1; }); });
+var cols = availCols_(p.availability);
 
 var teacherId = 'T' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMddHHmmss');
 var row = {
@@ -1906,8 +1924,8 @@ name: name,
 email: String(p.email || '').trim().slice(0, 120),
 type: p.type || 'ph',
 subjects: list_(p.subjects).join(','),
-availableDays: Object.keys(av).map(Number).sort(function (a, b) { return a - b; }).join(','),
-availableSlots: Object.keys(allSlots).sort(function (a, b) { return toMin_(a) - toMin_(b); }).join(','),
+availableDays: cols.availableDays,
+availableSlots: cols.availableSlots,
 standby: isOn_(p.standby === undefined ? 'ON' : p.standby) ? 'ON' : 'OFF',
 pin: pin,
 approved: false,
@@ -1916,7 +1934,7 @@ createdAt: nowIso_(),
 login: login,
 kakaoId: String(p.kakaoId || '').slice(0, 60),
 phone: String(p.phone || '').slice(0, 30),
-availabilityJson: JSON.stringify(av),
+availabilityJson: cols.availabilityJson,
 place: p.place || '',
 note: '초대코드로 직접 등록 — 원장님 승인 대기',
 updatedAt: nowIso_(),
@@ -1929,7 +1947,7 @@ featuredOnHome: 'TRUE'
 append_('Teachers', row);
 var v = teacherView_(row);
 
-var notified = teacherPendingMail_(row, av);
+var notified = teacherPendingMail_(row, availabilityOf_(row));
 return {
 ok: true, pending: true, teacher: v, notify: notified,
 message: '초대코드 확인 — 강사 등록을 접수했습니다. 원장님 승인 후 홈페이지와 시간표에 노출됩니다.'
@@ -2012,17 +2030,12 @@ if (dup.length) return { ok: false, error: 'login already used' };
 
 var av = {};
 if (p.availability && typeof p.availability === 'object') {
-Object.keys(p.availability).forEach(function (wd) {
-var slots = (p.availability[wd] || []).map(String).filter(Boolean);
-if (slots.length) av[String(wd)] = slots;
-});
+Object.keys(p.availability).forEach(function (wd) { av[String(wd)] = (p.availability[wd] || []).map(String).filter(Boolean); });
 } else {
-var days = list_(p.availableDays).map(Number);
 var slots = list_(p.availableSlots);
-days.forEach(function (d) { av[String(d)] = slots.slice(); });
+list_(p.availableDays).forEach(function (d) { av[String(d)] = slots.slice(); });
 }
-var allSlots = {};
-Object.keys(av).forEach(function (wd) { av[wd].forEach(function (s) { allSlots[s] = 1; }); });
+var cols = availCols_(av);
 
 var teacherId = 'T' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMddHHmmss');
 var row = {
@@ -2031,8 +2044,8 @@ name: name,
 email: p.email || '',
 type: p.type || 'ph',
 subjects: list_(p.subjects).join(','),
-availableDays: Object.keys(av).map(Number).sort(function (a, b) { return a - b; }).join(','),
-availableSlots: Object.keys(allSlots).sort(function (a, b) { return toMin_(a) - toMin_(b); }).join(','),
+availableDays: cols.availableDays,
+availableSlots: cols.availableSlots,
 standby: isOn_(p.standby) ? 'ON' : 'OFF',
 pin: pin,
 approved: true,
@@ -2040,7 +2053,7 @@ activeCount: 0,
 createdAt: nowIso_(),
 login: login,
 kakaoId: String(p.kakaoId || '').slice(0, 60),
-availabilityJson: JSON.stringify(av),
+availabilityJson: cols.availabilityJson,
 place: p.place || '',
 note: p.note || '',
 updatedAt: nowIso_(),
@@ -2085,6 +2098,9 @@ patch.login = login;
 }
 if (p.kakaoId !== undefined) patch.kakaoId = String(p.kakaoId);
 if (p.place !== undefined) patch.place = String(p.place);
+var pv = payoutPatch_(p);
+if (pv && pv.error) return { ok: false, error: pv.error };
+if (pv && pv.patch) Object.assign(patch, pv.patch);
 if (p.note !== undefined) patch.note = String(p.note);
 if (p.photo !== undefined) {
 var photo = String(p.photo || '').trim();
@@ -2095,17 +2111,7 @@ if (p.strengths !== undefined) patch.strengths = String(p.strengths || '').slice
 if (p.appeal !== undefined) patch.appeal = appealOf_(p.appeal);
 if (p.career !== undefined) patch.career = String(p.career || '').slice(0, 40);
 if (p.featuredOnHome !== undefined) patch.featuredOnHome = featuredFlag_({ featuredOnHome: p.featuredOnHome, approved: true }) ? 'TRUE' : 'FALSE';
-if (p.availability && typeof p.availability === 'object') {
-var av = {};
-var allSlots = {};
-Object.keys(p.availability).forEach(function (wd) {
-var slots = (p.availability[wd] || []).map(String).filter(Boolean);
-if (slots.length) { av[String(wd)] = slots; slots.forEach(function (s) { allSlots[s] = 1; }); }
-});
-patch.availabilityJson = JSON.stringify(av);
-patch.availableDays = Object.keys(av).map(Number).sort(function (a, b) { return a - b; }).join(',');
-patch.availableSlots = Object.keys(allSlots).sort(function (a, b) { return toMin_(a) - toMin_(b); }).join(',');
-}
+if (p.availability && typeof p.availability === 'object') Object.assign(patch, availCols_(p.availability));
 var saved = updateById_('Teachers', 'teacherId', id, patch);
 if (!saved) return { ok: false, error: 'teacher not found' };
 

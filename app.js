@@ -335,6 +335,38 @@
   }
   function teacherPicker(typeId) { const list = teachersOfType(typeId); return list[0] || null; }
   function teacherDisplayName(t) { return t ? (isEn() ? (t.name.en || t.name.ko) : t.name.ko) : ''; }
+
+  /* ------------------------------------------------------------------ */
+  /* 강사 페이 수취 계좌 — 대표님이 송금할 때 쓰는 수단만 엽니다(2026-12-13) */
+  /*   GCash·Maya = 09로 시작하는 11자리 번호 · 은행 4곳 = 계좌번호(숫자)   */
+  /*   강사 본인 포털과 관리자 화면에만 나오고, 학생 공개 목록에는 없습니다.  */
+  /* ------------------------------------------------------------------ */
+  const PAYOUT_METHODS = ['GCash', 'Maya', 'BDO', 'BPI', 'Metrobank', 'UnionBank'];
+  const isWalletMethod = m => m === 'GCash' || m === 'Maya';
+  function payoutMethodLabel(m) {
+    if (m === 'GCash') return L('GCash (권장 · 09XXXXXXXXX)', 'GCash (Recommended · 09XXXXXXXXX)');
+    if (m === 'Maya') return L('Maya (09XXXXXXXXX)', 'Maya (09XXXXXXXXX)');
+    if (m === 'BDO') return 'BDO Unibank';
+    if (m === 'BPI') return 'BPI (Bank of the Philippine Islands)';
+    if (m === 'Metrobank') return 'Metrobank';
+    if (m === 'UnionBank') return 'UnionBank';
+    return '';
+  }
+  function payoutAccountHint(m) {
+    if (!m) return L('GCash·Maya는 09로 시작하는 11자리, 은행은 계좌번호를 숫자로 적어 주세요.', 'Enter the 11-digit number starting with 09 for GCash or Maya, or the account number in digits for a bank.');
+    return isWalletMethod(m) ? L('09XXXXXXXXX (11자리)', '09XXXXXXXXX (11 digits)') : L('계좌번호 (숫자만)', 'Account number (numbers only)');
+  }
+  const payoutDigits = t => String((t && t.payoutAccount) || '').replace(/[^0-9]/g, '');
+  const payoutHolderOf = t => String((t && t.payoutHolder) || '').replace(/\s+/g, ' ').trim();
+  function payoutAccountFmt(t) {
+    const d = payoutDigits(t);
+    if (!d) return '';
+    return (isWalletMethod(t && t.payoutMethod) && d.length === 11)
+      ? `${d.slice(0, 4)}-${d.slice(4, 8)}-${d.slice(8)}`
+      : d.replace(/(\d{4})(?=\d)/g, '$1-');
+  }
+  const hasPayout = t => !!(t && t.payoutMethod && payoutDigits(t));
+  const payoutLine = t => hasPayout(t) ? `[${t.payoutMethod}] ${payoutAccountFmt(t)}${payoutHolderOf(t) ? ' / ' + payoutHolderOf(t) : ''}` : '';
   function teacherNameOf(e) { const t = teacherOfEnrollment(e); return t ? (isEn() ? (t.name.en || t.name.ko) : t.name.ko) : teacherName(e); }
   /* 같은 강사끼리만 시간이 겹치는지 봅니다(강사가 여러 명일 때). */
   function teacherKeyOf(e) { const t = teacherOfEnrollment(e); return t ? t.id : `type:${teacherIdOf(e)}`; }
@@ -6075,6 +6107,37 @@
             <span class="hint">${L('문자로도 연락받을 수 있는 번호입니다.', 'A number we can also text you on.')}</span>
           </div>
         </div>
+        <div class="tp-payout-box" id="tp-payout">
+          <div class="tp-payout-head">
+            <b>💳 ${L('페이 수취 계좌', 'Payout account')}</b>
+            <span class="hint">${L('매월 5일에 이 계좌로 강사 페이를 보내 드립니다. 송금이 잘 되는 수단만 골라 주세요.', 'Your pay is sent here on the 5th of each month — choose the option that is easiest to send to.')}</span>
+          </div>
+          <div class="form-row" style="margin-top:10px">
+            <div class="field">
+              <label>${L('수취 수단 (은행 / 지갑)', 'Method / bank')}</label>
+              <select id="tp-payout-method">
+                <option value="">${L('— 선택 —', '— Select —')}</option>
+                ${PAYOUT_METHODS.map(m => `<option value="${m}" ${t.payoutMethod === m ? 'selected' : ''}>${esc(payoutMethodLabel(m))}</option>`).join('')}
+              </select>
+            </div>
+            <div class="field">
+              <label>${L('계좌번호 / 지갑 번호', 'Account / mobile no.')}</label>
+              <input id="tp-payout-account" type="text" inputmode="numeric" maxlength="24" autocomplete="off"
+                value="${esc(payoutDigits(t))}" placeholder="${L('예) 09171234567', 'e.g. 09171234567')}" />
+              <span class="hint" id="tp-payout-account-hint">${payoutAccountHint(t.payoutMethod)}</span>
+            </div>
+          </div>
+          <div class="field full">
+            <label>${L('영문 예금주명 (Account holder)', 'Account holder (English name)')}</label>
+            <input id="tp-payout-holder" type="text" maxlength="80" autocomplete="off"
+              value="${esc(payoutHolderOf(t))}" placeholder="${L('예) YASSI REYES', 'e.g. YASSI REYES')}" />
+            <span class="hint">${L('신분증·계좌에 적힌 철자와 똑같이 적어 주세요. 철자가 다르면 송금이 되돌아옵니다.', 'Spell it exactly as on your ID and bank account — a different spelling sends the transfer back.')}</span>
+          </div>
+          <div class="tp-payout-foot">
+            <button type="button" class="btn btn-navy btn-sm" id="tp-payout-save">💾 ${L('수취 계좌 저장', 'Save payout account')}</button>
+            <span class="hint" id="tp-payout-state">${hasPayout(t) ? L('등록됨 — 페이 정산서 위에 표시됩니다.', 'Registered — shown at the top of your payroll page.') : L('아직 등록하지 않았습니다.', 'Not registered yet.')}</span>
+          </div>
+        </div>
         <div style="border:1px dashed var(--line);border-radius:14px;padding:14px 16px;margin-top:14px">
           <b style="font-size:13.5px">🕒 ${L('가능 시간 (KST)', 'Available times (KST)')}</b>
           ${times.length
@@ -6123,8 +6186,24 @@
     wirePhotoPicker($('#view-teacher'), '#tp-photo', '#tp-photo-preview', '#tp-photo-clear',
       () => t.photo || '',
       v => { t.photo = v; });
-    const btn = $('#tp-profile-save');
-    if (btn) btn.addEventListener('click', async () => {
+    /* 수취 계좌 — 수단을 바꾸면 안내 문구와 숫자 키패드가 함께 바뀝니다. */
+    const pmSel = $('#tp-payout-method');
+    const paInp = $('#tp-payout-account');
+    if (pmSel && paInp) {
+      const paintPayoutHint = () => {
+        const h = $('#tp-payout-account-hint');
+        if (h) h.textContent = payoutAccountHint(pmSel.value);
+        paInp.placeholder = isWalletMethod(pmSel.value) ? '09171234567' : (pmSel.value ? '001234567890' : L('예) 09171234567', 'e.g. 09171234567'));
+      };
+      pmSel.addEventListener('change', paintPayoutHint);
+      paInp.addEventListener('input', () => {
+        const v = String(paInp.value || '').replace(/[^0-9]/g, '').slice(0, 24);
+        if (paInp.value !== v) paInp.value = v;
+      });
+      paintPayoutHint();
+    }
+    const spin = on => ['#tp-profile-save', '#tp-payout-save'].forEach(sel => { const b = $(sel); if (b) b.disabled = on; });
+    const saveProfile = async () => {
       const st = $('#tp-strengths');
       const pl = $('#tp-place');
       const ap = $('#tp-appeal');
@@ -6149,23 +6228,40 @@
       const place = (pl ? pl.value : '').trim().slice(0, 60);
       t.place = { ko: place, en: place };
       if (t.featuredOnHome === undefined) t.featuredOnHome = true;
+      /* 💳 수취 계좌 — 셋 다 비어 있으면 ‘등록 안 함’, 하나라도 적었으면 형식을 봅니다. */
+      const prevPay = { m: t.payoutMethod || '', a: payoutDigits(t), h: payoutHolderOf(t) };
+      const restorePay = () => { t.payoutMethod = prevPay.m; t.payoutAccount = prevPay.a; t.payoutHolder = prevPay.h; };
+      const payMethod = pmSel ? String(pmSel.value || '') : '';
+      const paHolder = $('#tp-payout-holder');
+      const payAccount = (paInp ? String(paInp.value || '') : '').replace(/[^0-9]/g, '').slice(0, 24);
+      const payHolder = (paHolder ? String(paHolder.value || '') : '').replace(/\s+/g, ' ').trim().slice(0, 80);
+      if (payMethod || payAccount || payHolder) {
+        if (!payMethod) { toast(L('수취 수단(GCash·Maya·은행)을 골라 주세요.', 'Please choose a method (GCash, Maya or a bank).'), 'err'); if (pmSel) pmSel.focus(); return; }
+        if (isWalletMethod(payMethod) && !/^09[0-9]{9}$/.test(payAccount)) { toast(L('GCash·Maya 번호는 09로 시작하는 11자리입니다. (예: 09171234567)', 'A GCash or Maya number is 11 digits starting with 09 (e.g. 09171234567).'), 'err'); if (paInp) paInp.focus(); return; }
+        if (!isWalletMethod(payMethod) && (payAccount.length < 6 || payAccount.length > 20)) { toast(L('계좌번호를 숫자 6~20자리로 적어 주세요.', 'Enter the account number as 6–20 digits.'), 'err'); if (paInp) paInp.focus(); return; }
+        if (!/[A-Za-z]/.test(payHolder)) { toast(L('영문 예금주명을 신분증·계좌와 같은 철자로 적어 주세요.', 'Enter the account holder’s name in English, spelled as on the ID and bank account.'), 'err'); if (paHolder) paHolder.focus(); return; }
+      }
+      t.payoutMethod = payMethod;
+      t.payoutAccount = payAccount;
+      t.payoutHolder = payHolder;
       save();
       /* 첫화면 카드가 바로 다시 그려지도록 캐시를 비웁니다. */
       bestTeachers = null; bestTeachersAt = 0;
       /* 이 브라우저에만 있는 초대 강사 계정이면, 저장 전에 실시간 명부로 먼저 올립니다. */
       if (t.registeredVia === 'invite' && !t.live && liveOn()) {
-        btn.disabled = true;
+        spin(true);
         await pushLocalInviteTeacher(t);
-        btn.disabled = false;
+        spin(false);
       }
       const cred = liveCache.cred;
       if (liveOn() && cred && t.live) {
-        btn.disabled = true;
+        spin(true);
         try {
           const res = await livePost('setTeacherProfile', {
             login: cred.login, pin: cred.pin, photo: t.photo || '', strengths: t.strengths,
             appeal: t.appeal || '', career: t.career || '', kakaoId: t.kakaoId || '', phone: t.phone || '',
-            place: t.place.ko, name: newName, availability: t.availability || {}
+            place: t.place.ko, name: newName, availability: t.availability || {},
+            payoutMethod: t.payoutMethod || '', payoutAccount: t.payoutAccount || '', payoutHolder: t.payoutHolder || ''
           }, { timeout: 45000 });
           if (res && res.ok && res.teacher) {
             liveUpsertTeacher(res.teacher);
@@ -6173,19 +6269,30 @@
           } else if (res && res.ok === false && (res.error === 'name_empty' || res.error === 'name_too_long')) {
             /* 이름이 서버 규칙에 걸렸습니다 — 화면 이름을 원래대로 돌려 놓고 이유를 알립니다. */
             t.name = prevName;
+            restorePay();
             save();
             toast('⚠️ ' + (res.message || L('표시 이름을 저장하지 못했습니다.', 'Could not save the display name.')), 'err');
+          } else if (res && res.ok === false && /^payout_/.test(String(res.error))) {
+            /* 수취 계좌가 서버 규칙에 걸렸습니다 — 보내기 전에 다시 확인하도록 원래 값으로 되돌립니다. */
+            t.name = prevName;
+            restorePay();
+            save();
+            toast('⚠️ ' + (res.error === 'payout_account' ? L('계좌번호·지갑 번호를 다시 확인해 주세요.', 'Please check the account or mobile number.')
+              : res.error === 'payout_holder' ? L('영문 예금주명을 확인해 주세요.', 'Please check the account holder name.')
+                : L('수취 수단을 다시 골라 주세요.', 'Please choose the method again.')), 'err');
           } else {
             t.name = prevName;
+            restorePay();
             save();
             toast(L('⚠️ 서버에 저장하지 못했습니다(이 브라우저에만 임시 저장). 새로고침 후 다시 저장해 주세요.', '⚠️ Could not save on the server (temporary copy in this browser only). Reload the page and save again.'), 'err');
           }
         } catch (err) {
           t.name = prevName;
+          restorePay();
           save();
           toast(L('⚠️ 서버 미연결 — 이 브라우저에만 임시 저장했습니다. 새로고침 후 다시 저장해 주세요.', '⚠️ Server unreachable — saved as a local temporary copy. Reload the page and save again.'), 'err');
         }
-        btn.disabled = false;
+        spin(false);
       } else if (t.registeredVia === 'invite' && !t.live) {
         /* 서버에 못 올라간 계정 — 홈페이지 카드에는 나오지 않는다는 것을 분명하게 알립니다. */
         toast(L('⚠️ 서버 미연결 — 이 브라우저에만 임시 저장했습니다. 홈페이지 카드에는 나오지 않습니다. 새로고침 후 [대기·매칭] 탭의 [실시간 명부에 올리기]로 다시 시도해 주세요.', '⚠️ Server unreachable — saved as a local temporary copy, so the home-page card does not show it. Reload the page and retry with “Send to the live roster” in the Standby tab.'), 'err');
@@ -6194,7 +6301,11 @@
       }
       bestTeachers = null; bestTeachersAt = 0;
       renderTeacher();
-    });
+    };
+    const btn = $('#tp-profile-save');
+    if (btn) btn.addEventListener('click', saveProfile);
+    const paySave = $('#tp-payout-save');
+    if (paySave) paySave.addEventListener('click', saveProfile);
     const home = $('#tp-profile-home');
     if (home) home.addEventListener('click', () => { location.hash = '#/home'; setTimeout(() => { const el = $('#best-teacher'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 200); });
     wireTeacherPinChange(t);
@@ -6406,6 +6517,15 @@
           <label class="tp-month">${T('month')}
             <select id="tp-month">${monthOptions.map(m => `<option value="${m}" ${m === teacherMonth ? 'selected' : ''}>${m.replace('-', '. ')}</option>`).join('')}</select>
           </label>
+        </div>
+        <div class="tp-payout-summary ${hasPayout(t) ? 'on' : ''}" id="tp-pay-payout">
+          <div>
+            <b>💳 ${L('수취 계좌', 'Payout account')}</b>
+            ${hasPayout(t)
+              ? `<span class="tp-payout-line">${esc(payoutLine(t))}</span>`
+              : `<span class="tp-payout-line muted">${L('아직 등록하지 않았습니다. 계좌를 등록해야 페이를 보내 드릴 수 있습니다.', 'Not registered yet — register your account so we can send your pay.')}</span>`}
+          </div>
+          <button type="button" class="btn ${hasPayout(t) ? 'btn-line' : 'btn-primary'} btn-sm" data-ttab-go="profile">${hasPayout(t) ? L('수취 계좌 수정', 'Edit payout account') : L('내 프로필에서 계좌 등록', 'Register in My profile')}</button>
         </div>
         <div class="tp-kpis" style="margin:16px 0 0">
           <div class="tp-kpi"><span>${T('payNormal')}</span><strong>${money(sumPay(normalRows))}</strong><small>${normalRows.length}${classSuffix(normalRows.length)}</small></div>
@@ -7727,11 +7847,24 @@
     const couponRows = (state.coupons || []).filter(c => dateOfIso(c.issuedAt).slice(0, 7) === adminSettleMonth);
     const byTeacher = {};
     rows.forEach(r => { const k = r.teacherId || 'none'; (byTeacher[k] = byTeacher[k] || []).push(r); });
+    /* 강사 이름·유형·수취 계좌 — 실시간 관리자 명부(adminState)를 먼저 보고, 없으면 이 브라우저 명부를 봅니다.
+       (관리자 화면에서 강사에게 바로 송금할 수 있도록 계좌를 이 표에 함께 보여 줍니다.) */
+    const adminTeacherOf = k => {
+      const srv = ((liveCache.admin && liveCache.admin.teachers) || []).find(x => String(x.teacherId) === String(k));
+      const loc = teacherById(k);
+      return {
+        name: (srv && srv.name) || (loc && loc.name && loc.name.ko) || '미지정',
+        typeId: (srv && srv.type) || (loc && loc.type) || '',
+        payoutMethod: (srv && srv.payoutMethod) || (loc && loc.payoutMethod) || '',
+        payoutAccount: payoutDigits(srv) || payoutDigits(loc),
+        payoutHolder: payoutHolderOf(srv) || payoutHolderOf(loc)
+      };
+    };
     const teacherRows = Object.keys(byTeacher).map(k => {
       const list = byTeacher[k];
-      const t = teacherById(k);
+      const t = adminTeacherOf(k);
       return {
-        id: k, name: t ? t.name.ko : '미지정', type: t ? teacherOf(t.type).name : '-',
+        id: k, name: t.name, type: t.typeId ? teacherOf(t.typeId).name : '-', payout: t,
         normal: list.filter(r => r.type === 'normal'),
         late: list.filter(r => r.type === 'student_late_cancel'),
         tc: list.filter(r => r.type === 'teacher_late_cancel'),
@@ -7758,23 +7891,27 @@
       <div class="panel" style="margin-top:18px">
         <div class="panel-head"><div><h2>강사별 정산 요약</h2><p>${adminSettleMonth.replace('-', '. ')} · 정상 수업 100% / 학생 당일취소 50% / 강사 당일취소 −1,000원</p></div></div>
         <div class="table-wrap">
-          <table class="tbl" style="min-width:720px">
-            <thead><tr><th>강사</th><th>유형</th><th>정상 수업</th><th>학생 당일취소 (50%)</th><th>강사 당일취소</th><th>공제</th><th>회사 수익</th><th>정산액</th></tr></thead>
+          <table class="tbl" style="min-width:980px">
+            <thead><tr><th>강사</th><th>유형</th><th>수취 계좌</th><th>정상 수업</th><th>학생 당일취소 (50%)</th><th>강사 당일취소</th><th>공제</th><th>회사 수익</th><th>정산액</th></tr></thead>
             <tbody>
               ${teacherRows.length ? teacherRows.map(r => `
                 <tr>
                   <td><strong>${esc(r.name)}</strong></td>
                   <td>${esc(r.type)}</td>
+                  <td class="pay-cell">${hasPayout(r.payout)
+                    ? `<span class="pay-acc">${esc(payoutLine(r.payout))}</span> <button type="button" class="btn btn-line btn-sm pay-copy" data-copy-text="${esc(payoutDigits(r.payout))}" title="계좌번호만 복사 — 센트비·와이어바알리·한패스에 붙여 넣으세요">📋 복사</button>`
+                    : `<span class="pay-none">미등록</span>`}</td>
                   <td class="num">${r.normal.length}건 · ${won(sum(r.normal, 'teacherPay'))}</td>
                   <td class="num">${r.late.length}건 · ${won(sum(r.late, 'teacherPay'))}</td>
                   <td class="num">${r.tc.length}건</td>
                   <td class="num">${r.ded ? `−${won(r.ded)}` : '-'}</td>
                   <td class="num">${won(r.company)}</td>
                   <td class="num"><b>${won(r.pay - r.ded)}</b></td>
-                </tr>`).join('') : `<tr><td colspan="8"><div class="empty" style="padding:24px">이 달의 정산 내역이 없습니다.</div></td></tr>`}
+                </tr>`).join('') : `<tr><td colspan="9"><div class="empty" style="padding:24px">이 달의 정산 내역이 없습니다.</div></td></tr>`}
             </tbody>
           </table>
         </div>
+        <p class="pay-note">💳 수취 계좌는 강사가 ‘내 프로필’에서 직접 등록합니다. <b>📋 복사</b>를 누르면 계좌번호만 복사되어 센트비·와이어바알리·한패스에 그대로 붙여 넣을 수 있습니다. 미등록 강사에게는 등록을 안내해 주세요.</p>
       </div>
 
       <div class="panel" style="margin-top:18px">
@@ -8865,6 +9002,10 @@
       approved: t.approved,
       activeCount: Number(t.activeCount || 0),
       email: t.email || '',
+      /* 페이 수취 계좌 — 서버가 강사 본인·관리자에게만 내려줍니다(학생 공개 목록에는 없음). */
+      payoutMethod: t.payoutMethod || '',
+      payoutAccount: payoutDigits(t),
+      payoutHolder: payoutHolderOf(t),
       live: true
     };
   }
@@ -9455,6 +9596,7 @@
           <span><span class="k">${L('분야', 'Subjects')}</span> ${esc(subjects || '-')}</span>
           <span><span class="k">${L('가능', 'Hours')}</span> ${esc(adminTeacherWhen(t))} <span class="k">KST</span></span>
           <button type="button" class="live-pill live-pill-btn ${t.standby === 'ON' ? '' : 'off'}" data-live-toggle-standby="${id}" data-standby="${esc(t.standby || 'OFF')}" title="${L('눌러서 대기 ON/OFF를 바꿉니다', 'Tap to switch standby ON/OFF')}" aria-label="${L('대기 상태 바꾸기', 'Toggle standby')}"><span class="dot"></span>${t.standby === 'ON' ? L('대기 ON', 'Standby ON') : L('대기 OFF', 'Standby OFF')}<i class="pill-ico" aria-hidden="true">↻</i></button>
+          <span class="tcard-payout"><span class="k">💳 ${L('수취 계좌', 'Payout')}</span> ${hasPayout(t) ? `${esc(payoutLine(t))} <button type="button" class="btn btn-line btn-sm" data-copy-text="${esc(payoutDigits(t))}" title="${L('계좌번호 복사', 'Copy account number')}">📋</button>` : `<span class="pay-none">${L('미등록', 'not registered')}</span>`}</span>
           <span><span class="k">${L('배정', 'Classes')}</span> ${t.activeCount || 0}${L('건', '')}</span>
         </div>
         <div class="tcard-more" hidden>

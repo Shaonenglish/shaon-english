@@ -32,7 +32,7 @@ var PROP_INVITE = 'INVITE_CODE';       // 지인 강사가 스스로 등록할 �
 var DEFAULT_INVITE_CODE = 'SHAON1900';
 var ADMIN_PIN = '1900';          // 관리자 비밀번호 (config.js 의 adminPin 과 같게 유지)
 var ROOM_PREFIX = 'shaon';
-var VERSION = '2026-12-13-live-12';
+var VERSION = '2026-12-13-live-13';
 /* 무료 레벨테스트 신청 알림 메일 받는 곳 — 대표님 지시(2026-12-12) */
 var LEVELTEST_NOTIFY_TO = '4tutors2@gmail.com';
 /* 새 강사 등록(승인 대기) 알림·승인 안내 메일 — 대표님 지시(2026-12-13) */
@@ -69,7 +69,10 @@ var SHEETS = {
     /* 첫화면 Best Teacher 카드 — 사진(작게 압축한 data URL 또는 주소) · 강점 · 노출 여부
        appeal — 자기어필(여러 줄). 강사가 직접 쓴 소개로 첫화면 상세창에 그대로 나옵니다.
        career — 경력 연수(‘8년’처럼 강사가 적은 그대로). 관리자 강사 리스트 카드에 표시합니다. */
-    'photo', 'strengths', 'featuredOnHome', 'appeal', 'career'
+    'photo', 'strengths', 'featuredOnHome', 'appeal', 'career',
+    /* 페이 수취 계좌 — 강사 본인·관리자에게만 내려갑니다(학생 공개 목록에는 넣지 않음).
+       payoutMethod — GCash/Maya/BDO/BPI/Metrobank/UnionBank · payoutAccount — 번호 · payoutHolder — 영문 예금주 */
+    'payoutMethod', 'payoutAccount', 'payoutHolder'
   ],
   Bookings: [
     'bookingId', 'studentName', 'studentContact', 'studentPin', 'program', 'duration', 'days', 'time',
@@ -242,16 +245,11 @@ function headerOf_(sh) {
   return sh.getRange(1, 1, 1, last).getValues()[0].map(String);
 }
 
-/* PIN 은 '0225' 처럼 0 으로 시작할 수 있습니다. 셀 서식을 텍스트(@)로 잡아 두지 않으면
-   시트가 숫자 225 로 바꿔 저장해 로그인이 막힙니다. rowIndex 를 주면 그 행의 PIN 칸만,
-   주지 않으면 PIN 열 전체를 텍스트로 바꿉니다. */
-function pinColumn_(sh) {
-  var head = headerOf_(sh);
-  for (var i = 0; i < head.length; i++) { if (String(head[i]).trim() === 'pin') return i + 1; }
-  return 0;
-}
-function pinCellAsText_(sh, rowIndex) {
-  var col = pinColumn_(sh);
+/* PIN('0225')·계좌번호('0917…')처럼 0 으로 시작하는 칸은 셀 서식을 텍스트(@)로 잡아 두지 않으면
+   시트가 숫자로 바꿔 저장해 로그인이 막히거나 앞자리 0이 사라집니다. rowIndex 를 주면 그 행의 칸만,
+   주지 않으면 그 열 전체를 텍스트로 바꿉니다. */
+function textCell_(sh, name, rowIndex) {
+  var col = headerOf_(sh).indexOf(name) + 1;
   if (!col) return;
   try {
     if (rowIndex && rowIndex > 1) sh.getRange(rowIndex, col).setNumberFormat('@');
@@ -291,7 +289,8 @@ function append_(name, obj) {
   });
   /* PIN 칸은 텍스트 서식으로 먼저 잡아 둡니다 — appendRow 는 사용자가 입력한 것처럼
      해석해서 '0225' 를 숫자 225 로 바꿔 저장하기 때문입니다. */
-  if (obj && obj.pin !== undefined) pinCellAsText_(sh, sh.getLastRow() + 1);
+  if (obj && obj.pin !== undefined) textCell_(sh, 'pin', sh.getLastRow() + 1);
+  if (obj && obj.payoutAccount !== undefined) textCell_(sh, 'payoutAccount', sh.getLastRow() + 1);
   sh.appendRow(row);
   return obj;
 }
@@ -308,7 +307,8 @@ function updateById_(name, key, id, patch) {
   Object.keys(patch).forEach(function (k) { if (head.indexOf(k) >= 0) merged[k] = patch[k]; });
   merged.updatedAt = nowIso_();
   /* PIN 을 함께 저장할 때는 그 칸을 텍스트(@)로 먼저 바꿉니다 — 앞자리 0 보존. */
-  if (patch && patch.pin !== undefined) pinCellAsText_(sh, hit._row);
+  if (patch && patch.pin !== undefined) textCell_(sh, 'pin', hit._row);
+  if (patch && patch.payoutAccount !== undefined) textCell_(sh, 'payoutAccount', hit._row);
   sh.getRange(hit._row, 1, 1, head.length).setValues([head.map(function (h) { return merged[h]; })]);
   return merged;
 }
@@ -396,6 +396,20 @@ function availabilityOf_(t) {
   return out;
 }
 
+/* 가능 시간(요일별 30분 칸)을 시트 세 칸(JSON·요일·시각)으로 만듭니다 — 강사 저장·관리자 수정이 함께 씁니다. */
+function availCols_(a) {
+  var av = {}, slots = {}, days = [];
+  Object.keys(a || {}).forEach(function (wd) {
+    var s = (a[wd] || []).map(String).filter(Boolean);
+    if (s.length) { av[String(wd)] = s; days.push(Number(wd)); s.forEach(function (x) { slots[x] = 1; }); }
+  });
+  return {
+    availabilityJson: JSON.stringify(av),
+    availableDays: days.sort(function (x, y) { return x - y; }).join(','),
+    availableSlots: Object.keys(slots).sort(function (x, y) { return toMin_(x) - toMin_(y); }).join(',')
+  };
+}
+
 function availAt_(t, weekday, time, minutes) {
   var av = availabilityOf_(t);
   var slots = av[String(weekday)] || [];
@@ -443,6 +457,37 @@ function busyList_(teacherId) {
 /* 자기어필 — 강사가 쓴 여러 줄 소개. 시트 한 칸에 넉넉히 들어가도록 길이만 막습니다. */
 var APPEAL_LIMIT = 1200;
 function appealOf_(v) { return String(v == null ? '' : v).slice(0, APPEAL_LIMIT); }
+
+/* 강사 페이 수취 계좌 — 대표님이 센트비·와이어바알리·한패스로 필리핀 강사 페이를 보낼 때
+   송금이 잘 되는 수단만 엽니다(2026-12-13 대표님 지시). 현금픽업·지방 소형은행은 뻄니다.
+   · GCash·Maya — 09XXXXXXXXX(11자리) · 은행 4곳 — 계좌번호(숫자) */
+var PAYOUT_METHODS = ['GCash', 'Maya', 'BDO', 'BPI', 'Metrobank', 'UnionBank'];
+function payoutMethodOf_(v) {
+  var s = String(v == null ? '' : v).trim().toLowerCase(), m = '';
+  for (var i = 0; i < PAYOUT_METHODS.length; i++) if (PAYOUT_METHODS[i].toLowerCase() === s) m = PAYOUT_METHODS[i];
+  return m;
+}
+function isWallet_(m) { return m === 'GCash' || m === 'Maya'; }
+/* 강사 포털·관리자 화면에만 내려주는 수취 계좌 값(학생 공개 목록에는 넣지 않음).
+   시트가 앞자리 0을 지워 9171234567(10자리)로 저장해 둔 경우 09XXXXXXXXX 로 되돌립니다. */
+function payoutOf_(t) {
+  var m = payoutMethodOf_(t && t.payoutMethod);
+  var a = String((t && t.payoutAccount) || '').replace(/[^0-9]/g, '').slice(0, 24);
+  if (isWallet_(m) && a.length === 10 && a.charAt(0) === '9') a = '0' + a;
+  var h = String((t && t.payoutHolder) || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  return { payoutMethod: m, payoutAccount: a, payoutHolder: h };
+}
+/* 강사·관리자가 보낸 수취 계좌 검사 — 셋 다 비면 ‘등록 안 함’, 수단을 골랐으면 번호·예금주를 함께 봅니다. */
+function payoutPatch_(p) {
+  if (p.payoutMethod === undefined && p.payoutAccount === undefined && p.payoutHolder === undefined) return null;
+  var v = payoutOf_(p), m = v.payoutMethod, a = v.payoutAccount;
+  if (!m && !a && !v.payoutHolder) return { patch: v };
+  if (!m) return { error: 'payout_method' };
+  if (isWallet_(m)) { if (!/^09[0-9]{9}$/.test(a)) return { error: 'payout_account' }; }
+  else if (a.length < 6 || a.length > 20) return { error: 'payout_account' };
+  if (!/[A-Za-z]/.test(v.payoutHolder)) return { error: 'payout_holder' };
+  return { patch: v };
+}
 
 /* 첫화면 노출 여부 — 관리자가 끈 강사(FALSE)는 빼고, 따로 정하지 않았으면 정식 등재 강사를 보여 줍니다.
    (대표님 지시: 테스트 계정 clara 도 함께 노출합니다. 끄고 싶으면 관리자 화면 토글로 FALSE.) */
@@ -1335,6 +1380,7 @@ function findTeacherByLogin_(login, pin) {
 }
 
 function teacherView_(t) {
+  var pv = payoutOf_(t);
   return {
     teacherId: t.teacherId,
     name: t.name,
@@ -1356,7 +1402,11 @@ function teacherView_(t) {
     career: String(t.career || ''),
     featuredOnHome: featuredFlag_(t),
     place: t.place || '',
-    createdAt: t.createdAt || ''
+    createdAt: t.createdAt || '',
+    /* 수취 계좌 — 강사 본인 포털과 관리자 화면에만 나갑니다(publicTeachers_·pool_ 에는 없음). */
+    payoutMethod: pv.payoutMethod,
+    payoutAccount: pv.payoutAccount,
+    payoutHolder: pv.payoutHolder
   };
 }
 
@@ -1460,6 +1510,10 @@ function setTeacherProfile_(p) {
   if (p.kakaoId !== undefined) patch.kakaoId = String(p.kakaoId || '').slice(0, 60);
   if (p.phone !== undefined) patch.phone = String(p.phone || '').slice(0, 30);
   if (p.place !== undefined) patch.place = String(p.place || '').slice(0, 60);
+  /* 수취 계좌 — 강사가 직접 등록합니다. 형식이 틀리면 저장하지 않고 이유를 돌려줍니다. */
+  var pv = payoutPatch_(p);
+  if (pv && pv.error) return { ok: false, error: pv.error };
+  if (pv && pv.patch) Object.assign(patch, pv.patch);
   /* 표시 이름 — 학생 화면·첫화면 Best Teacher 카드에 그대로 나오는 이름입니다.
      · 본명 대신 활동명(예: Teacher Gi)을 써도 됩니다. 강사 ID(login)·PIN 은 그대로라 로그인은 바뀌지 않습니다.
      · 빈 이름으로는 바꿀 수 없고(다른 칸만 저장), 60자를 넘으면 거절합니다(조용히 잘라 저장하지 않음). */
@@ -1469,17 +1523,7 @@ function setTeacherProfile_(p) {
     if (newName.length > 60) return { ok: false, error: 'name_too_long', message: '표시 이름은 60자까지 쓸 수 있습니다.' };
     patch.name = newName;
   }
-  if (p.availability && typeof p.availability === 'object') {
-    var av = {};
-    var allSlots = {};
-    Object.keys(p.availability).forEach(function (wd) {
-      var slots = (p.availability[wd] || []).map(String).filter(Boolean);
-      if (slots.length) { av[String(wd)] = slots; slots.forEach(function (s) { allSlots[s] = 1; }); }
-    });
-    patch.availabilityJson = JSON.stringify(av);
-    patch.availableDays = Object.keys(av).map(Number).sort(function (a, b) { return a - b; }).join(',');
-    patch.availableSlots = Object.keys(allSlots).sort(function (a, b) { return toMin_(a) - toMin_(b); }).join(',');
-  }
+  if (p.availability && typeof p.availability === 'object') Object.assign(patch, availCols_(p.availability));
   var saved = updateById_('Teachers', 'teacherId', t.teacherId, patch) || t;
   return { ok: true, teacher: teacherView_(saved) };
 }
@@ -1525,19 +1569,7 @@ function setAvailability_(p) {
   if (!t) return { ok: false, error: 'login_or_pin' };
   if (!isTrue_(t.approved)) return { ok: false, error: 'not_approved' };
   var patch = { updatedAt: nowIso_() };
-  if (p.availability && typeof p.availability === 'object') {
-    var av = {};
-    var days = [];
-    var allSlots = {};
-    Object.keys(p.availability).forEach(function (wd) {
-      var slots = (p.availability[wd] || []).map(String).filter(Boolean);
-      if (slots.length) { av[String(wd)] = slots; days.push(Number(wd)); }
-      slots.forEach(function (s) { allSlots[s] = 1; });
-    });
-    patch.availabilityJson = JSON.stringify(av);
-    patch.availableDays = days.sort(function (a, b) { return a - b; }).join(',');
-    patch.availableSlots = Object.keys(allSlots).sort(function (a, b) { return toMin_(a) - toMin_(b); }).join(',');
-  }
+  if (p.availability && typeof p.availability === 'object') Object.assign(patch, availCols_(p.availability));
   if (p.availableDays) patch.availableDays = list_(p.availableDays).join(',');
   if (p.availableSlots) patch.availableSlots = list_(p.availableSlots).join(',');
   if (p.subjects) patch.subjects = list_(p.subjects).join(',');
@@ -2054,15 +2086,7 @@ function inviteRegisterTeacher_(p) {
     var dup = rows.filter(function (t) { return String(t.login || '').toLowerCase() === login; });
     if (dup.length) return { ok: false, error: 'login already used', message: '이미 쓰고 있는 강사 ID입니다.' };
 
-    var av = {};
-    if (p.availability && typeof p.availability === 'object') {
-      Object.keys(p.availability).forEach(function (wd) {
-        var slots = (p.availability[wd] || []).map(String).filter(Boolean);
-        if (slots.length) av[String(wd)] = slots;
-      });
-    }
-    var allSlots = {};
-    Object.keys(av).forEach(function (wd) { av[wd].forEach(function (s) { allSlots[s] = 1; }); });
+    var cols = availCols_(p.availability);
 
     var teacherId = 'T' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMddHHmmss');
     var row = {
@@ -2072,8 +2096,8 @@ function inviteRegisterTeacher_(p) {
       email: String(p.email || '').trim().slice(0, 120),
       type: p.type || 'ph',
       subjects: list_(p.subjects).join(','),
-      availableDays: Object.keys(av).map(Number).sort(function (a, b) { return a - b; }).join(','),
-      availableSlots: Object.keys(allSlots).sort(function (a, b) { return toMin_(a) - toMin_(b); }).join(','),
+      availableDays: cols.availableDays,
+      availableSlots: cols.availableSlots,
       standby: isOn_(p.standby === undefined ? 'ON' : p.standby) ? 'ON' : 'OFF',
       pin: pin,
       approved: false,
@@ -2082,7 +2106,7 @@ function inviteRegisterTeacher_(p) {
       login: login,
       kakaoId: String(p.kakaoId || '').slice(0, 60),
       phone: String(p.phone || '').slice(0, 30),
-      availabilityJson: JSON.stringify(av),
+      availabilityJson: cols.availabilityJson,
       place: p.place || '',
       note: '초대코드로 직접 등록 — 원장님 승인 대기',
       updatedAt: nowIso_(),
@@ -2095,7 +2119,7 @@ function inviteRegisterTeacher_(p) {
     append_('Teachers', row);
     var v = teacherView_(row);
     /* 대표님 알림 — 새 강사가 등록 대기로 들어왔다는 메일(레벨테스트 알림과 같은 방식). */
-    var notified = teacherPendingMail_(row, av);
+    var notified = teacherPendingMail_(row, availabilityOf_(row));
     return {
       ok: true, pending: true, teacher: v, notify: notified,
       message: '초대코드 확인 — 강사 등록을 접수했습니다. 원장님 승인 후 홈페이지와 시간표에 노출됩니다.'
@@ -2178,17 +2202,12 @@ function adminRegisterTeacher_(p) {
 
     var av = {};
     if (p.availability && typeof p.availability === 'object') {
-      Object.keys(p.availability).forEach(function (wd) {
-        var slots = (p.availability[wd] || []).map(String).filter(Boolean);
-        if (slots.length) av[String(wd)] = slots;
-      });
+      Object.keys(p.availability).forEach(function (wd) { av[String(wd)] = (p.availability[wd] || []).map(String).filter(Boolean); });
     } else {
-      var days = list_(p.availableDays).map(Number);
       var slots = list_(p.availableSlots);
-      days.forEach(function (d) { av[String(d)] = slots.slice(); });
+      list_(p.availableDays).forEach(function (d) { av[String(d)] = slots.slice(); });
     }
-    var allSlots = {};
-    Object.keys(av).forEach(function (wd) { av[wd].forEach(function (s) { allSlots[s] = 1; }); });
+    var cols = availCols_(av);
 
     var teacherId = 'T' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMddHHmmss');
     var row = {
@@ -2197,8 +2216,8 @@ function adminRegisterTeacher_(p) {
       email: p.email || '',
       type: p.type || 'ph',
       subjects: list_(p.subjects).join(','),
-      availableDays: Object.keys(av).map(Number).sort(function (a, b) { return a - b; }).join(','),
-      availableSlots: Object.keys(allSlots).sort(function (a, b) { return toMin_(a) - toMin_(b); }).join(','),
+      availableDays: cols.availableDays,
+      availableSlots: cols.availableSlots,
       standby: isOn_(p.standby) ? 'ON' : 'OFF',
       pin: pin,
       approved: true,
@@ -2206,7 +2225,7 @@ function adminRegisterTeacher_(p) {
       createdAt: nowIso_(),
       login: login,
       kakaoId: String(p.kakaoId || '').slice(0, 60),
-      availabilityJson: JSON.stringify(av),
+      availabilityJson: cols.availabilityJson,
       place: p.place || '',
       note: p.note || '',
       updatedAt: nowIso_(),
@@ -2251,6 +2270,9 @@ function adminUpdateTeacher_(p) {
   }
   if (p.kakaoId !== undefined) patch.kakaoId = String(p.kakaoId);
   if (p.place !== undefined) patch.place = String(p.place);
+  var pv = payoutPatch_(p);
+  if (pv && pv.error) return { ok: false, error: pv.error };
+  if (pv && pv.patch) Object.assign(patch, pv.patch);
   if (p.note !== undefined) patch.note = String(p.note);
   if (p.photo !== undefined) {
     var photo = String(p.photo || '').trim();
@@ -2261,17 +2283,7 @@ function adminUpdateTeacher_(p) {
   if (p.appeal !== undefined) patch.appeal = appealOf_(p.appeal);
   if (p.career !== undefined) patch.career = String(p.career || '').slice(0, 40);
   if (p.featuredOnHome !== undefined) patch.featuredOnHome = featuredFlag_({ featuredOnHome: p.featuredOnHome, approved: true }) ? 'TRUE' : 'FALSE';
-  if (p.availability && typeof p.availability === 'object') {
-    var av = {};
-    var allSlots = {};
-    Object.keys(p.availability).forEach(function (wd) {
-      var slots = (p.availability[wd] || []).map(String).filter(Boolean);
-      if (slots.length) { av[String(wd)] = slots; slots.forEach(function (s) { allSlots[s] = 1; }); }
-    });
-    patch.availabilityJson = JSON.stringify(av);
-    patch.availableDays = Object.keys(av).map(Number).sort(function (a, b) { return a - b; }).join(',');
-    patch.availableSlots = Object.keys(allSlots).sort(function (a, b) { return toMin_(a) - toMin_(b); }).join(',');
-  }
+  if (p.availability && typeof p.availability === 'object') Object.assign(patch, availCols_(p.availability));
   var saved = updateById_('Teachers', 'teacherId', id, patch);
   if (!saved) return { ok: false, error: 'teacher not found' };
   /* 승인 대기 → 승인으로 바뀌는 순간: 그 강사에게 교재·파닉스 수업가이드가 함께 열립니다
