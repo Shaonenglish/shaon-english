@@ -25,7 +25,7 @@ def build(src_text: str) -> str:
     # 주석(/* ... */) 제거 — 문자열 안에 '/*' 가 들어간 곳은 없음을 확인했습니다.
     body = re.sub(r"/\*[\s\S]*?\*/", "", src_text)
     body = re.sub(r"(?m)[ \t]+$", "", body)
-    body = re.sub(r"\n{3,}", "\n\n", body)
+    body = re.sub(r"\n{2,}", "\n", body)   # 빈 줄 제거 — 줄바꿈 자체는 문장 구분에 필요하므로 하나는 남깁니다
     # 줄 앞 들여쓰기 제거(문자열 안 줄바꿈은 없으므로 안전)
     body = re.sub(r"(?m)^[ \t]+", "", body)
     body = body.strip() + "\n"

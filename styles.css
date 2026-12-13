@@ -1873,3 +1873,22 @@ button.bt-more:hover{text-decoration:underline}
 .lt-detail-btn:not([disabled]):hover{background:#152c49;border-color:#152c49;box-shadow:0 14px 24px -12px rgba(30,58,95,.95),0 3px 10px rgba(30,58,95,.22);transform:translateY(-1px)}
 .lt-detail-btn:not([disabled]):active{transform:translateY(0)}
 .lt-detail-btn[disabled]{background:#f2f4f8;color:#a3acbd;border-color:#e3e8f1;box-shadow:none;font-weight:700}
+
+/* ===== 레벨테스트 신청서 — 달력(날짜 칩)·시간 버튼·정규 수업 고르기 (2026-12-13) ===== */
+.lt-first, .lt-reg { margin-top: 10px; padding: 12px 14px; border: 1px solid #e3e9f4; border-radius: 14px; background: #fbfcff; }
+.lt-first-label { display: block; font-size: 13.5px; color: #0f2547; }
+.lt-first-label .hint { display: block; margin-top: 3px; font-size: 12px; color: #6b7891; font-weight: 500; }
+.lt-month { margin: 10px 0 6px; font-size: 12.5px; color: #41506b; }
+.lt-month b { font-size: 13px; color: #0f2547; }
+.lt-first .date-strip { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
+.lt-daychips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.lt-daychip { padding: 7px 13px; border-radius: 999px; border: 1.5px solid #dbe3f0; background: #fff; font-size: 13px; font-weight: 800; color: #41506b; cursor: pointer; transition: .14s; }
+.lt-daychip:hover { border-color: #1e3a5f; color: #1e3a5f; }
+.lt-daychip.on { background: #1e3a5f; border-color: #1e3a5f; color: #fff; }
+.lt-daychip.dim { opacity: .45; }
+.lt-date-input { margin-top: 8px; padding: 10px 12px; border: 1.5px solid #dbe3f0; border-radius: 10px; font-size: 14px; font-family: inherit; }
+.lt-pick-summary { margin-top: 10px; font-size: 12.5px; color: #41506b; }
+.lt-pick-summary b { color: #1e3a5f; }
+/* 관리자 레벨테스트 카드 — 희망 정규 수업·확정 시간 */
+.lt-sched { display: flex; flex-direction: column; gap: 3px; padding: 8px 0 2px; font-size: 12.5px; color: #41506b; }
+.lt-sched b { color: #0f2547; }

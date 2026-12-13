@@ -366,6 +366,18 @@
       : d.replace(/(\d{4})(?=\d)/g, '$1-');
   }
   const hasPayout = t => !!(t && t.payoutMethod && payoutDigits(t));
+  /* 희망/확정 정규 수업 요일·시간 표기 — 신청 완료·관리자·강사 화면이 같은 문구를 씁니다. */
+  function daysLabelText(days) {
+    return (days || []).map(d => {
+      const w = CFG.weekdays.find(x => Number(x.value) === Number(d));
+      return w ? (isEn() ? w.labelEn : w.label) : String(d);
+    }).filter(Boolean).join('·');
+  }
+  function regularWhen(days, time) {
+    const d = daysLabelText(days);
+    if (!time) return d;
+    return (d ? d + ' ' : '') + time + ' (KST)';
+  }
   const payoutLine = t => hasPayout(t) ? `[${t.payoutMethod}] ${payoutAccountFmt(t)}${payoutHolderOf(t) ? ' / ' + payoutHolderOf(t) : ''}` : '';
   function teacherNameOf(e) { const t = teacherOfEnrollment(e); return t ? (isEn() ? (t.name.en || t.name.ko) : t.name.ko) : teacherName(e); }
   /* 같은 강사끼리만 시간이 겹치는지 봅니다(강사가 여러 명일 때). */
@@ -1042,6 +1054,8 @@
     return `<div class="notice-box warn">
       <strong>⚠️ ${L('수업 변경·취소 안내 (필수)', 'Class change and cancellation rules')}</strong>
       <p>${esc(isEn() ? CFG.notes.changePolicyEn : CFG.notes.changePolicy)}</p>${extra ? `<p class="nb-extra">${extra}</p>` : ''}
+      <p class="nb-extra"><b>${L('고정 시간표 (1개월 기준)', 'Fixed monthly schedule')}</b> — ${L('한 번 정하신 수업 요일과 시간은 <b>1개월(4주) 기준 고정 시간표</b>로 진행됩니다. 매 시간마다 임의로 시간을 바꾸는 것은 원칙적으로 불가하며, 출석 체크처럼 꼭 필요한 경우에만 담당 강사·학원을 통해 예외를 조율합니다.', 'Your chosen class days and time stay fixed for <b>one month (4 weeks)</b>. Changing the time for every individual session is not permitted in principle; exceptions are arranged through the teacher or the school only when genuinely needed, such as attendance tracking.')}</p>
+      <p class="nb-extra"><b>${L('다음 달 시간표 변경', 'Next month’s schedule')}</b> — ${L('다음 달 요일·시간을 바꾸고 싶으시면 <b>매월 마지막 주</b>에 담당 선생님과 상의해 다음 달 시간표를 조정하실 수 있습니다.', 'To adjust your schedule for the following month, discuss and confirm it with your teacher during the <b>last week of each month</b>.')}</p>
     </div>`;
   }
 
@@ -4257,6 +4271,10 @@
             `Postponing returns one class credit and adds one make-up ticket (up to ${e.deferrals.limit} a month).`)}</span></li>
           <li><i>·</i><span>${L('보강 쿠폰으로는 정규 시간이 아니어도 원하는 빈 시간에 수업을 잡을 수 있습니다.',
             'A make-up ticket can be used at any free time, not only your fixed time.')}</span></li>
+          <li><i>·</i><span>${L('<b>고정 시간표 (1개월 기준)</b> — 한 번 정한 요일·시간은 1개월(4주) 동안 그대로 진행됩니다. 매 수업마다 시간을 바꾸는 것은 원칙적으로 불가하며, 출석 체크 등 꼭 필요한 경우에만 담당 강사·학원을 통해 조율합니다.',
+            '<b>Fixed monthly schedule</b> — your days and time stay the same for one month (4 weeks). Changing the time of each individual class is not permitted in principle; when it is genuinely needed (attendance tracking and the like) it is arranged through your teacher or the school.')}</span></li>
+          <li><i>·</i><span>${L('<b>다음 달 시간표</b> — 다음 달 요일·시간을 바꾸려면 <b>매월 마지막 주</b>에 담당 선생님과 상의해 조정해 주세요.',
+            '<b>Next month’s schedule</b> — to change your days or time for the following month, talk it over with your teacher during the <b>last week of each month</b>.')}</span></li>
           <li><i>·</i><span>${L('환불', 'Refunds')}: ${esc(isEn() ? CFG.notes.refundEn : CFG.notes.refund)}</span></li>
         </ul>
         <div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap">
@@ -5341,7 +5359,7 @@
         <h3 style="font-size:15px;margin-bottom:8px">${L('고정 수업 시간', 'Your regular class time')}</h3>
         <p style="font-size:14px;color:var(--ink2)">${e.fixed ? `${weekdayLabel(e.fixed.weekday)} ${fmtTime(e.fixed.time)} (${isEn() ? `${minutesOf(e)} min` : `${minutesOf(e)}분`})` : L(`아직 정해지지 않았습니다 (${minutesOf(e)}분 수업)`, `Not set yet (${minutesOf(e)}-minute classes)`)}</p>
         <p style="font-size:13px;color:var(--muted);margin-top:8px">${L('희망 시간', 'Preferred times')} · ${prefSummary(e)}</p>
-        <p class="note-line">${L('고정 시간 변경은 월 1회까지 가능합니다. 채팅이나 전화로 요청해 주세요.', 'The regular time can be changed once a month — please ask us by message or phone.')}</p>
+        <p class="note-line">${L('요일·시간은 1개월(4주) 고정 시간표로 진행합니다. 다음 달 시간표는 매월 마지막 주에 담당 선생님과 상의해 조정해 주세요.', 'Your days and time stay fixed for one month (4 weeks). To change next month’s timetable, talk it over with your teacher during the last week of this month.')}</p>
       </div>`;
   }
 
@@ -7716,6 +7734,11 @@
                 <span>🎯 ${esc(focusText(l))}</span>
                 <span>👩‍🏫 ${esc(teacherOf(l.teacherType || CFG.defaultTeacherType).name)}</span>
               </div>
+              ${(l.prefStart || (l.prefDays || []).length || l.prefTime || (l.confirmedDays || []).length || l.confirmedTime) ? `<div class="lt-sched">
+                ${((l.prefDays || []).length || l.prefTime) ? `<span>📅 희망 정규 수업: <b>${regularWhen(l.prefDays, l.prefTime)}</b></span>` : ''}
+                ${l.prefStart ? `<span>🚀 희망 수업 시작일: <b>${fmtDate(l.prefStart)}</b></span>` : ''}
+                ${((l.confirmedDays || []).length || l.confirmedTime) ? `<span>✅ 확정 희망 시간: <b>${regularWhen(l.confirmedDays, l.confirmedTime)}</b></span>` : ''}
+              </div>` : ''}
               <div class="lt-prefs">
                 <span class="ar-label">가능 시간</span>
                 ${prefs.length ? prefs.map((p, i) => `
@@ -7975,6 +7998,7 @@
         '③ 샤온 내장 수업방만 사용 (외부 앱·강사 개인 연락처·직거래 금지)\n' +
         '④ 파닉스는 와우파닉스 종이책 권장, 수업 화면·자료 무단 저장·공유 금지\n' +
         '⑤ 레벨테스트 결과지 후 48시간 이내 미등록 시 재테스트 5,000원\n' +
+        '⑥ 수업 요일·시간은 1개월(4주) 고정 — 다음 달 시간표는 매월 마지막 주에 상의해 조정\n' +
         `담당 강사: ${teacherName(e)}\n` + first +
         '수업방: https://shaonenglish.github.io/shaon-english/ → 내 강의실\n' +
         '카톡 채널: https://pf.kakao.com/_WTkxmX/chat';
@@ -8391,6 +8415,64 @@
       }
       return out;
     }
+    /* ① 테스트 희망일 — 달력(날짜 칩)에서 날짜를 누르고, 그 날 선생님이 가능한 시간을 누릅니다.
+       ② 희망 수업 시작일 · ③ 희망 정규 요일·시간은 신청서에 함께 담아 저장합니다(1개월 고정 시간표). */
+    let ltPickDate = String(preset.pickDate || '');
+    let ltPickTime = String(preset.pickTime || '');
+    let ltStart = String(preset.prefStart || '');
+    const ltReg = { days: (preset.prefDays || []).map(Number), time: String(preset.prefTime || '') };
+    function regTimesForDays() {
+      const cands = candidates();
+      const days = ltReg.days.length ? ltReg.days : [1, 2, 3, 4, 5];
+      if (!cands.length) return timeSlots();
+      const set = {};
+      cands.forEach(t => days.forEach(d => (((t.availability || {})[d] || (t.availability || {})[String(d)]) || []).forEach(x => { set[x] = 1; })));
+      const out = Object.keys(set).sort((a, b) => a.localeCompare(b));
+      return out.length ? out : timeSlots();
+    }
+    function availDaySet() {
+      const cands = candidates();
+      if (!cands.length) return null;
+      const set = {};
+      cands.forEach(t => Object.keys(t.availability || {}).forEach(d => { set[String(d)] = 1; }));
+      return set;
+    }
+    function firstPickHtml() {
+      const dates = dateList();
+      if (!dates.length) return '';
+      if (ltPickDate && dates.indexOf(ltPickDate) < 0) { ltPickDate = ''; ltPickTime = ''; }
+      const sel = ltPickDate || dates[0];
+      ltPickDate = sel;
+      const sl = slotsForDate(sel);
+      if (sl.indexOf(ltPickTime) < 0) ltPickTime = '';
+      return `<div class="lt-first">
+        <div class="lt-first-label"><b>${L('① 테스트 희망일 · 시간 (1순위)', '① Preferred test date & time (1st choice)')}</b>
+          <span class="hint">${L('달력에서 날짜를 누르면 그 날 선생님이 가능한 시간이 나옵니다. 시간을 누르면 1순위로 담깁니다.', 'Tap a date to see the times your teacher is free that day; tap a time to set your first choice.')}</span></div>
+        <div class="lt-month"><b>${isEn() ? `${parseDate(sel).getFullYear()}. ${parseDate(sel).getMonth() + 1}` : `${parseDate(sel).getFullYear()}년 ${parseDate(sel).getMonth() + 1}월`}</b></div>
+        <div class="date-strip">${dates.map(d => `<button type="button" class="date-chip ${d === sel ? 'on' : ''}" data-lt-pick="${d}"><span class="dc-w">${(isEn() ? DAYS_EN : DAYS)[parseDate(d).getDay()]}</span><span class="dc-d">${parseDate(d).getDate()}</span></button>`).join('')}</div>
+        <div class="slot-grid" style="margin-top:8px">${sl.length
+          ? sl.map(t => `<button type="button" class="slot ${t === ltPickTime ? 'sel' : ''}" data-lt-slot="${sel}|${t}">${fmtTime(t)}<small>${t === ltPickTime ? L('선택', 'picked') : L('가능', 'free')}</small></button>`).join('')
+          : `<p class="hint">${L('이 날은 가능한 시간이 없습니다. 다른 날짜를 눌러 주세요.', 'No time is open on this day — please tap another date.')}</p>`}</div>
+        <p class="lt-pick-summary">${ltPickTime ? `1순위: <b>${fmtDate(sel)} ${fmtTime(ltPickTime)}</b> (KST)` : L('아직 고르지 않았습니다. 위에서 날짜와 시간을 눌러 주세요.', 'Not chosen yet — tap a date and time above.')}</p>
+      </div>`;
+    }
+    function regBlockHtml() {
+      const times = regTimesForDays();
+      if (ltReg.time && times.indexOf(ltReg.time) < 0) ltReg.time = '';
+      const daySet = availDaySet();
+      return `<div class="lt-reg">
+        <div class="lt-first-label"><b>${L('② 희망 수업 시작일', '② Preferred start date for classes')}</b>
+          <span class="hint">${L('정규 수업을 시작하고 싶은 날입니다. 테스트 직후도 좋습니다.', 'The day you would like regular classes to start — right after the test is fine.')}</span></div>
+        <input type="date" id="lt-start" class="lt-date-input" value="${esc(ltStart)}" min="${iso(addDays(new Date(), 1))}" max="${iso(addDays(new Date(), 120))}" />
+        <div class="lt-first-label" style="margin-top:14px"><b>${L('③ 희망 정규 수업 요일 · 시간', '③ Preferred regular days & time')}</b>
+          <span class="hint">${L('선생님이 가능한 요일·시간에서 고르세요. 정한 요일·시간은 1개월(4주) 고정 시간표로 진행됩니다.', 'Choose from the days and times your teacher is free. They stay fixed for one month (4 weeks).')}</span></div>
+        <div class="lt-daychips">${CFG.weekdays.map(w => `<button type="button" class="lt-daychip ${ltReg.days.indexOf(Number(w.value)) >= 0 ? 'on' : ''}${daySet && !daySet[String(w.value)] ? ' dim' : ''}" data-lt-reg-day="${w.value}">${isEn() ? w.labelEn : w.label}</button>`).join('')}</div>
+        <div class="field" style="margin-top:10px"><label>${L('시작 시간 (KST)', 'Start time (KST)')}</label>
+          <select id="lt-reg-time"><option value="">${L('— 선택 —', '— Select —')}</option>${times.map(t => `<option value="${t}" ${t === ltReg.time ? 'selected' : ''}>${fmtTime(t)}</option>`).join('')}</select></div>
+        <p class="lt-pick-summary">${(ltReg.days.length || ltReg.time) ? `${L('희망 정규 수업', 'Regular classes')}: <b>${regularWhen(ltReg.days, ltReg.time)}</b>` : L('요일과 시간을 골라 주세요.', 'Please choose the days and time.')}</p>
+      </div>`;
+    }
+
     const prefRow = (i, keepDate) => {
       const dates = dateList();
       const sel = (keepDate && dates.indexOf(keepDate) >= 0) ? keepDate : (dates[Math.min(i, Math.max(0, dates.length - 1))] || '');
@@ -8491,14 +8573,15 @@
           <p class="note-line" style="margin-top:8px">${timesHintHtml()}</p>`;
       }
       return `${kstLine()}
-        <div class="pref-block">${[0, 1, 2].map(i => prefRow(i)).join('')}</div>
+        ${firstPickHtml()}
+        <div class="pref-block"><div class="lt-first-label" style="margin-top:14px"><b>${L('2·3순위 (선택)', '2nd & 3rd choice (optional)')}</b> <span class="hint">${L('다른 시간도 가능하면 함께 남겨 주세요. 확정이 더 빨라집니다.', 'Leave another time if it also works — it speeds up confirmation.')}</span></div>${[1, 2].map(i => prefRow(i)).join('')}</div>
         <p class="note-line" style="margin-top:10px">${timesHintHtml()}</p>`;
     }
     /* 희망 강사 칸 + 시간표를 한 덩어리로 — 유형·선생님·분야를 바꾸면 이 부분만 다시 그립니다. */
     function dynHtml() {
       return `<div class="form-grid">${teacherPickHtml()}</div>
-        <div class="field" style="margin-top:16px"><label>${L('가능한 시간 (1·2·3순위)', 'Times that suit you (1st–3rd)')}</label></div>
-        ${timesBlockHtml()}`;
+        ${timesBlockHtml()}
+        ${regBlockHtml()}`;
     }
 
     const root = openModal(`
@@ -8548,6 +8631,7 @@
           focusId: focusSel.value,
           name: val('#lt-name'), phone: val('#lt-phone'), email: val('#lt-email'), age: val('#lt-age'),
           note: val('#lt-note'), focusCustom: val('#lt-focus-custom'),
+          pickDate: ltPickDate, pickTime: ltPickTime, prefStart: ltStart, prefDays: ltReg.days.slice(), prefTime: ltReg.time,
           /* 한국어 상담에서 영어 분야로 돌아오면 유형은 기본값부터 다시 고르게 합니다. */
           teacherType: koreanFocus ? (CFG.defaultTeacherType || curType) : curType,
           chosenTeacherId: chosenId
@@ -8564,7 +8648,7 @@
     const dyn = $('#lt-dyn', root);
     function paint() {
       if (!dyn || !document.body.contains(dyn)) return;
-      const prev = [0, 1, 2].map(i => {
+      const prev = [1, 2].map(i => {
         const d = $(`#lt-date-${i}`, root);
         const t = $(`#lt-time-${i}`, root);
         return (d && t) ? { date: d.value, time: t.value } : null;
@@ -8576,8 +8660,8 @@
         submitBtn.disabled = !fixedTarget && trackClosed(curType, curSubject);
         submitBtn.setAttribute('aria-disabled', submitBtn.disabled ? 'true' : 'false');
       }
-      [0, 1, 2].forEach(i => {
-        const p = prev[i];
+      [1, 2].forEach(i => {
+        const p = prev[i - 1];
         const d = $(`#lt-date-${i}`, root);
         const t = $(`#lt-time-${i}`, root);
         if (!p || !d || !t) return;
@@ -8594,7 +8678,28 @@
 
     /* 유형·선생님·날짜를 바꾸면 그에 맞는 시간만 다시 채웁니다. */
     if (dyn) dyn.addEventListener('click', ev => {
-      const b = ev.target && ev.target.closest ? ev.target.closest('[data-lt-detail]') : null;
+      const closest = sel => (ev.target && ev.target.closest ? ev.target.closest(sel) : null);
+      /* ① 달력의 날짜·시간 버튼 */
+      const pick = closest('[data-lt-pick]');
+      if (pick) { ltPickDate = pick.dataset.ltPick; ltPickTime = ''; paint(); return; }
+      const slotBtn = closest('[data-lt-slot]');
+      if (slotBtn) {
+        const parts = String(slotBtn.dataset.ltSlot || '').split('|');
+        ltPickDate = parts[0] || ltPickDate; ltPickTime = parts[1] || '';
+        paint();
+        return;
+      }
+      /* ③ 정규 수업 요일 */
+      const regDay = closest('[data-lt-reg-day]');
+      if (regDay) {
+        const v = Number(regDay.dataset.ltRegDay);
+        const i = ltReg.days.indexOf(v);
+        if (i >= 0) ltReg.days.splice(i, 1); else ltReg.days.push(v);
+        ltReg.days.sort((a, b) => a - b);
+        paint();
+        return;
+      }
+      const b = closest('[data-lt-detail]');
       if (!b || b.disabled) return;
       const id = b.dataset.ltDetail;
       if (!id) return;
@@ -8617,6 +8722,8 @@
         paint();
         return;
       }
+      if (id === 'lt-start') { ltStart = String(el.value || ''); return; }
+      if (id === 'lt-reg-time') { ltReg.time = String(el.value || ''); paint(); return; }
       const m = /^lt-date-(\d+)$/.exec(id);
       if (!m) return;
       const tSel = $(`#lt-time-${m[1]}`, root);
@@ -8656,10 +8763,9 @@
       const specific = fixedTarget
         ? { id: String(fixedTarget.id || ''), name: bestTeacherName(fixedTarget), nameEn: (fixedTarget.name || {}).en || (fixedTarget.name || {}).ko || '' }
         : (chosen ? { id: String(chosen.id), name: poolTeacherName(chosen), nameEn: poolTeacherName(chosen) } : null);
-      const hasDates = !!$('#lt-date-0', root);
-      const prefs = hasDates
-        ? [0, 1, 2].map(i => ({ date: $(`#lt-date-${i}`, root).value, time: $(`#lt-time-${i}`, root).value }))
-        : [];
+      const hasDates = !!dateList().length;
+      const selOf = i => { const d = $(`#lt-date-${i}`, root); const t = $(`#lt-time-${i}`, root); return (d && t) ? { date: d.value, time: t.value } : null; };
+      const prefs = hasDates ? [{ date: ltPickDate, time: ltPickTime }].concat([1, 2].map(selOf)).filter(Boolean) : [];
       /* 1·2·3순위 중 같은 시간이 겹치면 앞 순위만 남깁니다(막지 않고 도와줍니다). */
       const filled = [];
       prefs.forEach(p => {
@@ -8693,6 +8799,9 @@
           requestedTeacherName: specific ? specific.name : '',
           prefs: filled.map(p => ({ weekday: parseDate(p.date).getDay(), time: p.time })),
           note: item.note,
+          prefStart: ltStart,
+          prefDays: ltReg.days,
+          prefTime: ltReg.time,
           lang: isEn() ? 'en' : 'ko'
         }).then(res => {
           const box = $('#lt-live-result', root);
@@ -8715,7 +8824,7 @@
       root.innerHTML = `<div class="modal-back mid"><div class="modal centered">
         <div class="done-ico" style="margin:0 auto 18px">✓</div>
         <h2 style="text-align:center;padding:0">${L('신청되었습니다', 'Your request is in')}</h2>
-        <p style="text-align:center;color:var(--muted);font-size:14px;margin-top:8px">${headLine}<br />${filled.length ? filled.map((p, i) => `${L(`${i + 1}순위`, `#${i + 1}`)} ${fmtDate(p.date)} ${fmtTime(p.time)}`).join('<br />') : L('희망 시간은 선생님과 따로 맞춥니다.', 'The time will be arranged with your teacher.')}<br /><br />${L('24시간 안에 연락드릴게요.', 'We will be in touch within 24 hours.')}</p>
+        <p style="text-align:center;color:var(--muted);font-size:14px;margin-top:8px">${headLine}<br />${filled.length ? filled.map((p, i) => `${L(`${i + 1}순위`, `#${i + 1}`)} ${fmtDate(p.date)} ${fmtTime(p.time)}`).join('<br />') : L('희망 시간은 선생님과 따로 맞춥니다.', 'The time will be arranged with your teacher.')}${(ltStart || ltReg.days.length || ltReg.time) ? `<br />${L('희망 정규 수업', 'Regular classes')}: ${regularWhen(ltReg.days, ltReg.time)}${ltStart ? ` · ${L('시작일', 'start')} ${fmtDate(ltStart)}` : ''}` : ''}<br /><br />${L('24시간 안에 연락드릴게요.', 'We will be in touch within 24 hours.')}</p>
         <div id="lt-live-result"></div>
         ${isPhonicsId(subject.id) ? `<div style="margin:16px 0 0;text-align:left">${phonicsBuyCard()}</div>` : ''}
         <div class="modal-foot" style="justify-content:center">
@@ -9297,6 +9406,7 @@
                 <strong style="font-size:14.5px">${esc(l.name)} <span class="badge badge-yellow" style="margin-left:6px">${L('무료 레벨테스트', 'Free level test')}</span></strong>
                 <span class="sub" style="display:block;font-size:12px;color:var(--muted);margin-top:3px">${esc(l.program || '')} · ${esc(l.preferredTime || '')} <b>(KST)</b> · ${l.hasEmail ? '✉️ ' + L('결과지 메일 등록됨', 'Result email on file') : '✉️ ' + L('학생 이메일 없음', 'No student email')}</span>
                 ${l.reportSentAt ? `<span class="sub" style="display:block;font-size:11.5px;color:#0b7a4b;margin-top:3px">${L(`결과지 전송됨 · ${String(l.reportSentAt).slice(0, 10)} · ${esc(l.reportTo || '')}`, `Result sent · ${String(l.reportSentAt).slice(0, 10)} · ${esc(l.reportTo || '')}`)}</span>` : ''}
+                ${((l.prefDays || []).length || l.prefTime || l.prefStart || (l.confirmedDays || []).length || l.confirmedTime) ? `<span class="sub" style="display:block;font-size:11.5px;color:#41506b;margin-top:4px">${[((l.prefDays || []).length || l.prefTime) ? `${L('희망 정규', 'Wanted')} ${esc(regularWhen(l.prefDays, l.prefTime))}` : '', l.prefStart ? `${L('시작일', 'start')} ${fmtDate(l.prefStart)}` : '', ((l.confirmedDays || []).length || l.confirmedTime) ? `✅ ${L('확정', 'confirmed')} ${esc(regularWhen(l.confirmedDays, l.confirmedTime))}` : ''].filter(Boolean).join(' · ')}</span>` : ''}
               </div>
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
                 <span class="badge ${l.status === 'confirmed' ? 'badge-mint' : 'badge-blue'}">${l.status === 'confirmed' ? L('확정', 'Confirmed') : L('자동 배정', 'Auto-matched')}</span>
@@ -9334,7 +9444,14 @@
     { id: 'high', ko: '상급', en: 'Advanced' }
   ];
 
-  /* 결과지 작성 모달 — 객관식(영역별 평가·추천 과정·수업시간) + 한줄 코멘트 → 학생·대표님께 메일 */
+  /* 확정 시작 시간 — 09:00~23:30, 30분 간격 */
+  function rptTimeOptions(cur) {
+    const out = [];
+    for (let h = 9; h <= 23; h++) { out.push(String(h).padStart(2, '0') + ':00'); out.push(String(h).padStart(2, '0') + ':30'); }
+    return out.map(t => `<option value="${t}" ${t === cur ? 'selected' : ''}>${fmtTime(t)}</option>`).join('');
+  }
+
+  /* 결과지 작성 모달 — 객관식(영역별 평가·추천 과정·수업시간·확정 요일·시간) + 한줄 코멘트 → 학생·대표님께 메일 */
   function openReportSheet(t, lt) {
     if (!lt) return;
     const rep = lt.report || {};
@@ -9358,6 +9475,16 @@
           </div>
           <div class="field"><label>${L('추천 수업시간', 'Recommended length')}</label>
             <select data-rpt-minutes><option value="30" ${Number(rep.minutes) === 50 ? '' : 'selected'}>${L('30분', '30 min')}</option><option value="50" ${Number(rep.minutes) === 50 ? 'selected' : ''}>${L('50분', '50 min')}</option></select></div>
+          <div class="field full">
+            <label>${L('확정 수업 요일 (Confirmed class days)', 'Confirmed class days')}</label>
+            <div class="lt-daychips" id="rpt-days">${CFG.weekdays.map(w => `<button type="button" class="lt-daychip ${(rep.confirmedDays || []).map(Number).indexOf(Number(w.value)) >= 0 ? 'on' : ''}" data-rpt-day="${w.value}">${isEn() ? w.labelEn : w.label}</button>`).join('')}</div>
+            <span class="hint">${L('테스트 중 학생과 정한 요일을 눌러 주세요. 정한 요일·시간은 1개월(4주) 고정 시간표로 진행됩니다.', 'Tap the days you agreed with the student during the test. The days and time then stay fixed for one month (4 weeks).')}</span>
+          </div>
+          <div class="field">
+            <label>${L('확정 시작 시간 (KST)', 'Confirmed start time (KST)')}</label>
+            <select data-rpt-time>${rptTimeOptions(rep.confirmedTime || '')}</select>
+            <span class="hint">${L('학생과 정한 시작 시간입니다. 결과지 메일과 관리자 레벨테스트 목록에 함께 표시됩니다.', 'The start time you agreed on — it also appears in the result email and the director’s level-test list.')}</span>
+          </div>
           <div class="field full"><label>${L('학생 이메일 (결과지 받을 주소)', 'Student email (where the result goes)')} ${lt.hasEmail ? '' : '<span class="req">*</span>'}</label>
             ${lt.hasEmail
               ? `<p class="note-line" style="margin:0;font-size:12.5px">${L('학생이 신청할 때 적은 이메일로 보냅니다. (강사 화면에는 주소가 보이지 않습니다)', 'Sent to the email the student gave. (The address is not shown to teachers.)')}</p>`
@@ -9389,6 +9516,7 @@
         ? `${L('종이책 구매', 'Buy the book')}: <a href="${esc(link.any)}" target="_blank" rel="noopener" style="color:#1d4f91;font-weight:800;text-decoration:underline">${esc(link.any)}</a>`
         : '';
     };
+    $$('[data-rpt-day]', root).forEach(b => b.addEventListener('click', () => b.classList.toggle('on')));
     if (rptCourse) rptCourse.addEventListener('change', paintBook);
     if (rptBook) rptBook.addEventListener('change', () => {
       if (rptCourse) rptCourse.value = 'phonics' + rptBook.value;
@@ -9403,6 +9531,14 @@
       const phonicsVol = isPhCourse ? Number(($('[data-rpt-book]', root) || {}).value || String(courseId).replace('phonics', '')) : 0;
       if (isPhCourse && !(phonicsVol >= 1 && phonicsVol <= 5)) {
         toast(L('파닉스는 와우파닉스 1~5권 중 한 권을 골라야 합니다.', 'Phonics needs one Wow! Phonics volume (1–5).'), 'err');
+        return;
+      }
+      /* 확정 수업 요일·시간 — 둘 다 있거나 둘 다 비어 있어야 합니다(하나만 적으면 다시 확인). */
+      const cDays = $$('[data-rpt-day]', root).filter(b => b.classList.contains('on')).map(b => Number(b.dataset.rptDay));
+      const cTimeSel = $('[data-rpt-time]', root);
+      const cTime = cTimeSel ? cTimeSel.value : '';
+      if (!!cDays.length !== !!cTime) {
+        toast(L('확정 수업 요일과 시작 시간을 함께 골라 주세요.', 'Please choose both the class days and the start time.'), 'err');
         return;
       }
       const emailEl = $('[data-rpt-email]', root);
@@ -9425,7 +9561,8 @@
           bookTitle: phonicsVol ? `와우파닉스 ${phonicsVol}권` : '',
           bookUrl: phonicsVol ? phonicsVolumeLink(phonicsVol).any : '',
           minutes: Number(($('[data-rpt-minutes]', root) || {}).value || 30),
-          comment: String(($('[data-rpt-comment]', root) || {}).value || '').trim()
+          comment: String(($('[data-rpt-comment]', root) || {}).value || '').trim(),
+          confirmedDays: cDays, confirmedTime: cTime
         }, { timeout: 40000 });
         if (res && res.ok) {
           toast(res.message || L('결과지를 보냈습니다.', 'The result was sent.'), 'ok');
@@ -9722,7 +9859,8 @@
                 <button type="button" class="btn btn-line btn-sm" data-copy-text="${esc(l.contact)}">📋</button>
                 <span class="sub">✉️ ${esc(l.email || L('없음', 'none'))}</span>
                 ${l.email ? `<button type="button" class="btn btn-line btn-sm" data-copy-text="${esc(l.email)}">📋</button>` : ''}
-                <span class="sub" style="display:block">${esc(l.program || '')}${l.reportSentAt ? ' · 📄 ' + L('결과지 전송', 'result sent') : ''}</span></div>
+                <span class="sub" style="display:block">${esc(l.program || '')}${l.reportSentAt ? ' · 📄 ' + L('결과지 전송', 'result sent') : ''}</span>
+                ${((l.prefDays || []).length || l.prefTime || l.prefStart || (l.confirmedDays || []).length || l.confirmedTime) ? `<span class="sub" style="display:block;color:#41506b">${[((l.prefDays || []).length || l.prefTime) ? `${L('희망 정규 수업', 'Wanted regular')} <b>${esc(regularWhen(l.prefDays, l.prefTime))}</b>` : '', l.prefStart ? `${L('희망 수업 시작일', 'start')} <b>${fmtDate(l.prefStart)}</b>` : '', ((l.confirmedDays || []).length || l.confirmedTime) ? `✅ ${L('확정 희망 시간', 'confirmed')} <b>${esc(regularWhen(l.confirmedDays, l.confirmedTime))}</b>` : ''].filter(Boolean).join(' · ')}</span>` : ''}</div>
               <div>${l.status === 'waiting' ? '<span class="badge badge-yellow">매칭 대기</span>' : `<span class="badge badge-mint">${esc(l.matchedTeacherName)}</span>`}<span class="sub" style="display:block">${esc(l.preferredTime || '')} (KST)</span></div>
               <div class="sub">${esc(l.note || '')}</div>
               <div style="display:flex;gap:6px;flex-wrap:wrap">

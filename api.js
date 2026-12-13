@@ -1,6 +1,5 @@
 /* 자동 생성 파일 — 원본은 api.src.js 입니다. api.src.js 를 고친 뒤 python3 tools/build-api.py 로 다시 만드세요. */
 function (e) {
-
 var __postBody = null;
 if (e && e.postData && e.postData.contents) {
 var __raw = String(e.postData.contents);
@@ -8,7 +7,6 @@ var __parsed = {};
 try { __parsed = JSON.parse(__raw) || {}; } catch (err) { __parsed = {}; }
 __postBody = __parsed;
 }
-
 var DB_NAME = '샤온잉글리쉬 실시간 운영 DB';
 var PROP_SS_ID = 'SS_ID';
 var PROP_INVITE = 'INVITE_CODE';       // 지인 강사가 스스로 등록할 때 쓰는 초대코드
@@ -16,13 +14,9 @@ var DEFAULT_INVITE_CODE = 'SHAON1900';
 var ADMIN_PIN = '1900';          // 관리자 비밀번호 (config.js 의 adminPin 과 같게 유지)
 var ROOM_PREFIX = 'shaon';
 var VERSION = '2026-12-13-live-13';
-
 var LEVELTEST_NOTIFY_TO = '4tutors2@gmail.com';
-
 var TEACHER_NOTIFY_TO = '4tutors2@gmail.com';
-
 var NOTIFY_CC = '4tutors@kakao.com';
-
 var MAIL_TAG = {
 reg: '[샤온 등록]',
 lt: '[샤온 레벨테스트]',
@@ -30,25 +24,21 @@ pay: '[샤온 결제]',
 lesson: '[샤온 수업]'
 };
 var SITE_URL = 'https://shaonenglish.github.io/shaon-english/';
-
 var ADMIN_TEACHERS_URL = SITE_URL + '?modal=admin&tab=teachers';
 var KAKAO_CHAT_URL = 'https://pf.kakao.com/_WTkxmX/chat';   // 카카오톡 1:1 채널(문의·일정 변경)
 var BRAND = { ko: '샤온잉글리쉬', en: 'ShaOn English', email: '4tutors@kakao.com' };
-
+var TH = 'text-align:left;padding:7px 10px 7px 0;color:#7a859c;font-weight:700;white-space:nowrap';
 var PHONICS_COUPANG = {
 all: 'https://www.coupang.com/vp/products/9873319361',
 set: 'https://www.coupang.com/vp/products/9872860543?itemId=29576636578&vendorItemId=96481072402',
 v5: 'https://www.coupang.com/vp/products/9872943231?itemId=29576934080&vendorItemId=96481361629'
 };
-
 var SHEETS = {
 Teachers: [
 'teacherId', 'name', 'email', 'type', 'subjects', 'availableDays', 'availableSlots',
 'standby', 'pin', 'approved', 'activeCount', 'createdAt',
 'login', 'kakaoId', 'availabilityJson', 'place', 'note', 'updatedAt', 'phone',
-
 'photo', 'strengths', 'featuredOnHome', 'appeal', 'career',
-
 'payoutMethod', 'payoutAccount', 'payoutHolder'
 ],
 Bookings: [
@@ -60,10 +50,9 @@ LevelTests: [
 'testId', 'name', 'contact', 'preferredTime', 'program', 'matchedTeacherId', 'matchedTeacherName',
 'status', 'createdAt',
 'studentPin', 'teacherType', 'prefs', 'matchedAt', 'note', 'updatedAt',
-
 'requestedTeacherId', 'requestedTeacherName',
-
-'email', 'reportJson', 'reportSentAt', 'reportTo'
+'email', 'reportJson', 'reportSentAt', 'reportTo',
+'prefStart', 'prefDays', 'prefTime', 'confirmedDays', 'confirmedTime'
 ],
 Files: [
 'fileId', 'studentContact', 'enrollmentId', 'name', 'mime', 'size', 'url', 'note', 'uploadedBy', 'createdAt', 'driveId',
@@ -74,13 +63,10 @@ Comments: [
 'date', 'week', 'line1', 'line2', 'createdAt'
 ]
 };
-
 var ACTIVE_STATUS = { matched: 1, confirmed: 1, active: 1 };
 var DAY_LABEL = { 1: '월', 2: '화', 3: '수', 4: '목', 5: '금', 6: '토', 0: '일' };
-
 function hasDay_(v) { return v !== '' && v !== null && v !== undefined && !isNaN(Number(v)); }
 function dayLabel_(v) { return hasDay_(v) ? (DAY_LABEL[Number(v)] || '') : ''; }
-
 function route_(action, p, callback) {
 var res;
 try {
@@ -92,7 +78,6 @@ res.action = action;
 res.version = VERSION;
 return out_(res, callback);
 }
-
 function out_(obj, callback) {
 var json = JSON.stringify(obj);
 if (callback) {
@@ -101,45 +86,35 @@ return ContentService.createTextOutput(callback + '(' + json + ')')
 }
 return ContentService.createTextOutput(json).setMimeType(ContentService.MimeType.JSON);
 }
-
 function handle_(action, p) {
 switch (action) {
-
 case 'ping': return { ok: true, time: nowIso_(), db: getDb_().getId() };
 case 'pool': return { ok: true, pool: pool_() };
 case 'submitBooking': return submitBooking_(p);
 case 'submitLevelTest': return submitLevelTest_(p);
 case 'studentLookup': return studentLookup_(p);
 case 'inviteRegisterTeacher': return inviteRegisterTeacher_(p);
-
 case 'teacherLogin': return teacherLogin_(p);
 case 'teacherStatus': return teacherStatus_(p);
 case 'setStandby': return setStandby_(p);
 case 'setAvailability': return setAvailability_(p);
 case 'setTeacherProfile': return setTeacherProfile_(p);
 case 'changeTeacherPin': return changeTeacherPin_(p);
-
 case 'publicTeachers': return publicTeachers_(p);
-
 case 'studentFiles': return studentFiles_(p);
 case 'uploadStudentFile': return uploadStudentFile_(p);
 case 'deleteStudentFile': return deleteStudentFile_(p);
 case 'assignBook': return uploadStudentFile_(p);
-
 case 'bookCatalog': return bookCatalog_(p);
 case 'getBookPdf': return getBookPdf_(p);
-
 case 'sendLessonReview': return sendLessonReview_(p);
 case 'sendLevelTestReport': return sendLevelTestReport_(p);
 case 'teacherConfirmTest': return teacherConfirmTest_(p);
 case 'sendStudentWelcome': return sendStudentWelcome_(p);
 case 'studentWelcomeNote': return studentWelcomeNote_(p);
-
 case 'saveLessonComment': return saveLessonComment_(p);
 case 'monthComments': return monthComments_(p);
-
 case 'warmup': return warmup_(p);
-
 case 'adminState': return adminState_(p);
 case 'adminTestNotify': return adminTestNotify_(p);
 case 'adminRegisterTeacher': return adminRegisterTeacher_(p);
@@ -153,7 +128,6 @@ case 'adminDelete': return adminDelete_(p);
 default: return { ok: false, error: 'unknown action: ' + action };
 }
 }
-
 function getDb_() {
 var props = PropertiesService.getScriptProperties();
 var id = props.getProperty(PROP_SS_ID);
@@ -169,7 +143,6 @@ props.setProperty(PROP_SS_ID, created.getId());
 ensureTabs_(created);
 return created;
 }
-
 function ensureTabs_(ss) {
 Object.keys(SHEETS).forEach(function (name) {
 var sh = ss.getSheetByName(name);
@@ -191,24 +164,20 @@ if (missing.length) {
 sh.getRange(1, head.length + 1, 1, missing.length).setValues([missing]);
 }
 });
-
 var def = ss.getSheetByName('Sheet1');
 if (def && ss.getSheets().length > 3) {
 try { ss.deleteSheet(def); } catch (err) {}
 }
 }
-
 function sheet_(name) {
 var ss = getDb_();
 return ss.getSheetByName(name);
 }
-
 function headerOf_(sh) {
 var last = sh.getLastColumn();
 if (!last) return [];
 return sh.getRange(1, 1, 1, last).getValues()[0].map(String);
 }
-
 function textCell_(sh, name, rowIndex) {
 var col = headerOf_(sh).indexOf(name) + 1;
 if (!col) return;
@@ -217,7 +186,6 @@ if (rowIndex && rowIndex > 1) sh.getRange(rowIndex, col).setNumberFormat('@');
 else sh.getRange(2, col, Math.max(sh.getMaxRows() - 1, 1), 1).setNumberFormat('@');
 } catch (err) {  }
 }
-
 function readRows_(name) {
 var sh = sheet_(name);
 var values = sh.getDataRange().getValues();
@@ -234,13 +202,11 @@ out.push(o);
 }
 return out;
 }
-
 function norm_(v) {
 if (v === null || v === undefined) return '';
 if (v instanceof Date) return Utilities.formatDate(v, 'Asia/Seoul', "yyyy-MM-dd'T'HH:mm:ss");
 return v;
 }
-
 function append_(name, obj) {
 var sh = sheet_(name);
 var head = headerOf_(sh);
@@ -248,13 +214,11 @@ var row = head.map(function (h) {
 var v = obj[h];
 return (v === undefined || v === null) ? '' : v;
 });
-
 if (obj && obj.pin !== undefined) textCell_(sh, 'pin', sh.getLastRow() + 1);
 if (obj && obj.payoutAccount !== undefined) textCell_(sh, 'payoutAccount', sh.getLastRow() + 1);
 sh.appendRow(row);
 return obj;
 }
-
 function updateById_(name, key, id, patch) {
 var sh = sheet_(name);
 var head = headerOf_(sh);
@@ -266,13 +230,11 @@ var merged = {};
 head.forEach(function (h) { merged[h] = hit[h]; });
 Object.keys(patch).forEach(function (k) { if (head.indexOf(k) >= 0) merged[k] = patch[k]; });
 merged.updatedAt = nowIso_();
-
 if (patch && patch.pin !== undefined) textCell_(sh, 'pin', hit._row);
 if (patch && patch.payoutAccount !== undefined) textCell_(sh, 'payoutAccount', hit._row);
 sh.getRange(hit._row, 1, 1, head.length).setValues([head.map(function (h) { return merged[h]; })]);
 return merged;
 }
-
 function deleteById_(name, key, id) {
 var sh = sheet_(name);
 var rows = readRows_(name);
@@ -281,7 +243,6 @@ if (String(rows[i][key]) === String(id)) { sh.deleteRow(rows[i]._row); return tr
 }
 return false;
 }
-
 function nowIso_() {
 return Utilities.formatDate(new Date(), 'Asia/Seoul', "yyyy-MM-dd'T'HH:mm:ss");
 }
@@ -330,7 +291,6 @@ var id;
 do { id = base + ('00' + n).slice(-3); n++; } while (taken[id]);
 return id;
 }
-
 function availabilityOf_(t) {
 var out = {};
 if (t.availabilityJson) {
@@ -349,7 +309,6 @@ var slots = list_(t.availableSlots);
 days.forEach(function (wd) { out[String(wd)] = slots.slice(); });
 return out;
 }
-
 function availCols_(a) {
 var av = {}, slots = {}, days = [];
 Object.keys(a || {}).forEach(function (wd) {
@@ -362,7 +321,6 @@ availableDays: days.sort(function (x, y) { return x - y; }).join(','),
 availableSlots: Object.keys(slots).sort(function (x, y) { return toMin_(x) - toMin_(y); }).join(',')
 };
 }
-
 function availAt_(t, weekday, time, minutes) {
 var av = availabilityOf_(t);
 var slots = av[String(weekday)] || [];
@@ -374,7 +332,6 @@ if (slots.indexOf(pad2_(Math.floor(m / 60)) + ':' + pad2_(m % 60)) < 0) return f
 }
 return true;
 }
-
 function busyAt_(teacherId, weekday, time, minutes) {
 var rows = readRows_('Bookings');
 var start = toMin_(time);
@@ -391,7 +348,6 @@ if (start < bEnd && bStart < end) return true;
 }
 return false;
 }
-
 function busyList_(teacherId) {
 var out = [];
 readRows_('Bookings').forEach(function (b) {
@@ -405,10 +361,8 @@ out.push({ weekday: Number(d), time: String(b.time), minutes: mins });
 });
 return out;
 }
-
 var APPEAL_LIMIT = 1200;
 function appealOf_(v) { return String(v == null ? '' : v).slice(0, APPEAL_LIMIT); }
-
 var PAYOUT_METHODS = ['GCash', 'Maya', 'BDO', 'BPI', 'Metrobank', 'UnionBank'];
 function payoutMethodOf_(v) {
 var s = String(v == null ? '' : v).trim().toLowerCase(), m = '';
@@ -416,7 +370,6 @@ for (var i = 0; i < PAYOUT_METHODS.length; i++) if (PAYOUT_METHODS[i].toLowerCas
 return m;
 }
 function isWallet_(m) { return m === 'GCash' || m === 'Maya'; }
-
 function payoutOf_(t) {
 var m = payoutMethodOf_(t && t.payoutMethod);
 var a = String((t && t.payoutAccount) || '').replace(/[^0-9]/g, '').slice(0, 24);
@@ -424,7 +377,6 @@ if (isWallet_(m) && a.length === 10 && a.charAt(0) === '9') a = '0' + a;
 var h = String((t && t.payoutHolder) || '').replace(/\s+/g, ' ').trim().slice(0, 80);
 return { payoutMethod: m, payoutAccount: a, payoutHolder: h };
 }
-
 function payoutPatch_(p) {
 if (p.payoutMethod === undefined && p.payoutAccount === undefined && p.payoutHolder === undefined) return null;
 var v = payoutOf_(p), m = v.payoutMethod, a = v.payoutAccount;
@@ -435,7 +387,6 @@ else if (a.length < 6 || a.length > 20) return { error: 'payout_account' };
 if (!/[A-Za-z]/.test(v.payoutHolder)) return { error: 'payout_holder' };
 return { patch: v };
 }
-
 function featuredFlag_(t) {
 var raw = t && t.featuredOnHome;
 var s = String(raw == null ? '' : raw).trim().toUpperCase();
@@ -443,7 +394,6 @@ if (s === 'TRUE' || s === 'ON' || s === 'Y' || s === 'YES' || s === '1') return 
 if (s === 'FALSE' || s === 'OFF' || s === 'N' || s === 'NO' || s === '0') return false;
 return isTrue_(t && t.approved);
 }
-
 function findTeacherById_(id) {
 var rows = readRows_('Teachers');
 for (var i = 0; i < rows.length; i++) {
@@ -451,7 +401,6 @@ if (String(rows[i].teacherId) === String(id)) return rows[i];
 }
 return null;
 }
-
 function activeCountOf_(teacherId) {
 var rows = readRows_('Bookings');
 var n = 0;
@@ -460,7 +409,6 @@ if (String(rows[i].matchedTeacherId) === String(teacherId) && ACTIVE_STATUS[Stri
 }
 return n;
 }
-
 function refreshCounts_() {
 var teachers = readRows_('Teachers');
 var counts = {};
@@ -480,9 +428,7 @@ var n = counts[String(t.teacherId)] || 0;
 if (String(t.activeCount) !== String(n)) sh.getRange(t._row, col).setValue(n);
 });
 }
-
 function candidates_(type, subject, subjects) {
-
 var wanted = list_(subjects).map(String).filter(function (s) { return s && s !== 'etc'; });
 if (!wanted.length && subject && subject !== 'etc') wanted = [String(subject)];
 var rows = readRows_('Teachers');
@@ -495,7 +441,6 @@ if (wanted.length && subs.length && !wanted.some(function (w) { return subs.inde
 return true;
 });
 }
-
 function matchTeacher_(type, subject, prefs, minutes, subjects) {
 var cands = candidates_(type, subject, subjects);
 if (!cands.length) return null;
@@ -521,13 +466,11 @@ return { teacher: free[0], pref: { weekday: wd, time: time, rank: i + 1 } };
 }
 return null;
 }
-
 function roomNameFor_(bookingId, teacherId, secret) {
 var token = hash_(bookingId + '|' + (teacherId || '') + '|' + secret).slice(0, 8);
 var who = String(bookingId).replace(/[^a-zA-Z0-9]/g, '').slice(-6).toLowerCase() || 'class';
 return ROOM_PREFIX + '-' + who + '-' + token;
 }
-
 function pool_() {
 var rows = readRows_('Teachers');
 var out = [];
@@ -545,7 +488,6 @@ approved: isTrue_(t.approved)
 });
 return out;
 }
-
 function publicTeachers_() {
 var rows = readRows_('Teachers');
 var out = [];
@@ -576,7 +518,6 @@ return String(a.teacherId) < String(b.teacherId) ? -1 : 1;
 });
 return { ok: true, teachers: out };
 }
-
 function studentLookup_(p) {
 var name = String(p.name || '').replace(/\s/g, '');
 var pin = digits_(p.pin);
@@ -589,7 +530,6 @@ return String(l.name).replace(/\s/g, '') === name && String(l.studentPin) === pi
 }).map(publicTest_);
 return { ok: true, bookings: bookings, levelTests: tests };
 }
-
 function publicBooking_(b) {
 return {
 bookingId: b.bookingId,
@@ -609,7 +549,6 @@ prefs: parsePrefs_(b.prefs),
 note: b.note || ''
 };
 }
-
 function publicTest_(l) {
 return {
 testId: l.testId,
@@ -622,20 +561,22 @@ matchedTeacherName: l.matchedTeacherName || '',
 status: l.status,
 createdAt: l.createdAt,
 prefs: parsePrefs_(l.prefs),
-note: l.note || ''
+note: l.note || '',
+prefStart: l.prefStart || '',
+prefDays: list_(l.prefDays).map(Number),
+prefTime: l.prefTime || '',
+confirmedDays: list_(l.confirmedDays).map(Number),
+confirmedTime: l.confirmedTime || ''
 };
 }
-
 function parsePrefs_(v) {
 if (!v) return [];
-
 if (Object.prototype.toString.call(v) === '[object Array]') return v;
 try {
 var a = JSON.parse(String(v));
 return Object.prototype.toString.call(a) === '[object Array]' ? a : [];
 } catch (err) { return []; }
 }
-
 function submitBooking_(p) {
 var lock = LockService.getScriptLock();
 lock.waitLock(30000);
@@ -644,17 +585,14 @@ var name = String(p.studentName || '').trim();
 var contact = String(p.studentContact || '').trim();
 if (name.length < 2) return { ok: false, error: 'studentName required' };
 if (digits_(contact).length < 4) return { ok: false, error: 'studentContact required' };
-
 var prefs = parsePrefs_(p.prefs);
 if (!prefs.length && hasDay_(p.weekday) && p.time) prefs = [{ weekday: Number(p.weekday), time: String(p.time) }];
 var minutes = Number(p.duration) || 30;
-
 var bookingId = seqId_('Bookings', 'bookingId', 'BK', 'bookingId');
 var secret = rand_(6);
 var match = matchTeacher_(p.teacherType, p.program, prefs, minutes, p.subjects);
 var teacher = match ? match.teacher : null;
 var pref = match ? match.pref : (prefs[0] || {});
-
 var row = {
 bookingId: bookingId,
 studentName: name,
@@ -683,7 +621,6 @@ updatedAt: nowIso_()
 };
 append_('Bookings', row);
 refreshCounts_();
-
 var saved = publicBooking_(row);
 saved.prefRank = pref.rank || '';
 saved.waiting = !teacher;
@@ -699,18 +636,15 @@ message: teacher
 try { lock.releaseLock(); } catch (err) {}
 }
 }
-
 var PROGRAM_NAMES_ = {
 'conv': '일상회화', 'reading': '독해', 'grammar': '문법', 'phonics': '파닉스',
 'ko-hangul': '한국어 · 한글 기초', 'ko-conv': '한국어 · 회화', 'ko-grammar': '한국어 · 문법·읽기', 'etc': '기타'
 };
 var TEACHER_TYPE_NAMES_ = { ph: '필리핀 현지 원어민', kr: '국내 거주 원어민' };
-
 function emailOk_(v) {
 var s = String(v == null ? '' : v).trim();
 return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s) ? s : '';
 }
-
 function levelTestMail_(row, prefs, opt) {
 var o = opt || {};
 var programName = String(o.programName || '') || (PROGRAM_NAMES_[String(row.program || '')] || String(row.program || ''));
@@ -750,12 +684,11 @@ var bodyHtml = '<div style="margin:0 0 14px;background:#f6f8fc;border-radius:12p
 '<p style="margin:0 0 12px">샤온잉글리쉬에 <b>새 무료 레벨테스트 신청</b>이 들어왔습니다.</p>' +
 '<table style="width:100%;border-collapse:collapse;font-size:14px">' +
 rows.map(function (r) {
-return '<tr><th style="text-align:left;padding:7px 10px 7px 0;color:#7a859c;font-weight:700;white-space:nowrap;vertical-align:top;border-bottom:1px solid #eef2f8">' +
+return '<tr><th style="' + TH + ';vertical-align:top;border-bottom:1px solid #eef2f8">' +
 esc_(r[0]) + '</th><td style="padding:7px 0;color:#1c2740;border-bottom:1px solid #eef2f8">' +
 esc_(r[1]).split('\n').join('<br />') + '</td></tr>';
 }).join('') + '</table>' +
 '<p style="margin:16px 0 0;color:#41506b">관리자 페이지 → <b>🎓 레벨테스트</b>에서 확인하고 1·2·3순위 중 시간을 확정해 주세요.</p>';
-
 if (isPhonics) {
 bodyHtml += '<div style="margin:16px 0 0;background:#fff8e8;border:1px solid #f0dfb6;border-radius:12px;padding:14px 16px">' +
 '<div style="font-size:12px;font-weight:800;color:#8a6410;letter-spacing:.08em;margin-bottom:6px">파닉스 수업 — 학생에게 보낼 교재 링크</div>' +
@@ -763,11 +696,9 @@ bodyHtml += '<div style="margin:16px 0 0;background:#fff8e8;border:1px solid #f0
 '<p style="margin:0;font-size:13px;line-height:1.8">· 1~5권(권 선택): ' + PHONICS_COUPANG.all + '<br />· 1~4권 전권 세트: ' + PHONICS_COUPANG.set + '<br />· 5권 속성 파닉스: ' + PHONICS_COUPANG.v5 + '</p></div>';
 text += '\n\n[파닉스 교재 링크]\n· 1~5권: ' + PHONICS_COUPANG.all + '\n· 1~4권 세트: ' + PHONICS_COUPANG.set + '\n· 5권: ' + PHONICS_COUPANG.v5;
 }
-
 var mailOpts = {
 htmlBody: mailShell_(subject, bodyHtml, '관리자 페이지 열기'),
 name: BRAND.ko, replyTo: BRAND.email,
-
 cc: NOTIFY_CC
 };
 var firstErr = null;
@@ -784,7 +715,6 @@ return { sent: true, to: LEVELTEST_NOTIFY_TO, via: 'MailApp' };
 return { sent: false, reason: 'mail', error: String((err2 && err2.message) || err2), gmailError: firstErr };
 }
 }
-
 function adminTestNotify_(p) {
 if (!checkAdmin_(p)) return { ok: false, error: 'admin_pin' };
 var sample = {
@@ -798,7 +728,6 @@ programName: '한국어 · 한글 기초', requestedName: '클라라', email: 't
 res.ok = !!res.sent;
 return res;
 }
-
 function availSummary_(av) {
 var days = Object.keys(av || {}).map(Number).sort(function (a, b) { return a - b; });
 if (!days.length) return '(없음)';
@@ -813,13 +742,11 @@ var end = (Math.floor(endMin / 60) < 10 ? '0' : '') + Math.floor(endMin / 60) + 
 return dayLabel_(d) + ' ' + first + '~' + end;
 }).filter(function (x) { return !!x; }).join(' · ');
 }
-
 function subjectNames_(list) {
 return list_(list).map(function (id) {
 return PROGRAM_NAMES_[String(id)] || String(id);
 }).join(' · ') || '(없음)';
 }
-
 function sendNoticeMail_(to, subject, text, bodyHtml, btnText, cc, href) {
 var mailOpts = { htmlBody: mailShell_(subject, bodyHtml, btnText, href), name: BRAND.ko, replyTo: BRAND.email };
 if (cc) mailOpts.cc = cc;
@@ -837,7 +764,6 @@ return { sent: true, to: to, cc: cc || '', via: 'MailApp' };
 return { sent: false, to: to, reason: 'mail', error: String((err2 && err2.message) || err2), gmailError: firstErr };
 }
 }
-
 function teacherPendingMail_(row, av) {
 try {
 var name = String(row.name || '');
@@ -872,7 +798,7 @@ var text = subject + '\n\n' + rows.map(function (r) { return '· ' + r[0] + ': '
 var bodyHtml = '<p style="margin:0 0 12px">샤온잉글리쉬에 <b>새 강사가 등록 대기</b>로 들어왔습니다.</p>' +
 '<table style="width:100%;border-collapse:collapse;font-size:14px">' +
 rows.map(function (r) {
-return '<tr><th style="text-align:left;padding:7px 10px 7px 0;color:#7a859c;font-weight:700;white-space:nowrap;vertical-align:top;border-bottom:1px solid #eef2f8">' +
+return '<tr><th style="' + TH + ';vertical-align:top;border-bottom:1px solid #eef2f8">' +
 esc_(r[0]) + '</th><td style="padding:7px 0;color:#1c2740;border-bottom:1px solid #eef2f8">' +
 esc_(r[1]).split('\n').join('<br />') + '</td></tr>';
 }).join('') + '</table>' +
@@ -885,7 +811,6 @@ return sendNoticeMail_(TEACHER_NOTIFY_TO, subject, text, bodyHtml, '강사 리�
 return { sent: false, reason: 'mail', error: String((err && err.message) || err) };
 }
 }
-
 function teacherApprovalMail_(row) {
 try {
 var to = String((row && row.email) || '').trim();
@@ -908,7 +833,7 @@ var bodyHtml = '<p style="margin:0 0 12px">안녕하세요, <b>' + esc_(name) + 
 '<p style="margin:0 0 14px;color:#41506b">이제 홈페이지 Best Teacher 카드와 레벨테스트·수강신청 시간표에 선생님의 가능 시간이 노출됩니다. 강사 포털의 <b>📚 수업용 교재</b>에서 와우파닉스 1~5권과 <b>📘 Phonics Teaching Guide</b>(파닉스 수업가이드)를 바로 열람할 수 있습니다.</p>' +
 '<table style="width:100%;border-collapse:collapse;font-size:14px">' +
 rows.map(function (r) {
-return '<tr><th style="text-align:left;padding:7px 10px 7px 0;color:#7a859c;font-weight:700;white-space:nowrap;vertical-align:top;border-bottom:1px solid #eef2f8">' +
+return '<tr><th style="' + TH + ';vertical-align:top;border-bottom:1px solid #eef2f8">' +
 esc_(r[0]) + '</th><td style="padding:7px 0;color:#1c2740;border-bottom:1px solid #eef2f8">' + esc_(r[1]) + '</td></tr>';
 }).join('') + '</table>' +
 '<p style="margin:16px 0 0;color:#7a859c;font-size:13px">PIN은 메일로 보내지 않습니다. 등록할 때 정한 4자리를 그대로 쓰시고, 잊으셨다면 원장님께 알려 주세요.</p>';
@@ -917,7 +842,6 @@ return sendNoticeMail_(to, subject, text, bodyHtml, '강사 포털 열기', '');
 return { sent: false, reason: 'mail', error: String((err && err.message) || err) };
 }
 }
-
 function adminSendTeacherApprovalMail_(p) {
 if (!checkAdmin_(p)) return { ok: false, error: 'admin_pin' };
 var t = findTeacherById_(String(p.teacherId || ''));
@@ -926,7 +850,6 @@ if (!isTrue_(t.approved)) return { ok: false, error: 'not_approved', message: '�
 var mail = teacherApprovalMail_(t);
 return { ok: !!mail.sent, mail: mail, teacher: teacherView_(t) };
 }
-
 var REPORT_COURSES_ = {
 'phonics1': { ko: '와우파닉스 1권', en: 'Wow! Phonics Book 1', phonics: 1 },
 'phonics2': { ko: '와우파닉스 2권', en: 'Wow! Phonics Book 2', phonics: 2 },
@@ -942,11 +865,9 @@ var REPORT_LEVELS_ = { low: '초급', mid: '중급', high: '상급' };
 var REPORT_AREAS_ = { pron: '발음', speak: '말하기', listen: '듣기', vocab: '어휘' };
 var REPORT_48H_KO = '※ 결과지 전송 후 48시간 이내 미등록 시 재신청은 유료 테스트(5,000원)로 진행됩니다.';
 var REPORT_48H_EN = '※ If you do not enroll within 48 hours after receiving your level test result, re-application requires a paid test (KRW 5,000).';
-
 var BANK_INFO = { bank: '신한은행', account: '110-516-687712', holder: '김은영', biz: '스토어1900' };
 var PAY_NOTICE_KO = '무료 레벨테스트 결과를 보내드립니다. 확인 후 48시간 이내 아래 계좌로 수강료 납부 및 수강신청을 부탁드립니다. (48시간 이후 재신청 시 유료 테스트 5,000원 부과)';
 var PAY_NOTICE_EN = 'Here is your free level test result. Within 48 hours, please pay the tuition to the account below and send your enrolment. (A re-application after 48 hours carries a paid test fee of KRW 5,000.)';
-
 function sendLevelTestReport_(p) {
 var t = teacherAuth_(p);
 var asAdmin = checkAdmin_(p);
@@ -964,11 +885,13 @@ if (!lt) return { ok: false, error: 'not found', message: '레벨테스트 신�
 if (!asAdmin && String(lt.matchedTeacherId) !== String(t.teacherId)) {
 return { ok: false, error: 'not_your_test', message: '내게 배정된 레벨테스트가 아닙니다.' };
 }
-
 var courseId = String(p.course || '');
 var course = REPORT_COURSES_[courseId];
 if (!course) return { ok: false, error: 'course required', message: '추천 과정을 골라 주세요.' };
 var minutes = Number(p.minutes) === 50 ? 50 : 30;
+var cDays = list_(p.confirmedDays).map(Number).filter(function (n) { return n >= 0 && n <= 6; });
+var cTime = String(p.confirmedTime || '').trim().slice(0, 5);
+var cWhen = /^[0-2][0-9]:[0-5][0-9]$/.test(cTime) ? (cDays.map(dayLabel_).join('·') + ' ' + cTime).replace(/^ /, '') + ' (KST)' : '';
 var levelsIn = (p.levels && typeof p.levels === 'object') ? p.levels : {};
 var levels = {};
 Object.keys(REPORT_AREAS_).forEach(function (k) {
@@ -984,14 +907,12 @@ ok: false, error: 'no_email',
 message: '학생 이메일이 없습니다. 학생에게 받은 이메일을 적고 다시 보내 주세요.'
 };
 }
-
 var teacherName = asAdmin ? String(p.teacherName || lt.matchedTeacherName || '원장님') : String(t.name || '');
 var subject = MAIL_TAG.lt + ' ' + studentName + ' 님 레벨테스트 결과지 — ' + course.ko + ' / ' + minutes + '분';
 var levelRows = Object.keys(REPORT_AREAS_).map(function (k) {
 return REPORT_AREAS_[k] + ' ' + REPORT_LEVELS_[levels[k]];
 }).join(' · ');
 var bookLine;
-
 var bookUrl = /^https?:\/\/[^\s<>"']+$/i.test(String(p.bookUrl || '')) ? String(p.bookUrl).slice(0, 300) : '';
 var bookTitle = String(p.bookTitle || '').replace(/[<>]/g, '').slice(0, 40);
 if (course.phonics) {
@@ -1010,13 +931,13 @@ studentName + ' 님, ' + PAY_NOTICE_KO + '\n\n' +
 '· 추천 과정: ' + course.ko + '\n' +
 '· 추천 교재: ' + bookLine + '\n' +
 '· 추천 수업시간: ' + minutes + '분\n' +
+(cWhen ? '· 확정 수업 요일·시간: ' + cWhen + '\n' : '') +
 (comment ? '· 강사 한줄 코멘트: ' + comment + '\n' : '') +
 '\n[입금 계좌] ' + BANK_INFO.bank + ' ' + BANK_INFO.account + ' (예금주 ' + BANK_INFO.holder + ' · ' + BANK_INFO.biz + ')\n' +
 '[수강 신청] ' + applyUrl + '\n' +
 '[카톡 채널] ' + KAKAO_CHAT_URL + '\n\n' + REPORT_48H_KO + '\n' + REPORT_48H_EN + '\n\n' + BRAND.ko + ' · ' + BRAND.email;
-
 var levelHtml = Object.keys(REPORT_AREAS_).map(function (k) {
-return '<tr><th style="text-align:left;padding:7px 10px 7px 0;color:#7a859c;font-weight:700;white-space:nowrap;border-bottom:1px solid #eef2f8">' +
+return '<tr><th style="' + TH + ';border-bottom:1px solid #eef2f8">' +
 REPORT_AREAS_[k] + '</th><td style="padding:7px 0;color:#1c2740;font-weight:700;border-bottom:1px solid #eef2f8">' + REPORT_LEVELS_[levels[k]] + '</td></tr>';
 }).join('');
 var bodyHtml =
@@ -1028,13 +949,14 @@ var bodyHtml =
 '<p style="margin:0 0 12px"><b>' + esc_(studentName) + '</b> 님, 레벨테스트 결과지입니다.</p>' +
 '<p style="margin:0 0 12px;color:#1c2740">' + esc_(PAY_NOTICE_KO) + '</p>' +
 '<table style="width:100%;border-collapse:collapse;font-size:14px">' + levelHtml +
-'<tr><th style="text-align:left;padding:7px 10px 7px 0;color:#7a859c;font-weight:700;white-space:nowrap">추천 과정</th><td style="padding:7px 0;color:#1c2740;font-weight:800">' + esc_(course.ko) + '</td></tr>' +
-'<tr><th style="text-align:left;padding:7px 10px 7px 0;color:#7a859c;font-weight:700;white-space:nowrap">추천 교재</th><td style="padding:7px 0;color:#1c2740">' + esc_(bookLine) + '</td></tr>' +
+'<tr><th style="' + TH + '">추천 과정</th><td style="padding:7px 0;color:#1c2740;font-weight:800">' + esc_(course.ko) + '</td></tr>' +
+'<tr><th style="' + TH + '">추천 교재</th><td style="padding:7px 0;color:#1c2740">' + esc_(bookLine) + '</td></tr>' +
 (course.phonics && (bookUrl || PHONICS_COUPANG.all)
-? '<tr><th style="text-align:left;padding:7px 10px 7px 0;color:#7a859c;font-weight:700;white-space:nowrap">종이책 구매</th><td style="padding:7px 0"><a href="' + esc_(bookUrl || PHONICS_COUPANG.all) + '" style="color:#1d4f91;font-weight:800">' + esc_(bookUrl || PHONICS_COUPANG.all) + '</a></td></tr>'
+? '<tr><th style="' + TH + '">종이책 구매</th><td style="padding:7px 0"><a href="' + esc_(bookUrl || PHONICS_COUPANG.all) + '" style="color:#1d4f91;font-weight:800">' + esc_(bookUrl || PHONICS_COUPANG.all) + '</a></td></tr>'
 : '') +
-'<tr><th style="text-align:left;padding:7px 10px 7px 0;color:#7a859c;font-weight:700;white-space:nowrap">추천 수업시간</th><td style="padding:7px 0;color:#1c2740;font-weight:800">' + minutes + '분</td></tr>' +
-'<tr><th style="text-align:left;padding:7px 10px 7px 0;color:#7a859c;font-weight:700;white-space:nowrap">담당 강사</th><td style="padding:7px 0;color:#1c2740">' + esc_(teacherName) + '</td></tr>' +
+'<tr><th style="' + TH + '">추천 수업시간</th><td style="padding:7px 0;color:#1c2740;font-weight:800">' + minutes + '분</td></tr>' +
+(cWhen ? '<tr><th style="' + TH + '">확정 수업 요일·시간</th><td style="padding:7px 0;color:#1c2740;font-weight:800">' + esc_(cWhen) + '</td></tr>' : '') +
+'<tr><th style="' + TH + '">담당 강사</th><td style="padding:7px 0;color:#1c2740">' + esc_(teacherName) + '</td></tr>' +
 '</table>' +
 (comment ? '<div style="margin:16px 0 0;background:#f6f8fc;border-radius:12px;padding:14px 16px;color:#1c2740">“' + esc_(comment) + '”</div>' : '') +
 '<p style="margin:16px 0 6px;color:#41506b">아래 버튼으로 수강 신청을 바로 하실 수 있습니다. 담당 강사와 시간은 신청 후 확정해 드립니다.</p>' +
@@ -1046,7 +968,6 @@ var bodyHtml =
 '<p style="margin:10px 0 0;color:#7a859c;font-size:11.5px;line-height:1.5">' + PAY_NOTICE_EN + '</p>' +
 '<p style="margin:0;color:#8a6410;font-size:12.5px;background:#fff8ea;border:1px solid #f3e2bd;border-radius:10px;padding:9px 12px">' + REPORT_48H_KO + '</p>' +
 '<p style="margin:6px 0 0;color:#7a859c;font-size:11.5px;line-height:1.5">' + REPORT_48H_EN + '</p>';
-
 var mailOpts = {
 htmlBody: mailShell_(subject, bodyHtml, '수강 신청하기'),
 name: BRAND.ko, replyTo: BRAND.email,
@@ -1064,9 +985,9 @@ sent = { sent: true, via: 'MailApp' };
 return { ok: false, error: 'mail', message: '메일을 보내지 못했습니다. ' + String((err2 && err2.message) || err2) };
 }
 }
-
-var report = { levels: levels, course: courseId, courseName: course.ko, minutes: minutes, comment: comment, teacherName: teacherName, sentAt: nowIso_() };
-var patch = { reportJson: JSON.stringify(report), reportSentAt: nowIso_(), reportTo: to, updatedAt: nowIso_() };
+var report = { levels: levels, course: courseId, courseName: course.ko, minutes: minutes, comment: comment, teacherName: teacherName, confirmedDays: cDays, confirmedTime: cTime, confirmedWhen: cWhen, sentAt: nowIso_() };
+var patch = { reportJson: JSON.stringify(report), reportSentAt: nowIso_(), reportTo: to, updatedAt: nowIso_(),
+confirmedDays: cDays.join(','), confirmedTime: cTime };
 if (emailOk_(p.studentEmail)) patch.email = emailOk_(p.studentEmail);
 updateById_('LevelTests', 'testId', testId, patch);
 return {
@@ -1074,7 +995,6 @@ ok: true, sent: true, to: to, cc: mailOpts.cc, via: sent.via, report: report,
 message: '결과지를 ' + to + ' 로 보냈습니다. 대표님께도 사본이 함께 갔습니다.'
 };
 }
-
 function teacherConfirmTest_(p) {
 var t = teacherAuth_(p);
 if (!t) {
@@ -1100,7 +1020,6 @@ var to = emailOk_(lt.email);
 if (to) mail = levelTestConfirmMail_(saved, t, to);
 return { ok: true, levelTest: publicTest_(saved), mail: mail, message: '레벨테스트 시간을 확정했습니다.' };
 }
-
 function levelTestConfirmMail_(lt, t, to) {
 try {
 var name = String(lt.name || '');
@@ -1119,7 +1038,7 @@ var text = subject + '\n\n' + rows.map(function (r) { return '· ' + r[0] + ': '
 var bodyHtml = '<p style="margin:0 0 12px"><b>' + esc_(name) + '</b> 님, 레벨테스트 시간이 확정되었습니다.</p>' +
 '<table style="width:100%;border-collapse:collapse;font-size:14px">' +
 rows.map(function (r) {
-return '<tr><th style="text-align:left;padding:7px 10px 7px 0;color:#7a859c;font-weight:700;white-space:nowrap;vertical-align:top;border-bottom:1px solid #eef2f8">' +
+return '<tr><th style="' + TH + ';vertical-align:top;border-bottom:1px solid #eef2f8">' +
 esc_(r[0]) + '</th><td style="padding:7px 0;color:#1c2740;border-bottom:1px solid #eef2f8">' + esc_(r[1]) + '</td></tr>';
 }).join('') + '</table>' +
 '<p style="margin:14px 0 0;color:#8a6410;font-size:12.5px;background:#fff8ea;border:1px solid #f3e2bd;border-radius:10px;padding:9px 12px">' + REPORT_48H_KO + '</p>';
@@ -1128,7 +1047,6 @@ return sendNoticeMail_(to, subject, text, bodyHtml, '사이트 열기', TEACHER_
 return { sent: false, reason: 'mail', error: String((err && err.message) || err) };
 }
 }
-
 function sendStudentWelcome_(p) {
 if (!checkAdmin_(p)) return { ok: false, error: 'admin_pin' };
 var to = emailOk_(p.studentEmail);
@@ -1165,7 +1083,6 @@ esc_(r[0]) + '</th><td style="padding:8px 0;color:#41506b;border-bottom:1px soli
 var mail = sendNoticeMail_(to, subject, text, bodyHtml, '내 강의실 열기', '');
 return { ok: !!mail.sent, mail: mail };
 }
-
 function studentWelcomeNote_(p) {
 var name = String(p.studentName || '수강생');
 var teacher = String(p.teacherName || '');
@@ -1182,7 +1099,6 @@ text: '[샤온잉글리쉬] ' + name + ' 님, 수업이 시작되었습니다. �
 '수업방: ' + SITE_URL + ' → 내 강의실\n카톡 채널: ' + KAKAO_CHAT_URL
 };
 }
-
 function submitLevelTest_(p) {
 var lock = LockService.getScriptLock();
 lock.waitLock(30000);
@@ -1191,11 +1107,9 @@ var name = String(p.name || '').trim();
 var contact = String(p.contact || '').trim();
 if (name.length < 2) return { ok: false, error: 'name required' };
 if (digits_(contact).length < 4) return { ok: false, error: 'contact required' };
-
 var prefs = parsePrefs_(p.prefs);
 var minutes = Number(p.duration) || 30;
 var testId = seqId_('LevelTests', 'testId', 'LT', 'testId');
-
 var requested = null;
 if (p.teacherId) {
 var rt = findTeacherById_(p.teacherId);
@@ -1204,7 +1118,6 @@ if (rt && isTrue_(rt.approved)) requested = rt;
 var match = requested ? { teacher: requested, pref: (prefs[0] || {}) } : matchTeacher_(p.teacherType, p.program, prefs, minutes, p.subjects);
 var teacher = match ? match.teacher : null;
 var pref = match ? match.pref : (prefs[0] || {});
-
 var row = {
 testId: testId,
 name: name,
@@ -1223,11 +1136,12 @@ note: String(p.note || '').slice(0, 500),
 updatedAt: nowIso_(),
 requestedTeacherId: requested ? String(requested.teacherId) : '',
 requestedTeacherName: requested ? String(requested.name || '') : '',
-
-email: emailOk_(p.email || p.studentEmail)
+email: emailOk_(p.email || p.studentEmail),
+prefStart: String(p.prefStart || '').slice(0, 10),
+prefDays: list_(p.prefDays).join(','),
+prefTime: String(p.prefTime || '').slice(0, 5)
 };
 append_('LevelTests', row);
-
 var notify;
 try {
 notify = levelTestMail_(row, prefs, {
@@ -1240,7 +1154,6 @@ lang: String(p.lang || '')
 notify = { sent: false, reason: 'error', error: String((err && err.message) || err) };
 }
 refreshCounts_();
-
 var saved = publicTest_(row);
 saved.prefRank = pref.rank || '';
 saved.waiting = !teacher;
@@ -1257,7 +1170,6 @@ message: teacher
 try { lock.releaseLock(); } catch (err) {}
 }
 }
-
 function findTeacherByLogin_(login, pin) {
 var rows = readRows_('Teachers');
 var id = String(login || '').trim().toLowerCase();
@@ -1267,7 +1179,6 @@ if (String(t.login || '').trim().toLowerCase() === id && String(t.pin) === Strin
 }
 return null;
 }
-
 function teacherView_(t) {
 var pv = payoutOf_(t);
 return {
@@ -1292,13 +1203,11 @@ career: String(t.career || ''),
 featuredOnHome: featuredFlag_(t),
 place: t.place || '',
 createdAt: t.createdAt || '',
-
 payoutMethod: pv.payoutMethod,
 payoutAccount: pv.payoutAccount,
 payoutHolder: pv.payoutHolder
 };
 }
-
 function teacherBookings_(teacherId) {
 return readRows_('Bookings').filter(function (b) {
 return String(b.matchedTeacherId) === String(teacherId) && ACTIVE_STATUS[String(b.status)];
@@ -1309,13 +1218,11 @@ o.prefs = parsePrefs_(b.prefs);
 return o;
 });
 }
-
 function teacherTests_(teacherId) {
 return readRows_('LevelTests').filter(function (l) {
 return String(l.matchedTeacherId) === String(teacherId) && ACTIVE_STATUS[String(l.status)];
 }).map(function (l) {
 var o = publicTest_(l);
-
 o.hasEmail = !!emailOk_(l.email);
 o.reportSentAt = String(l.reportSentAt || '');
 o.reportTo = String(l.reportTo || '');
@@ -1323,7 +1230,6 @@ o.report = parseReport_(l.reportJson);
 return o;
 });
 }
-
 function parseReport_(v) {
 if (!v) return null;
 try {
@@ -1331,11 +1237,9 @@ var o = JSON.parse(String(v));
 return (o && typeof o === 'object') ? o : null;
 } catch (err) { return null; }
 }
-
 function teacherLogin_(p) {
 var t = findTeacherByLogin_(p.login, p.pin);
 if (!t) return { ok: false, error: 'login_or_pin', message: '강사 ID 또는 PIN이 맞지 않습니다.' };
-
 if (!isTrue_(t.approved)) {
 return {
 ok: true, pending: true,
@@ -1352,7 +1256,6 @@ bookings: teacherBookings_(t.teacherId),
 levelTests: teacherTests_(t.teacherId)
 };
 }
-
 function teacherStatus_(p) {
 var t = findTeacherByLogin_(p.login, p.pin);
 if (!t) return { ok: false, error: 'login_or_pin' };
@@ -1366,7 +1269,6 @@ bookings: teacherBookings_(t.teacherId),
 levelTests: teacherTests_(t.teacherId)
 };
 }
-
 function setStandby_(p) {
 var t = findTeacherByLogin_(p.login, p.pin);
 if (!t) return { ok: false, error: 'login_or_pin' };
@@ -1375,7 +1277,6 @@ var standby = isOn_(p.standby) ? 'ON' : 'OFF';
 updateById_('Teachers', 'teacherId', t.teacherId, { standby: standby });
 return { ok: true, standby: standby, teacher: teacherView_(updateById_('Teachers', 'teacherId', t.teacherId, { standby: standby }) || t) };
 }
-
 var PHOTO_LIMIT = 48000;
 function setTeacherProfile_(p) {
 var t = findTeacherByLogin_(p.login, p.pin);
@@ -1390,15 +1291,12 @@ patch.photo = photo;
 if (p.strengths !== undefined) patch.strengths = String(p.strengths || '').slice(0, 160);
 if (p.appeal !== undefined) patch.appeal = appealOf_(p.appeal);
 if (p.career !== undefined) patch.career = String(p.career || '').slice(0, 40);
-
 if (p.kakaoId !== undefined) patch.kakaoId = String(p.kakaoId || '').slice(0, 60);
 if (p.phone !== undefined) patch.phone = String(p.phone || '').slice(0, 30);
 if (p.place !== undefined) patch.place = String(p.place || '').slice(0, 60);
-
 var pv = payoutPatch_(p);
 if (pv && pv.error) return { ok: false, error: pv.error };
 if (pv && pv.patch) Object.assign(patch, pv.patch);
-
 if (p.name !== undefined) {
 var newName = String(p.name === null ? '' : p.name).replace(/\s+/g, ' ').trim();
 if (!newName) return { ok: false, error: 'name_empty', message: '표시 이름을 입력해 주세요.' };
@@ -1409,7 +1307,6 @@ if (p.availability && typeof p.availability === 'object') Object.assign(patch, a
 var saved = updateById_('Teachers', 'teacherId', t.teacherId, patch) || t;
 return { ok: true, teacher: teacherView_(saved) };
 }
-
 function changeTeacherPin_(p) {
 var t = findTeacherByLogin_(p.login, p.pin);
 if (!t) return { ok: false, error: 'login_or_pin', message: '강사 ID 또는 현재 PIN이 맞지 않습니다.' };
@@ -1429,7 +1326,6 @@ return { ok: true, pinChanged: true, message: 'PIN을 바꿨습니다. 다음 �
 try { lock.releaseLock(); } catch (err) {}
 }
 }
-
 function adminSetFeatured_(p) {
 if (!checkAdmin_(p)) return { ok: false, error: 'admin_pin' };
 var id = String(p.teacherId || '');
@@ -1441,7 +1337,6 @@ var v = teacherView_(saved);
 v.featuredOnHome = on;
 return { ok: true, teacher: v };
 }
-
 function setAvailability_(p) {
 var t = findTeacherByLogin_(p.login, p.pin);
 if (!t) return { ok: false, error: 'login_or_pin' };
@@ -1454,15 +1349,12 @@ if (p.subjects) patch.subjects = list_(p.subjects).join(',');
 var saved = updateById_('Teachers', 'teacherId', t.teacherId, patch) || t;
 return { ok: true, teacher: teacherView_(saved) };
 }
-
 var FILES_FOLDER = '샤온잉글리쉬 학습자료';
-
 function filesFolder_() {
 var it = DriveApp.getFoldersByName(FILES_FOLDER);
 if (it.hasNext()) return it.next();
 return DriveApp.createFolder(FILES_FOLDER);
 }
-
 function samePhone_(a, b) {
 var x = digits_(a), y = digits_(b);
 if (!x || !y) return false;
@@ -1470,7 +1362,6 @@ if (x === y) return true;
 if (x.length >= 8 && y.length >= 8) return x.slice(-8) === y.slice(-8);
 return x.slice(-4) === y.slice(-4);
 }
-
 function fileRow_(r) {
 return {
 fileId: r.fileId, name: r.name, mime: r.mime, size: Number(r.size || 0),
@@ -1480,7 +1371,6 @@ kind: r.kind || (r.bookId ? 'book' : (r.url ? 'link' : 'file')),
 bookId: r.bookId || '', emailSentAt: r.emailSentAt || '', emailTo: r.emailTo || ''
 };
 }
-
 function studentFiles_(p) {
 var contact = digits_(p.studentContact);
 if (!contact) return { ok: false, error: 'studentContact required' };
@@ -1488,7 +1378,6 @@ var rows = readRows_('Files').filter(function (r) { return samePhone_(r.studentC
 rows.sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
 return { ok: true, files: rows.map(fileRow_) };
 }
-
 function uploadStudentFile_(p) {
 var contact = digits_(p.studentContact);
 if (!contact) return { ok: false, error: 'studentContact required' };
@@ -1500,16 +1389,13 @@ var note = String(p.note || '').slice(0, 200);
 var who = String(p.uploadedBy || '').slice(0, 40);
 var fileId = 'F' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMddHHmmss') + rand_(4);
 var row = null;
-
 if (book) {
-
 row = {
 fileId: fileId, studentContact: contact, enrollmentId: String(p.enrollmentId || ''),
 name: name, mime: 'application/pdf', size: 0, url: '', note: note, uploadedBy: who, createdAt: nowIso_(),
 kind: 'book', bookId: book.id
 };
 } else if (!p.dataUrl && p.url) {
-
 row = {
 fileId: fileId, studentContact: contact, enrollmentId: String(p.enrollmentId || ''),
 name: name, mime: '', size: 0, url: String(p.url), note: note, uploadedBy: who, createdAt: nowIso_(),
@@ -1540,7 +1426,6 @@ return { ok: false, error: String((err && err.message) || err) };
 }
 append_('Files', row);
 var res = { ok: true, file: fileRow_(row) };
-
 if (isTrue_(p.notify)) {
 if (!isTrue_(p.paid)) {
 res.email = { sent: false, reason: 'not_paid' };
@@ -1550,7 +1435,6 @@ res.email = sendMaterialMail_(p, row, book);
 }
 return res;
 }
-
 function sendMaterialMail_(p, row, book) {
 var to = String(p.studentEmail || '').trim();
 if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return { sent: false, reason: 'no_email' };
@@ -1559,7 +1443,6 @@ var student = String(p.studentName || '').slice(0, 40);
 var material = row.name;
 var what = book ? (ko ? '수업 교재' : 'Class textbook') : (ko ? '학습자료' : 'Learning material');
 var note = row.note ? ('<p style="margin:8px 0 0;color:#41506b;font-size:14px">' + esc_(row.note) + '</p>') : '';
-
 var wantCoupang = !!(p.includeCoupang || (book && book.series === 'phonics'));
 var subject = ko
 ? MAIL_TAG.lesson + ' ' + student + ' 님 ' + what + '가 도착했습니다 — ' + material
@@ -1587,7 +1470,6 @@ return { sent: true, to: to };
 return { sent: false, reason: 'gmail', error: String((err && err.message) || err) };
 }
 }
-
 function coupangBlock_(ko) {
 if (!PHONICS_COUPANG.all) return '';
 var rows = [];
@@ -1603,7 +1485,6 @@ return '<div style="margin:16px 0 0;background:#fff8e8;border:1px solid #f0dfb6;
 '<ul style="margin:0;padding-left:18px">' + lis + '</ul>' +
 '<p style="margin:8px 0 0;color:#7a859c;font-size:12px">' + (ko ? '쿠팡에서 ‘와우파닉스’로 검색하셔도 됩니다.' : 'You can also search “와우파닉스” in Coupang.') + '</p></div>';
 }
-
 function mailShell_(title, bodyHtml, btnText, href) {
 var link = String(href || SITE_URL);
 return '<div style="margin:0;padding:0;background:#eef2f9">' +
@@ -1616,11 +1497,9 @@ return '<div style="margin:0;padding:0;background:#eef2f9">' +
 '<div style="margin-top:18px;padding-top:14px;border-top:1px solid #e6ebf3;color:#7a859c;font-size:12px">' + BRAND.ko + ' · ' + BRAND.en + ' · ' + BRAND.email + '</div>' +
 '</div></div></div>';
 }
-
 function esc_(s) {
 return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
-
 function deleteStudentFile_(p) {
 var id = String(p.fileId || '');
 if (!id) return { ok: false, error: 'fileId required' };
@@ -1637,10 +1516,8 @@ if (mm) { try { DriveApp.getFileById(mm[1]).setTrashed(true); } catch (e1) {} }
 deleteById_('Files', 'fileId', id);
 return { ok: true };
 }
-
 var BOOKS_FOLDER = '샤온잉글리쉬 수업교재';
 var BOOK_CHUNK = 3600000;
-
 var BOOK_CATALOG = [
 { id: 'tb-wp1', series: 'phonics', vol: 1, title: '와우파닉스 1권 · 알파벳 음가', titleEn: 'Wow! Phonics 1 · Alphabet sounds', fileName: '와우파닉스-1권.pdf', pages: 84 },
 { id: 'tb-wp2', series: 'phonics', vol: 2, title: '와우파닉스 2권 · 단모음', titleEn: 'Wow! Phonics 2 · Short vowels', fileName: '와우파닉스-2권.pdf', pages: 84 },
@@ -1654,7 +1531,6 @@ var BOOK_CATALOG = [
 { id: 'tb-ah5', series: 'hangeul', vol: 5, title: '안녕, 한글! 고급 1', titleEn: 'Annyeong, Hangeul! Advanced 1', fileName: '안녕한글-고급1.pdf', pages: 24 },
 { id: 'tb-ah6', series: 'hangeul', vol: 6, title: '안녕, 한글! 고급 2', titleEn: 'Annyeong, Hangeul! Advanced 2', fileName: '안녕한글-고급2.pdf', pages: 28 }
 ];
-
 function bookById_(id) {
 var key = String(id || '');
 for (var i = 0; i < BOOK_CATALOG.length; i++) {
@@ -1662,27 +1538,23 @@ if (BOOK_CATALOG[i].id === key) return BOOK_CATALOG[i];
 }
 return null;
 }
-
 function booksFolder_() {
 var it = DriveApp.getFoldersByName(BOOKS_FOLDER);
 if (it.hasNext()) return it.next();
 return DriveApp.createFolder(BOOKS_FOLDER);
 }
-
 function bookFile_(book) {
 if (!book) return null;
 var it = booksFolder_().getFilesByName(book.fileName);
 if (it.hasNext()) return it.next();
 return null;
 }
-
 function teacherAuth_(p) {
 var t = findTeacherByLogin_(p.login, p.pin);
 if (!t) return null;
 if (!isTrue_(t.approved)) return null;
 return t;
 }
-
 function bookCatalog_(p) {
 var t = teacherAuth_(p);
 if (!t) {
@@ -1703,11 +1575,9 @@ ready: !!f, size: f ? f.getSize() : 0
 });
 return { ok: true, books: list, folder: BOOKS_FOLDER, teacher: t.name };
 }
-
 function getBookPdf_(p) {
 var book = bookById_(p.bookId);
 if (!book) return { ok: false, error: 'unknown book: ' + String(p.bookId || '') };
-
 var allowed = false, who = '';
 var t = teacherAuth_(p);
 if (t) { allowed = true; who = 'teacher'; }
@@ -1731,10 +1601,8 @@ return { ok: false, error: 'pending', message: '원장님 승인 후 수업용 �
 }
 return { ok: false, error: 'auth', message: '교재 열람 권한이 없습니다. 강사 로그인 또는 배정된 수강생으로 다시 들어와 주세요.' };
 }
-
 var file = bookFile_(book);
 if (!file) return { ok: false, error: 'file_missing', message: '교재 파일이 아직 드라이브 폴더에 없습니다. (' + book.fileName + ')' };
-
 var offset = Math.max(0, Math.floor(Number(p.offset || 0)));
 var len = Math.floor(Math.min(Number(p.len || BOOK_CHUNK), BOOK_CHUNK) / 3) * 3;
 if (len < 3) len = BOOK_CHUNK;
@@ -1751,10 +1619,8 @@ base64: Utilities.base64Encode(part), done: (offset + part.length) >= total
 return { ok: false, error: String((err && err.message) || err) };
 }
 }
-
 function sendLessonReview_(p) {
 var t = teacherAuth_(p);
-
 if (!t && checkAdmin_(p)) {
 t = { teacherId: 'admin', name: String(p.teacherName || '원장님'), approved: 'TRUE' };
 }
@@ -1775,7 +1641,6 @@ var exprs = Array.isArray(p.expressions) ? p.expressions.slice(0, 5) : [];
 var summary = String(p.summary || '').slice(0, 800);
 var next = String(p.next || '').slice(0, 400);
 var teacherName = String((t.name || p.teacherName || '')).slice(0, 40);
-
 var exprHtml = exprs.filter(function (x) { return x && x.en; }).map(function (x) {
 return '<li style="margin:4px 0"><b>' + esc_(x.en) + '</b>' + (x.ko ? ' — ' + esc_(x.ko) : '') + '</li>';
 }).join('');
@@ -1783,7 +1648,6 @@ var starsText = stars ? ('★'.repeat(stars) + '☆'.repeat(5 - stars)) : '';
 var subject = ko
 ? MAIL_TAG.lesson + ' ' + student + ' 님 수업 리뷰 · 다음 수업 안내 (' + dateText + ')'
 : MAIL_TAG.lesson + ' Class review & next lesson for ' + student + ' (' + dateText + ')';
-
 var html = '';
 if (ko) {
 html =
@@ -1817,7 +1681,6 @@ return { ok: true, sent: true, to: to };
 return { ok: false, error: 'gmail', message: String((err && err.message) || err) };
 }
 }
-
 function mondayOf_(iso) {
 var d = new Date(String(iso || nowIso_()).slice(0, 10) + 'T00:00:00+09:00');
 if (isNaN(d.getTime())) d = new Date();
@@ -1825,7 +1688,6 @@ var wd = (d.getDay() + 6) % 7;
 d.setDate(d.getDate() - wd);
 return Utilities.formatDate(d, 'Asia/Seoul', 'yyyy-MM-dd');
 }
-
 function saveLessonComment_(p) {
 var t = teacherAuth_(p);
 if (!t && checkAdmin_(p)) {
@@ -1846,7 +1708,6 @@ date: date, week: mondayOf_(date), line1: line1, line2: line2, createdAt: nowIso
 append_('Comments', row);
 return { ok: true, comment: row };
 }
-
 function monthComments_(p) {
 if (!checkAdmin_(p)) return { ok: false, error: 'admin_pin' };
 var month = String(p.month || Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM')).slice(0, 7);
@@ -1854,7 +1715,6 @@ var rows = readRows_('Comments').filter(function (r) { return String(r.date).sli
 rows.sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
 return { ok: true, month: month, comments: rows };
 }
-
 function warmup_(p) {
 var out = { ok: true, version: VERSION };
 try { out.db = getDb_().getId(); } catch (e1) { out.db = 'ERR ' + String(e1); }
@@ -1865,27 +1725,22 @@ out.booksFolder = f.getId();
 out.books = BOOK_CATALOG.map(function (b) { var x = bookFile_(b); return b.id + ':' + (x ? 'ok' : 'missing'); });
 } catch (e3) { out.booksFolder = 'ERR ' + String(e3); }
 try { out.gmail = GmailApp.getAliases().length >= 0 ? 'ok' : 'ok'; } catch (e4) { out.gmail = 'ERR ' + String(e4); }
-
 try { out.gmailSend = GmailApp.getAliases().length >= 0 ? 'ok' : 'ok'; } catch (e5) { out.gmailSend = 'ERR ' + String(e5); }
 try { out.mail = 'ok · 남은 발송 ' + MailApp.getRemainingDailyQuota() + '통'; } catch (e6) { out.mail = 'ERR ' + String(e6); }
 out.notifyTo = LEVELTEST_NOTIFY_TO;
 return out;
 }
-
 function checkAdmin_(p) {
 return String(p.adminPin || '') === String(ADMIN_PIN);
 }
-
 function codeKey_(s) {
 return String(s == null ? '' : s).replace(/\s+/g, '').toUpperCase();
 }
-
 function inviteCode_() {
 var v = '';
 try { v = PropertiesService.getScriptProperties().getProperty(PROP_INVITE) || ''; } catch (err) { v = ''; }
 return codeKey_(v || DEFAULT_INVITE_CODE);
 }
-
 function adminSetInviteCode_(p) {
 if (!checkAdmin_(p)) return { ok: false, error: 'admin_pin' };
 var code = codeKey_(p.code);
@@ -1893,12 +1748,10 @@ if (code.length < 4 || code.length > 24) return { ok: false, error: 'code must b
 PropertiesService.getScriptProperties().setProperty(PROP_INVITE, code);
 return { ok: true, inviteCode: code };
 }
-
 function adminGetInviteCode_(p) {
 if (!checkAdmin_(p)) return { ok: false, error: 'admin_pin' };
 return { ok: true, inviteCode: inviteCode_() };
 }
-
 function inviteRegisterTeacher_(p) {
 if (codeKey_(p.code) !== inviteCode_()) return { ok: false, error: 'invite_code', message: '초대코드가 맞지 않습니다.' };
 var lock = LockService.getScriptLock();
@@ -1913,14 +1766,11 @@ if (!/^[0-9]{4}$/.test(pin)) return { ok: false, error: 'pin_format', message: '
 var rows = readRows_('Teachers');
 var dup = rows.filter(function (t) { return String(t.login || '').toLowerCase() === login; });
 if (dup.length) return { ok: false, error: 'login already used', message: '이미 쓰고 있는 강사 ID입니다.' };
-
 var cols = availCols_(p.availability);
-
 var teacherId = 'T' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMddHHmmss');
 var row = {
 teacherId: teacherId,
 name: name,
-
 email: String(p.email || '').trim().slice(0, 120),
 type: p.type || 'ph',
 subjects: list_(p.subjects).join(','),
@@ -1946,7 +1796,6 @@ featuredOnHome: 'TRUE'
 };
 append_('Teachers', row);
 var v = teacherView_(row);
-
 var notified = teacherPendingMail_(row, availabilityOf_(row));
 return {
 ok: true, pending: true, teacher: v, notify: notified,
@@ -1956,7 +1805,6 @@ message: '초대코드 확인 — 강사 등록을 접수했습니다. 원장님
 try { lock.releaseLock(); } catch (err) {}
 }
 }
-
 function adminState_(p) {
 if (!checkAdmin_(p)) return { ok: false, error: 'admin_pin' };
 refreshCounts_();
@@ -1985,20 +1833,10 @@ o.requestedTeacherId = l.requestedTeacherId || '';
 o.requestedTeacherName = l.requestedTeacherName || '';
 return o;
 }).sort(function (a, b) { return String(b.createdAt) < String(a.createdAt) ? -1 : 1; });
-
 return {
 ok: true,
 teachers: teachers,
-
-pendingTeachers: teachers.filter(function (t) { return !t.approved; }).map(function (t) {
-return {
-teacherId: t.teacherId, name: t.name, login: t.login, type: t.type,
-email: t.email || '', phone: t.phone || '', kakaoId: t.kakaoId || '',
-career: t.career || '', strengths: t.strengths || '',
-subjects: t.subjects || [], availableDays: t.availableDays || [], availableSlots: t.availableSlots || [],
-createdAt: t.createdAt || '', approved: false
-};
-}),
+pendingTeachers: teachers.filter(function (t) { return !t.approved; }),
 bookings: bookings,
 levelTests: levelTests,
 inviteCode: inviteCode_(),
@@ -2012,7 +1850,6 @@ booked: bookings.filter(function (b) { return ACTIVE_STATUS[b.status]; }).length
 }
 };
 }
-
 function adminRegisterTeacher_(p) {
 if (!checkAdmin_(p)) return { ok: false, error: 'admin_pin' };
 var lock = LockService.getScriptLock();
@@ -2027,7 +1864,6 @@ if (!/^[0-9]{4}$/.test(pin)) return { ok: false, error: 'pin must be 4 digits' }
 var rows = readRows_('Teachers');
 var dup = rows.filter(function (t) { return String(t.login || '').toLowerCase() === login; });
 if (dup.length) return { ok: false, error: 'login already used' };
-
 var av = {};
 if (p.availability && typeof p.availability === 'object') {
 Object.keys(p.availability).forEach(function (wd) { av[String(wd)] = (p.availability[wd] || []).map(String).filter(Boolean); });
@@ -2036,7 +1872,6 @@ var slots = list_(p.availableSlots);
 list_(p.availableDays).forEach(function (d) { av[String(d)] = slots.slice(); });
 }
 var cols = availCols_(av);
-
 var teacherId = 'T' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMddHHmmss');
 var row = {
 teacherId: teacherId,
@@ -2072,7 +1907,6 @@ return { ok: true, teacher: v };
 try { lock.releaseLock(); } catch (err) {}
 }
 }
-
 function adminUpdateTeacher_(p) {
 if (!checkAdmin_(p)) return { ok: false, error: 'admin_pin' };
 var id = String(p.teacherId || '');
@@ -2114,14 +1948,12 @@ if (p.featuredOnHome !== undefined) patch.featuredOnHome = featuredFlag_({ featu
 if (p.availability && typeof p.availability === 'object') Object.assign(patch, availCols_(p.availability));
 var saved = updateById_('Teachers', 'teacherId', id, patch);
 if (!saved) return { ok: false, error: 'teacher not found' };
-
 var wasApproved = !!(before && isTrue_(before.approved));
 var nowApproved = isTrue_(saved.approved);
 var mail = null;
 if (nowApproved && !wasApproved && p.notifyEmail) mail = teacherApprovalMail_(saved);
 return { ok: true, teacher: teacherView_(saved), approved: nowApproved, mail: mail };
 }
-
 function adminAssign_(p) {
 if (!checkAdmin_(p)) return { ok: false, error: 'admin_pin' };
 var lock = LockService.getScriptLock();
@@ -2135,7 +1967,6 @@ var rows = readRows_(sheetName);
 var target = null;
 rows.forEach(function (r) { if (String(r[key]) === id) target = r; });
 if (!target) return { ok: false, error: 'not found' };
-
 var teacherId = String(p.teacherId || '');
 var patch = {};
 if (!teacherId) {
@@ -2170,7 +2001,6 @@ levelTest: kind === 'leveltest' ? (saved ? publicTest_(saved) : null) : null
 try { lock.releaseLock(); } catch (err) {}
 }
 }
-
 function adminDelete_(p) {
 if (!checkAdmin_(p)) return { ok: false, error: 'admin_pin' };
 var kind = String(p.kind || 'booking');
@@ -2181,7 +2011,6 @@ var removed = deleteById_(sheetName, key, id);
 refreshCounts_();
 return { ok: removed, removed: removed };
 }
-
 function setup() {
 var ss = getDb_();
 var info = ss.getSheetByName('안내');
@@ -2202,9 +2031,7 @@ info.getRange(1, 1, 12, 2).setValues([
 ]);
 return 'ok: ' + ss.getUrl();
 }
-
 var q = (e && e.parameter) || {};
-
 if (__postBody) {
 var act = __postBody.action || q.action || 'ping';
 return route_(act, __postBody.p || {}, q.callback || '');
