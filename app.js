@@ -7250,7 +7250,7 @@
         ko: '진행 타임라인 · 6개 연령대별 질문과 체크 포인트 · 마무리 질문 4가지 · 결과지 작성 안내 (영문 3쪽)',
         en: 'Timeline · questions and check points for six age bands · four closing questions · result sheet (3 pages)'
       },
-      file: 'assets/guides/free-level-test-guide.pdf',
+      file: 'assets/guides/free-level-test-guide.pdf?v=20261214',
       fileName: 'free-level-test-guide.pdf'
     },
     {
