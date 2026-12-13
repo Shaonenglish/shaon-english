@@ -4556,7 +4556,7 @@
     }
     function annoPushUndo(n) { annoPushSnap(n, annoSnap(n)); }
     function annoSyncBar() {
-      if (annoUndoBtn) { const has = annoCount() > 0; annoUndoBtn.disabled = !has; annoUndoBtn.classList.toggle('is-off', !has); }
+      if (annoUndoBtn) { const can = !!(ANNO.undo[annoKey()] || []).length; annoUndoBtn.disabled = !can; annoUndoBtn.classList.toggle('is-off', !can); }
       if (annoRedoBtn) { const can = !!(ANNO.redo[annoKey()] || []).length; annoRedoBtn.disabled = !can; annoRedoBtn.classList.toggle('is-off', !can); }
     }
 
@@ -4890,7 +4890,7 @@
           const pts = annoLive.points;
           const a = pts[0], b = pts[pts.length - 1] || a;
           const span = Math.hypot(b.x - a.x, b.y - a.y);
-          const ok = (annoLive.type === 'line' || annoLive.type === 'box') ? span >= 0.012 : pts.length > 1;
+          const ok = (annoLive.type === 'line' || annoLive.type === 'box') ? span >= 0.012 : pts.length >= 1;
           if (ok) { annoPushUndo(); annoItems().push(annoLive); }
         }
         annoDrawing = false; annoErasing = false; annoLive = null; annoSeed = null;

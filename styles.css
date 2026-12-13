@@ -1615,12 +1615,12 @@ button.bt-more:hover{text-decoration:underline}
 .modal.tbookv:fullscreen .tbookv-anno,.modal.tbookv:-webkit-full-screen .tbookv-anno{flex:0 0 auto}
 
 /* ===== 교재 뷰어 판서 툴바 (Zoom 주석 스타일 · 다크 바) ===== */
-.tbookv-anno{display:flex;align-items:center;gap:5px;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;background:#1c2026;border:1px solid #2b323a;border-radius:12px;padding:4px 7px;margin:0 0 10px;box-shadow:0 8px 22px rgba(8,12,20,.28);scrollbar-width:thin}
+.tbookv-anno{display:flex;align-items:center;gap:5px;flex-wrap:wrap;overflow:visible;background:#1c2026;border:1px solid #2b323a;border-radius:12px;padding:4px 7px;margin:0 0 10px;box-shadow:0 8px 22px rgba(8,12,20,.28)}
 .tbookv-anno::-webkit-scrollbar{height:6px}
 .tbookv-anno::-webkit-scrollbar-thumb{background:#3d4650;border-radius:99px}
 .tant-grp{display:inline-flex;align-items:center;gap:2px;flex:0 0 auto}
-.tant-sep{flex:0 0 auto;width:1px;height:26px;background:#39424d;margin:0 3px}
-.tant-btn{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:48px;padding:4px 6px 3px;border:0;border-radius:9px;background:transparent;color:#dfe6ef;font:inherit;font-size:9.5px;font-weight:800;line-height:1.15;cursor:pointer;letter-spacing:-.01em;transition:background .12s,color .12s}
+.tant-sep{flex:0 0 auto;width:1px;height:26px;background:#39424d;margin:0 2px}
+.tant-btn{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:44px;padding:4px 5px 3px;border:0;border-radius:9px;background:transparent;color:#dfe6ef;font:inherit;font-size:9.5px;font-weight:800;line-height:1.15;cursor:pointer;letter-spacing:-.01em;transition:background .12s,color .12s}
 .tant-btn b{font-size:15px;line-height:1;font-weight:400}
 .tant-btn .tant-t{display:inline-grid;place-items:center;width:17px;height:17px;font-size:13px;font-weight:900;font-family:Georgia,'Times New Roman',serif;line-height:17px}
 .tant-btn i{font-style:normal;opacity:.78}
