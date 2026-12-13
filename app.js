@@ -5780,8 +5780,8 @@
       })()}
       <div class="panel panel-pad">
         <h3 style="font-size:15px;margin-bottom:8px">${L('교재를 수강생에게 배정하기', 'Assign a book to a student')}</h3>
-        <p class="note-line" style="margin-top:0">${L('‘학습자료’ 탭에서 교재를 골라 배정하면 그 학생의 내 수업 → 학습자료에 바로 뜨고, 결제 확인된 학생에게는 안내 메일도 함께 발송됩니다.', 'Assign a book in the Materials tab — it appears in the student’s My Classroom → Materials, and a confirmation email goes out to paid students.')}</p>
-        <button type="button" class="btn btn-line btn-sm" data-ttab-go="files">📎 ${L('학습자료에서 교재 배정', 'Assign in Materials')}</button>
+        <p class="note-line" style="margin-top:0">${L('‘📁 수업 자료’ 탭에서 교재를 골라 배정하면 그 학생의 내 수업 → 학습자료에 바로 뜨고, 결제 확인된 학생에게는 안내 메일도 함께 발송됩니다.', 'Assign a book in Teaching materials — it appears in the student’s My Classroom → Materials, and a confirmation email goes out to paid students.')}</p>
+        <button type="button" class="btn btn-line btn-sm" data-ttab-go="files">📁 ${L('수업 자료에서 교재 배정', 'Assign in Teaching materials')}</button>
       </div>`;
   }
 
@@ -6712,9 +6712,12 @@
       emailSentAt: ''
     };
     let mailResult = null;
+    let pdfCopy = '';
     if (file) {
       try { entry.dataUrl = await readAsDataUrl(file); }
       catch (err) { toast(L('파일을 읽지 못했습니다. 다시 시도해 주세요.', 'Could not read the file. Please try again.'), 'err'); return false; }
+      /* 서버에 올리면 dataUrl 은 지워지므로, 판서 뷰어용 원본을 미리 이 기기에 남겨 둡니다. */
+      if (isPdfFile(entry)) pdfCopy = entry.dataUrl;
     }
     if (liveOn()) {
       try {
@@ -6736,7 +6739,7 @@
     }
     if (mailResult && mailResult.sent) entry.emailSentAt = new Date().toISOString();
     /* 올린 PDF는 이 기기에도 기억해 둡니다 — 서버(드라이브)로 올라간 뒤에도 판서 뷰어로 바로 다시 열 수 있게. */
-    if (isPdfFile(entry) && entry.dataUrl) pdfIdbPut(entry, entry.dataUrl);
+    if (pdfCopy) pdfIdbPut(entry, pdfCopy);
     state.files.unshift(entry);
     const saved = save();
     if (!saved && entry.dataUrl) {
@@ -6802,8 +6805,9 @@
     if (!f) return;
     state.files = state.files.filter(x => x.id !== id);
     save();
-    if (liveOn() && f.source === 'server' && f.url) {
-      livePost('deleteStudentFile', { fileId: f.id, studentContact: f.phone, url: f.url }, { timeout: 15000 }).catch(() => { });
+    if (liveOn() && (f.source === 'server' || f.serverId) && f.url) {
+      /* 서버에는 fileId(F…)로 저장되므로 serverId 를 보내야 행과 드라이브 원본이 함께 지워집니다. */
+      livePost('deleteStudentFile', { fileId: f.serverId || f.id, studentContact: f.phone, url: f.url }, { timeout: 15000 }).catch(() => { });
     }
     toast(L('학습자료를 삭제했습니다.', 'File removed.'), 'ok');
   }
