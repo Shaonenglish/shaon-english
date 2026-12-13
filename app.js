@@ -1803,21 +1803,44 @@
     const nav = $('#main-nav');
     if (nav) nav.classList.remove('open');
 
-    if (route === 'apply') {
-      $('#view-apply').hidden = false;
-      renderApply();
-    } else if (route === 'mypage') {
-      $('#view-mypage').hidden = false;
-      renderMyPage();
-    } else if (route === 'admin') {
-      $('#view-admin').hidden = false;
-      renderAdmin();
-    } else if (route === 'teacher') {
+    if (route === 'teacher') {
       $('#view-teacher').hidden = false;
+      /* 대표님 지시 (2026-12-13 #57646): 강사는 교포나 원어민이므로 강사 포털은 기본 영어(en)로 표시 */
+      if (lang !== 'en' && !sessionStorage.getItem('talktalk.teacher_lang_manual')) {
+        if (!sessionStorage.getItem('talktalk.prev_student_lang')) {
+          sessionStorage.setItem('talktalk.prev_student_lang', lang);
+        }
+        lang = 'en';
+        teacherLang = 'en';
+        document.documentElement.setAttribute('lang', 'en');
+        applyStaticLang();
+        syncLangButtons();
+      }
       renderTeacher();
     } else {
-      $('#view-home').hidden = false;
-      renderHome();
+      /* 강사 포털을 벗어날 때, 강사 포털 진입으로 영어가 자동 설정되었던 거라면 원래 학생 언어로 복원 */
+      const prev = sessionStorage.getItem('talktalk.prev_student_lang');
+      if (prev && !sessionStorage.getItem('talktalk.teacher_lang_manual') && lang !== prev) {
+        sessionStorage.removeItem('talktalk.prev_student_lang');
+        lang = prev;
+        teacherLang = prev;
+        document.documentElement.setAttribute('lang', prev);
+        applyStaticLang();
+        syncLangButtons();
+      }
+      if (route === 'apply') {
+        $('#view-apply').hidden = false;
+        renderApply();
+      } else if (route === 'mypage') {
+        $('#view-mypage').hidden = false;
+        renderMyPage();
+      } else if (route === 'admin') {
+        $('#view-admin').hidden = false;
+        renderAdmin();
+      } else {
+        $('#view-home').hidden = false;
+        renderHome();
+      }
     }
     document.title = pageTitle(route);
     window.scrollTo({ top: 0, behavior: 'auto' });
@@ -5854,6 +5877,7 @@
     if (teacherTab === 'files') wireFilePanels($('#view-teacher'), isEn() ? 'Teacher' : '강사');
     $$('[data-tteacher-tab]').forEach(b => b.addEventListener('click', () => { teacherTab = b.dataset.tteacherTab; renderTeacher(); }));
     $$('[data-tlang]').forEach(b => b.addEventListener('click', () => {
+      try { sessionStorage.setItem('talktalk.teacher_lang_manual', '1'); } catch (e) {}
       setLang(b.dataset.tlang === 'en' ? 'en' : 'ko');
     }));
     /* ‘가능 시간 열기·고치기’ 버튼 — 어느 탭에 있든 눌리도록 모두 연결합니다. */
