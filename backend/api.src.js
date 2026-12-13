@@ -1044,8 +1044,13 @@ function sendLevelTestReport_(p) {
     return REPORT_AREAS_[k] + ' ' + REPORT_LEVELS_[levels[k]];
   }).join(' · ');
   var bookLine;
+  /* 권별 종이책 링크 — 프론트(config.js store.volumes)가 골라 보낸 주소를 우선 씁니다.
+     오지 않으면 쿠팡 1~5권 옵션 상품 주소로 대신합니다. (2026-12-13) */
+  var bookUrl = /^https?:\/\/[^\s<>"']+$/i.test(String(p.bookUrl || '')) ? String(p.bookUrl).slice(0, 300) : '';
+  var bookTitle = String(p.bookTitle || '').replace(/[<>]/g, '').slice(0, 40);
   if (course.phonics) {
-    bookLine = '와우파닉스 ' + course.phonics + '권 (종이책 구매: ' + PHONICS_COUPANG.all + ') · 강사가 수업 화면으로 함께 펼칩니다.';
+    bookLine = (bookTitle || ('와우파닉스 ' + course.phonics + '권')) +
+      ' (종이책 구매: ' + (bookUrl || PHONICS_COUPANG.all) + ') · 강사가 수업 화면으로 함께 펼칩니다.';
   } else if (courseId === 'korean') {
     bookLine = '『안녕, 한글!』 교재(수업 진도에 맞춰 안내) · 1:1 한국어 수업';
   } else {
@@ -1079,6 +1084,9 @@ function sendLevelTestReport_(p) {
     '<table style="width:100%;border-collapse:collapse;font-size:14px">' + levelHtml +
     '<tr><th style="text-align:left;padding:7px 10px 7px 0;color:#7a859c;font-weight:700;white-space:nowrap">추천 과정</th><td style="padding:7px 0;color:#1c2740;font-weight:800">' + esc_(course.ko) + '</td></tr>' +
     '<tr><th style="text-align:left;padding:7px 10px 7px 0;color:#7a859c;font-weight:700;white-space:nowrap">추천 교재</th><td style="padding:7px 0;color:#1c2740">' + esc_(bookLine) + '</td></tr>' +
+    (course.phonics && (bookUrl || PHONICS_COUPANG.all)
+      ? '<tr><th style="text-align:left;padding:7px 10px 7px 0;color:#7a859c;font-weight:700;white-space:nowrap">종이책 구매</th><td style="padding:7px 0"><a href="' + esc_(bookUrl || PHONICS_COUPANG.all) + '" style="color:#1d4f91;font-weight:800">' + esc_(bookUrl || PHONICS_COUPANG.all) + '</a></td></tr>'
+      : '') +
     '<tr><th style="text-align:left;padding:7px 10px 7px 0;color:#7a859c;font-weight:700;white-space:nowrap">추천 수업시간</th><td style="padding:7px 0;color:#1c2740;font-weight:800">' + minutes + '분</td></tr>' +
     '<tr><th style="text-align:left;padding:7px 10px 7px 0;color:#7a859c;font-weight:700;white-space:nowrap">담당 강사</th><td style="padding:7px 0;color:#1c2740">' + esc_(teacherName) + '</td></tr>' +
     '</table>' +

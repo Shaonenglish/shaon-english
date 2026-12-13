@@ -78,6 +78,19 @@ window.TALKTALK = {
       phonics: 'https://www.coupang.com/vp/products/16504361161',
       phonicsSet: 'https://www.coupang.com/vp/products/16504383280',
       phonics5: 'https://www.coupang.com/vp/products/16504458373'
+    },
+    /* 권별 종이책 링크 (2026-12-13 추가)
+       · 레벨테스트 결과지와 학생 ‘내 교재’에 ‘그 권’ 구매 링크로 들어갑니다.
+       · 지금은 쿠팡 옵션 상품(1~5권 선택)으로 보내고, 권별 상품 주소가 생기면
+         아래 coupang 칸에 넣기만 하면 사이트·안내 메일이 바로 그 링크를 씁니다.
+       · 교보문고 종이책 링크가 생기면 kyobo 칸에 넣으세요 — 있으면 두 곳을 함께 보여 줍니다.
+       값이 비면 위 coupang.phonics(옵션 상품)로 대신 보냅니다. */
+    volumes: {
+      'tb-wp1': { coupang: '', kyobo: '' },
+      'tb-wp2': { coupang: '', kyobo: '' },
+      'tb-wp3': { coupang: '', kyobo: '' },
+      'tb-wp4': { coupang: '', kyobo: '' },
+      'tb-wp5': { coupang: '', kyobo: '' }
     }
   },
 

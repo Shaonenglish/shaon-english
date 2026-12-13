@@ -1125,6 +1125,17 @@
   }
   function coupangReady() { const c = coupangLinks(); return !!(c.all || c.set || c.v5); }
   function isPhonicsId(id) { return String(id || '') === 'phonics'; }
+  /* 권별 종이책 링크 — config.js bookstore.volumes (2026-12-13)
+     · 레벨테스트 결과지·학생 내 교재·안내 메일이 모두 이 함수를 씁니다.
+     · 권별 링크가 비면 쿠팡 1~5권 옵션 상품으로 보냅니다. */
+  function phonicsVolumeLink(vol) {
+    const v = ((CFG.bookstore || {}).volumes || {})['tb-wp' + String(vol || '')] || {};
+    const c = coupangLinks();
+    const coupang = String(v.coupang || c.all || '');
+    const kyobo = String(v.kyobo || '');
+    return { coupang, kyobo, any: kyobo || coupang };
+  }
+  const PHONICS_VOLUMES = [1, 2, 3, 4, 5];
   function isPhonicsEnrollment(e) {
     if (!e) return false;
     if (subjectIdsOf(e).some(isPhonicsId)) return true;
@@ -3236,19 +3247,38 @@
     }
     return `https://${m.domain || 'meet.ffmuc.net'}/${encodeURIComponent(room)}`;
   }
-  function roomJoinUrl(e, displayName) {
+  /* Jitsi 주소 — 1:1 수업에 맞춘 설정을 해시로 넘깁니다 (2026-12-13).
+     · p2p.enabled: 1:1 이면 서버를 거치지 않고 두 사람끼리 직접 연결 → 렉이 크게 줄어듭니다.
+     · enableLayerSuspension·channelLastN=1·disableSimulcast: 화면 한 개만 받으므로 부하를 덜어 냅니다.
+     · 저대역폭(저사양) 모드면 360p, 보통 모드면 480p(최대 720p)로 협상합니다. */
+  function roomJoinUrl(e, displayName, opts) {
     const base = roomBaseUrl(e);
     if ((CFG.media || {}).method === 'link') return base;
+    const o = opts || {};
+    const low = !!o.low;
+    const h = low ? 360 : 480;
     const params = [
       'config.disableDeepLinking=true',
       'config.prejoinPageEnabled=false',
       'config.prejoinConfig.enabled=false',
       'config.requireDisplayName=false',
+      'config.enableWelcomePage=false',
       'config.startWithAudioMuted=false',
       'config.startWithVideoMuted=false',
-      'config.enableWelcomePage=false',
+      'config.p2p.enabled=true',
+      'config.enableLayerSuspension=true',
+      'config.disableAudioLevels=true',
+      'config.channelLastN=1',
+      'config.disableSimulcast=true',
+      `config.resolution=${h}`,
+      `config.constraints.video.height.ideal=${h}`,
+      `config.constraints.video.height.max=${low ? 360 : 720}`,
+      `config.defaultLanguage=${isEn() ? 'en' : 'ko'}`,
+      'config.toolbarButtons=["microphone","camera","desktop","chat","raisehand","tileview","fullscreen","settings","hangup"]',
       'interfaceConfig.SHOW_JITSI_WATERMARK=false',
-      'interfaceConfig.MOBILE_APP_PROMO=false'
+      'interfaceConfig.MOBILE_APP_PROMO=false',
+      'interfaceConfig.DISABLE_JOIN_LEAVE_NOTIFICATIONS=true',
+      'interfaceConfig.TOOLBAR_ALWAYS_VISIBLE=false'
     ];
     if (displayName) params.push(`userInfo.displayName=${encodeURIComponent('"' + String(displayName).replace(/"/g, '') + '"')}`);
     return `${base}#${params.join('&')}`;
@@ -3457,12 +3487,103 @@
         </div>
       </div>
       ${classroomClockBar(leveltest)}
-      <iframe class="room-frame" src="${url}" title="${L('화상 수업방', 'Video classroom')}" allow="camera; microphone; fullscreen; display-capture; autoplay; clipboard-write; speaker-selection"></iframe>
+      <div class="room-ctl" id="room-ctl" role="toolbar" aria-label="${L('수업방 도구', 'Classroom tools')}">
+        <button type="button" class="rctl-btn" id="room-refresh" title="${L('방을 나가지 않고 화상 연결만 다시 맺습니다 (렉 복구)', 'Reconnect the video without leaving the room (fixes lag)')}"><b>🔄</b><i>${L('연결 새로고침', 'Reconnect')}</i></button>
+        <button type="button" class="rctl-btn" id="room-low" aria-pressed="false" title="${L('360p 절약 모드로 다시 연결 — 소리·화면 끊김이 줄어듭니다', 'Reconnect at 360p to keep audio and video smooth')}"><b>⚡</b><i>${L('저대역폭 360p', 'Low bandwidth')}</i></button>
+        <button type="button" class="rctl-btn" id="room-book" title="${L('배정된 교재를 이 화면 위에 펼칩니다 — 수업은 그대로 이어집니다', 'Open the assigned book over this screen — the class keeps running')}"><b>📚</b><i>${L('수업 교재', 'Textbook')}</i></button>
+        <span class="rctl-state" id="room-state">${L('연결 중…', 'Connecting…')}</span>
+        <span class="rctl-hint">${L('음소거·카메라·화면공유는 화면 아래 Jitsi 바에서', 'Mute, camera and sharing are on the Jitsi bar below')}</span>
+      </div>
+      <div class="room-stage" id="room-stage">
+        <iframe class="room-frame" id="room-frame" src="${url}" title="${L('화상 수업방', 'Video classroom')}" allow="camera; microphone; fullscreen; display-capture; autoplay; clipboard-write; speaker-selection"></iframe>
+      </div>
       <div class="room-cal" id="room-cal" hidden>${classroomScheduleHtml(leveltest)}</div>
       <p class="note-line">${esc(isEn() ? m.backupNoteEn : m.backupNote)}</p>`, { center: true, wide: true, cls: 'room' });
 
     /* 상단 시계(KST·PHT·수업 경과) + 📅 스케줄/달력 패널 */
     wireClassroomClock(leveltest);
+
+    /* ===== 렉 복구 · 저대역폭 모드 · 교재 바로 열기 (2026-12-13) =====
+       방(room) 이름은 그대로 두고 iframe 만 새로 붙이므로,
+       나갔다 들어오지 않고 1초 안에 연결을 다시 맺습니다. */
+    let roomLow = false, roomAutoDone = false;
+    const stateEl = document.getElementById('room-state');
+    const setRoomState = txt => { if (stateEl) stateEl.textContent = txt; };
+    const lowBtn = document.getElementById('room-low');
+    const paintLow = () => {
+      if (!lowBtn) return;
+      lowBtn.classList.toggle('is-on', roomLow);
+      lowBtn.setAttribute('aria-pressed', roomLow ? 'true' : 'false');
+    };
+    const roomStateLabel = () => roomLow
+      ? L('연결됨 · 360p 절약', 'Connected · 360p saver')
+      : L('연결됨 · 480p', 'Connected · 480p');
+    /* iframe 재마운트 — 새 요소로 갈아 끼워야 Jitsi 가 깨끗하게 다시 협상합니다. */
+    const mountRoomFrame = () => {
+      const stageBox = document.getElementById('room-stage');
+      if (!stageBox) return;
+      const old = stageBox.querySelector('iframe');
+      if (old) { try { old.src = 'about:blank'; } catch (e) { /* 무시 */ } }
+      const next = document.createElement('iframe');
+      next.className = 'room-frame';
+      next.id = 'room-frame';
+      next.title = L('화상 수업방', 'Video classroom');
+      next.setAttribute('allow', 'camera; microphone; fullscreen; display-capture; autoplay; clipboard-write; speaker-selection');
+      next.addEventListener('load', () => { if (next.isConnected) setRoomState(roomStateLabel()); });
+      next.src = roomJoinUrl(e, displayName, { low: roomLow });
+      if (old) old.remove();
+      stageBox.appendChild(next);
+      setRoomState(L('다시 연결 중…', 'Reconnecting…'));
+    };
+    const refreshBtn = document.getElementById('room-refresh');
+    if (refreshBtn) refreshBtn.addEventListener('click', () => {
+      mountRoomFrame();
+      toast(L('연결을 새로 고쳤습니다. 방은 그대로라 상대는 끊기지 않습니다.', 'Reconnected. The room is unchanged, so the other person stays connected.'), 'ok');
+    });
+    const applyLow = (on, auto) => {
+      roomLow = !!on;
+      paintLow();
+      mountRoomFrame();
+      if (auto) toast(L('렉이 감지되어 360p 절약 모드로 다시 연결했습니다. 끊김이 줄어듭니다.', 'Lag detected — reconnected in 360p saver mode to reduce stutter.'), '');
+    };
+    if (lowBtn) lowBtn.addEventListener('click', () => {
+      if (roomLow) { roomLow = false; paintLow(); mountRoomFrame(); toast(L('보통 화질(480p)로 돌아갑니다.', 'Back to normal quality (480p).'), 'ok'); }
+      else applyLow(true, false);
+    });
+
+    /* 자동 감지 — 네트워크가 느리거나(2G·절약 모드) 화면 프레임이 계속 떨어지면
+       한 번만 저대역폭으로 다시 연결해 수업이 끊기지 않게 합니다. */
+    (() => {
+      const nav = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+      const net = nav ? String(nav.effectiveType || '') : '';
+      if (nav && (nav.saveData || /(^|-)2g$/.test(net)) && !roomLow) {
+        roomLow = true; roomAutoDone = true; paintLow();
+        setTimeout(() => { if (document.getElementById('room-stage')) { mountRoomFrame(); toast(L('네트워크가 느려 360p 절약 모드로 연결했습니다.', 'Slow network — connected in 360p saver mode.'), ''); } }, 800);
+        return;
+      }
+      let frames = 0, t0 = performance.now(), slow = 0;
+      const tick = now => {
+        if (!document.getElementById('room-stage')) return;
+        frames++;
+        const dt = now - t0;
+        if (dt >= 2000) {
+          const fps = (frames * 1000) / dt;
+          frames = 0; t0 = now;
+          if (fps > 0 && fps < 18) slow++; else slow = 0;
+          if (slow >= 2 && !roomLow && !roomAutoDone) {
+            roomAutoDone = true;
+            applyLow(true, true);
+            return;
+          }
+        }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    })();
+
+    /* 📚 수업 교재 — 배정된 교재를 이 화면 위에 겹쳐 띄웁니다(수업·화상은 계속). */
+    const bookBtn = document.getElementById('room-book');
+    if (bookBtn) bookBtn.addEventListener('click', () => openRoomTextbooks(e, role));
 
     /* 수업 종료 — 바로 ‘수업 후 2줄 코멘트’ 입력 창으로 이동합니다. */
     const endBtn = $('#room-end');
@@ -3471,6 +3592,36 @@
       const b = t ? teacherLessonForEnrollment(e, t) : null;
       closeModal();
       openLessonComment(b ? b.id : '', { enrollmentId: e.id });
+    });
+  }
+
+  /* 수업방 위에 교재 뷰어를 겹쳐 엽니다 — 화상 연결은 끊기지 않습니다. */
+  function openRoomTextbooks(e, role) {
+    const mine = assignedBooks(e);
+    const list = mine.length ? mine : TEACHING_BOOKS;
+    const openBook = book => openTeachingBook(book, {
+      role: role === 'student' ? 'student' : 'teacher',
+      name: e && e.student ? e.student.name : '',
+      stack: true
+    });
+    if (list.length === 1) { openBook(list[0]); return; }
+    openModal(`
+      <button class="modal-x" data-close aria-label="${L('닫기', 'Close')}">✕</button>
+      <h2>📚 ${L('수업 교재 열기', 'Open a textbook')}</h2>
+      <p class="modal-sub">${L('교재는 이 화면 위에 펼쳐지고, 수업방은 뒤에서 그대로 이어집니다.', 'The book opens over this screen and the class keeps running behind it.')}</p>
+      <div class="field"><label>${L('교재', 'Textbook')}</label>
+        <select id="room-book-pick">${list.map(b => `<option value="${b.id}">${esc(teachingTitle(b))} — ${esc(teachingSub(b))}</option>`).join('')}</select>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-line" data-close>${L('닫기', 'Close')}</button>
+        <button class="btn btn-primary" id="room-book-open">${L('펼치기', 'Open')}</button>
+      </div>`, { center: true, stack: true });
+    const openBtn = document.getElementById('room-book-open');
+    if (openBtn) openBtn.addEventListener('click', () => {
+      const sel = document.getElementById('room-book-pick');
+      const book = sel ? teachingBook(sel.value) : null;
+      closeModal();
+      if (book) openBook(book);
     });
   }
 
@@ -4071,7 +4222,7 @@
         <div class="book-hd">
           <div>
             <h2 style="font-size:17px">${L('학습자료 · 숙제', 'Materials & homework')}</h2>
-            <p style="font-size:13px;color:#6b7891;margin-top:4px">${L('선생님이 올려 주신 학습자료와 숙제입니다. ‘내려받기’를 누르면 바로 열립니다.', 'Materials and homework from your teacher. Press Download to open it.')}</p>
+            <p style="font-size:13px;color:#6b7891;margin-top:4px">${L('선생님이 올려 주신 학습자료와 숙제입니다. ‘내려받기’로 저장하거나 ‘인쇄’로 뽑을 수 있습니다. 교재(와우파닉스·안녕, 한글!)는 화면 열람 전용입니다.', 'Materials and homework from your teacher. Download or print them. Textbooks (Wow! Phonics, Annyeong Hangeul) are view-only.')}</p>
           </div>
           <span class="badge badge-gray">${list.length}${L('개', ' files')}</span>
         </div>
@@ -4287,11 +4438,56 @@
         </span>
         <span class="tbookv-status" id="tbookv-status">${L('교재를 불러오는 중…', 'Loading the book…')}</span>
       </div>
+      <div class="tbookv-anno" id="tbookv-anno" role="toolbar" aria-label="${L('판서 도구', 'Annotation tools')}">
+        <div class="tant-grp" role="group" aria-label="${L('도구', 'Tools')}">
+          <button type="button" class="tant-btn is-on" data-tool="select" aria-pressed="true" title="${L('마우스 — 교재를 넘기고 판서를 옮깁니다', 'Mouse — turn pages and move notes')}"><b>👆</b><i>${L('마우스', 'Mouse')}</i></button>
+          <button type="button" class="tant-btn" data-tool="text" aria-pressed="false" title="${L('텍스트 — 누른 자리에 정답·문장을 타이핑', 'Text — type the answer right where you click')}"><b><span class="tant-t">T</span></b><i>${L('텍스트', 'Text')}</i></button>
+        </div>
+        <span class="tant-sep" aria-hidden="true"></span>
+        <div class="tant-grp" role="group" aria-label="${L('그리기', 'Draw')}">
+          <button type="button" class="tant-btn" data-tool="pen" aria-pressed="false" title="${L('펜 — 자유롭게 필기', 'Pen — free handwriting')}"><b>✏️</b><i>${L('펜', 'Pen')}</i></button>
+          <button type="button" class="tant-btn" data-tool="hl" aria-pressed="false" title="${L('형광펜 — 반투명으로 칠하기', 'Highlighter — translucent mark')}"><b>🖍️</b><i>${L('형광펜', 'Highlight')}</i></button>
+          <button type="button" class="tant-btn" data-tool="line" aria-pressed="false" title="${L('직선 — 밑줄·지시선으로', 'Line — underline')}"><b>📏</b><i>${L('직선', 'Line')}</i></button>
+          <button type="button" class="tant-btn" data-tool="box" aria-pressed="false" title="${L('사각형 — 문제·보기를 묶기', 'Rectangle — frame a question')}"><b>▢</b><i>${L('사각형', 'Box')}</i></button>
+        </div>
+        <span class="tant-sep" aria-hidden="true"></span>
+        <div class="tant-grp" role="group" aria-label="${L('스탬프', 'Stamps')}">
+          <button type="button" class="tant-btn tant-stamp" data-tool="stamp" data-stamp="check" aria-pressed="false" title="${L('정답 표시 ✔', 'Correct mark ✔')}"><b>✔</b></button>
+          <button type="button" class="tant-btn tant-stamp" data-tool="stamp" data-stamp="cross" aria-pressed="false" title="${L('틀림 표시 ✖', 'Wrong mark ✖')}"><b>✖</b></button>
+          <button type="button" class="tant-btn tant-stamp" data-tool="stamp" data-stamp="circle" aria-pressed="false" title="${L('동그라미 표시 ⭕', 'Circle mark ⭕')}"><b>⭕</b></button>
+        </div>
+        <span class="tant-sep" aria-hidden="true"></span>
+        <div class="tant-grp" role="group" aria-label="${L('지우개', 'Eraser')}">
+          <button type="button" class="tant-btn" data-tool="eraser" aria-pressed="false" title="${L('지우개 — 누르거나 끌어서 지우기', 'Eraser — tap or drag to erase')}"><b>🧹</b><i>${L('지우개', 'Eraser')}</i></button>
+        </div>
+        <span class="tant-sep" aria-hidden="true"></span>
+        <div class="tant-grp tant-fmt" role="group" aria-label="${L('서식 — 색·굵기', 'Format — colour and thickness')}">
+          <div class="tant-colors" role="group" aria-label="${L('색', 'Colour')}">
+            <button type="button" class="tant-dot is-on" data-color="#e11d2e" style="--c:#e11d2e" aria-label="${L('빨강', 'Red')}" title="${L('빨강', 'Red')}"></button>
+            <button type="button" class="tant-dot" data-color="#1d63ea" style="--c:#1d63ea" aria-label="${L('파랑', 'Blue')}" title="${L('파랑', 'Blue')}"></button>
+            <button type="button" class="tant-dot" data-color="#0f9d58" style="--c:#0f9d58" aria-label="${L('초록', 'Green')}" title="${L('초록', 'Green')}"></button>
+            <button type="button" class="tant-dot" data-color="#f2b705" style="--c:#f2b705" aria-label="${L('노랑', 'Yellow')}" title="${L('노랑', 'Yellow')}"></button>
+            <button type="button" class="tant-dot" data-color="#16233d" style="--c:#16233d" aria-label="${L('검정', 'Black')}" title="${L('검정', 'Black')}"></button>
+          </div>
+          <div class="tant-widths" role="group" aria-label="${L('굵기', 'Thickness')}">
+            <button type="button" class="tant-w" data-width="0.0024" aria-label="${L('얇게', 'Thin')}" title="${L('얇게', 'Thin')}"><i style="height:2px"></i></button>
+            <button type="button" class="tant-w is-on" data-width="0.0038" aria-label="${L('보통', 'Medium')}" title="${L('보통', 'Medium')}"><i style="height:3px"></i></button>
+            <button type="button" class="tant-w" data-width="0.0062" aria-label="${L('굵게', 'Thick')}" title="${L('굵게', 'Thick')}"><i style="height:5px"></i></button>
+          </div>
+        </div>
+        <span class="tant-sep" aria-hidden="true"></span>
+        <div class="tant-grp" role="group" aria-label="${L('작업', 'Actions')}">
+          <button type="button" class="tant-btn is-off" data-anno="undo" disabled title="${L('되돌리기 (Ctrl+Z)', 'Undo (Ctrl+Z)')}"><b>↩</b><i>${L('되돌리기', 'Undo')}</i></button>
+          <button type="button" class="tant-btn is-off" data-anno="redo" disabled title="${L('다시 실행 (Ctrl+Shift+Z)', 'Redo (Ctrl+Shift+Z)')}"><b>↪</b><i>${L('다시 실행', 'Redo')}</i></button>
+          <button type="button" class="tant-btn" data-anno="clear" title="${L('이 쪽 판서 지우기', 'Clear this page')}"><b>🗑️</b><i>${L('지우기', 'Clear')}</i></button>
+          <button type="button" class="tant-btn" data-anno="hide" aria-pressed="false" title="${L('판서 숨기기 / 보이기', 'Hide / show notes')}"><b data-hide-ico>👁️</b><i data-hide-lbl>${L('숨기기', 'Hide')}</i></button>
+        </div>
+      </div>
       <div class="tbookv-stage" id="tbookv-stage" tabindex="0" oncontextmenu="return false">
         <div class="tbookv-loading">${L('잠시만 기다려 주세요.', 'One moment, please.')}</div>
       </div>
-      <p class="note-line tbookv-note">${L('‹ › 또는 페이지 번호로 넘기고, ＋ − 로 확대합니다. ‘전체화면’을 누르면 수업 화면에 크게 띄울 수 있습니다. 다운로드·인쇄·저장은 막혀 있으니 수업 준비와 수업 중 화면 확인에만 쓰고, 파일을 밖으로 내보내지 말아 주세요.', 'Turn pages with ‹ › or the page number and zoom with ＋ −. Press Full screen to show it large in class. Download, print and save are blocked — use it to prepare and teach, and please do not share the file.')}</p>`, { center: true, wide: true, cls: 'tbookv' });
-    const modalEl = $('.modal.tbookv', $('#modal-root'));
+      <p class="note-line tbookv-note">${L('‹ › 또는 페이지 번호로 넘기고, ＋ − 로 확대합니다. ‘전체화면’을 누르면 수업 화면에 크게 띄울 수 있습니다. 위 판서 툴바에서 펜·형광펜·텍스트로 정답을 표시하며 수업하고, 판서는 쪽마다 그 자리에 남습니다(확대해도 같은 자리). 다운로드·인쇄·저장은 막혀 있으니 수업 준비와 수업 중 화면 확인에만 쓰고, 파일을 밖으로 내보내지 말아 주세요.', 'Turn pages with ‹ › or the page number and zoom with ＋ −. Press Full screen to show it large in class. Use the annotation bar to write answers with pen, highlighter or text — notes stay on their page and in the same place when you zoom. Download, print and save are blocked — use it to prepare and teach, and please do not share the file.')}</p>`, { center: true, wide: true, cls: 'tbookv', stack: !!(opts && opts.stack) });
+    const modalEl = $('.modal.tbookv', root);
     if (opts && opts.full) setTimeout(() => { try { enterFull(); } catch (e) { /* 사용자가 버튼으로 */ } }, 0);
 
     if ('oncontextmenu' in root) root.oncontextmenu = ev => { ev.preventDefault(); toast(L('이 교재는 화면 열람 전용입니다.', 'This book is for on-screen reading only.'), 'err'); return false; };
@@ -4304,6 +4500,452 @@
     const fullBtn = $('#tbookv-full', root);
     const wideBtn = $('#tbookv-wide', root);
     let doc = null, pageNo = 1, sample = false, zoom = 1;
+
+    /* ===== Zoom 스타일 판서 툴바 (2026-12-13) =====
+       필기·도형은 페이지 위 캔버스에, 타이핑 텍스트는 그 위 DOM 에 얹습니다.
+       좌표·굵기·글자 크기는 모두 페이지 대비 0~1 비율로 저장해,
+       확대·넓게 보기·전체화면·쪽 이동 뒤에도 교재 글자 위 같은 자리에 남습니다. */
+    const ANNO = { tool: 'select', stamp: 'check', color: '#e11d2e', width: 0.0038, hidden: false, pages: {}, undo: {}, redo: {}, seq: 1 };
+    const annoBar = $('#tbookv-anno', root);
+    const annoUndoBtn = annoBar ? $('[data-anno="undo"]', annoBar) : null;
+    const annoRedoBtn = annoBar ? $('[data-anno="redo"]', annoBar) : null;
+    const annoHideBtn = annoBar ? $('[data-anno="hide"]', annoBar) : null;
+    let annoBox = null, annoCv = null, annoLive = null;
+    let annoDrawing = false, annoErasing = false, annoEditor = null, annoSeed = null;
+
+    const annoKey = n => String(n == null ? pageNo : n);
+    function annoItems(n) { const k = annoKey(n); if (!ANNO.pages[k]) ANNO.pages[k] = []; return ANNO.pages[k]; }
+    function annoCount(n) { return (ANNO.pages[annoKey(n)] || []).length; }
+    function annoSnap(n) { return JSON.parse(JSON.stringify(ANNO.pages[annoKey(n)] || [])); }
+    function annoPushSnap(n, snap) {
+      const k = annoKey(n);
+      const st = ANNO.undo[k] || (ANNO.undo[k] = []);
+      st.push(snap); if (st.length > 40) st.shift();
+      ANNO.redo[k] = [];
+    }
+    function annoPushUndo(n) { annoPushSnap(n, annoSnap(n)); }
+    function annoSyncBar() {
+      if (annoUndoBtn) { const has = annoCount() > 0; annoUndoBtn.disabled = !has; annoUndoBtn.classList.toggle('is-off', !has); }
+      if (annoRedoBtn) { const can = !!(ANNO.redo[annoKey()] || []).length; annoRedoBtn.disabled = !can; annoRedoBtn.classList.toggle('is-off', !can); }
+    }
+
+    function annoStroke(ctx, s, w, h) {
+      ctx.save();
+      ctx.strokeStyle = s.color; ctx.fillStyle = s.color;
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      /* 스탬프 — ✔ / ✖ / ⭕ 를 누른 자리에 또렷하게 찍습니다. */
+      if (s.type === 'stamp') {
+        const r = Math.max(7, (s.size || 0.03) * Math.min(w, h) * 1.5);
+        const cx = s.x * w, cy = s.y * h;
+        ctx.lineWidth = Math.max(2, r * 0.22);
+        ctx.beginPath();
+        if (s.kind === 'circle') { ctx.arc(cx, cy, r, 0, Math.PI * 2); }
+        else if (s.kind === 'cross') {
+          ctx.moveTo(cx - r * 0.72, cy - r * 0.72); ctx.lineTo(cx + r * 0.72, cy + r * 0.72);
+          ctx.moveTo(cx + r * 0.72, cy - r * 0.72); ctx.lineTo(cx - r * 0.72, cy + r * 0.72);
+        } else {
+          ctx.moveTo(cx - r * 0.82, cy + r * 0.04); ctx.lineTo(cx - r * 0.18, cy + r * 0.66); ctx.lineTo(cx + r * 0.86, cy - r * 0.72);
+        }
+        ctx.stroke(); ctx.restore(); return;
+      }
+      const pts = s.points || [];
+      if (!pts.length) { ctx.restore(); return; }
+      const X = q => q.x * w, Y = q => q.y * h;
+      const base = Math.max(1, (s.width || 0.0038) * w);
+      ctx.lineWidth = base;
+      if (s.type === 'hl') { ctx.globalAlpha = 0.3; ctx.lineWidth = Math.max(8, base * 3.4); ctx.globalCompositeOperation = 'multiply'; }
+      ctx.beginPath();
+      if (s.type === 'line' && pts.length > 1) {
+        ctx.moveTo(X(pts[0]), Y(pts[0])); ctx.lineTo(X(pts[pts.length - 1]), Y(pts[pts.length - 1]));
+      } else if (s.type === 'box' && pts.length > 1) {
+        const a = pts[0], b = pts[pts.length - 1];
+        ctx.rect(Math.min(X(a), X(b)), Math.min(Y(a), Y(b)), Math.abs(X(b) - X(a)), Math.abs(Y(b) - Y(a)));
+      } else if (pts.length === 1) {
+        ctx.arc(X(pts[0]), Y(pts[0]), Math.max(0.7, base / 2), 0, Math.PI * 2); ctx.fill(); ctx.restore(); return;
+      } else {
+        ctx.moveTo(X(pts[0]), Y(pts[0]));
+        for (let i = 1; i < pts.length - 1; i++) {
+          ctx.quadraticCurveTo(X(pts[i]), Y(pts[i]), (X(pts[i]) + X(pts[i + 1])) / 2, (Y(pts[i]) + Y(pts[i + 1])) / 2);
+        }
+        ctx.lineTo(X(pts[pts.length - 1]), Y(pts[pts.length - 1]));
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function annoDraw() {
+      if (!annoBox || !annoCv) return;
+      const w = annoBox.clientWidth, h = annoBox.clientHeight;
+      if (!w || !h) return;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const cw = Math.round(w * dpr), ch = Math.round(h * dpr);
+      if (annoCv.width !== cw || annoCv.height !== ch) { annoCv.width = cw; annoCv.height = ch; }
+      annoCv.style.width = w + 'px'; annoCv.style.height = h + 'px';
+      const ctx = annoCv.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      annoItems().forEach(it => { if (it.type !== 'text') annoStroke(ctx, it, w, h); });
+      if (annoLive) annoStroke(ctx, annoLive, w, h);
+      annoSyncText(w, h);
+      annoSyncBar();
+    }
+
+    function annoSyncText(w, h) {
+      const tx = annoBox && annoBox.querySelector('.tbookv-anno-tx');
+      if (!tx) return;
+      const list = annoItems().filter(it => it.type === 'text');
+      const seen = {};
+      list.forEach(it => {
+        seen[it.id] = 1;
+        let node = tx.querySelector('[data-id="' + it.id + '"]');
+        if (!node) {
+          node = document.createElement('div');
+          node.className = 'tbookv-anno-text';
+          node.dataset.id = it.id;
+          annoWireText(node);
+          tx.appendChild(node);
+        }
+        const editing = annoEditor && String(annoEditor.id) === String(it.id);
+        node.style.display = editing ? 'none' : '';
+        if (!editing && node.textContent !== it.text) node.textContent = it.text;
+        node.style.left = (it.x * 100).toFixed(3) + '%';
+        node.style.top = (it.y * 100).toFixed(3) + '%';
+        node.style.color = it.color;
+        node.style.fontSize = Math.max(9, (it.size || 0.034) * h) + 'px';
+      });
+      Array.from(tx.children).forEach(n => { if (n.dataset && n.dataset.id && !seen[n.dataset.id]) n.remove(); });
+    }
+
+    function annoWireText(node) {
+      const find = () => annoItems().find(x => String(x.id) === String(node.dataset.id));
+      node.addEventListener('pointerdown', ev => {
+        if (ANNO.hidden || ANNO.tool !== 'select') return;
+        const it = find(); if (!it) return;
+        if (ev.pointerType === 'mouse' && ev.button > 0) return;
+        ev.preventDefault(); ev.stopPropagation();
+        const before = annoSnap();
+        const from = annoXY(ev); if (!from) return;
+        const start = { x: it.x, y: it.y };
+        let moved = false;
+        const move = e2 => {
+          const p = annoXY(e2); if (!p) return;
+          const dx = p.x - from.x, dy = p.y - from.y;
+          if (Math.abs(dx) > 0.002 || Math.abs(dy) > 0.002) moved = true;
+          it.x = Math.min(0.97, Math.max(0, start.x + dx));
+          it.y = Math.min(0.97, Math.max(0, start.y + dy));
+          annoDraw();
+        };
+        const up = () => {
+          document.removeEventListener('pointermove', move);
+          document.removeEventListener('pointerup', up);
+          document.removeEventListener('pointercancel', up);
+          if (moved) annoPushSnap(null, before);
+          else annoOpenEditor(it, false);
+        };
+        document.addEventListener('pointermove', move);
+        document.addEventListener('pointerup', up);
+        document.addEventListener('pointercancel', up);
+      });
+    }
+
+    function annoXY(ev) {
+      if (!annoCv) return null;
+      const r = annoCv.getBoundingClientRect();
+      if (!r.width || !r.height) return null;
+      return {
+        x: Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)),
+        y: Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height))
+      };
+    }
+
+    function annoSegDist(px, py, x1, y1, x2, y2) {
+      const dx = x2 - x1, dy = y2 - y1;
+      const len = dx * dx + dy * dy;
+      let t = len ? ((px - x1) * dx + (py - y1) * dy) / len : 0;
+      t = Math.max(0, Math.min(1, t));
+      return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+    }
+
+    function annoNear(it, p) {
+      if (!annoBox) return false;
+      const w = annoBox.clientWidth, h = annoBox.clientHeight;
+      if (it.type === 'stamp') {
+        const r = Math.max(7, (it.size || 0.03) * Math.min(w, h) * 1.5);
+        return Math.hypot((it.x * w) - (p.x * w), (it.y * h) - (p.y * h)) <= r + 8;
+      }
+      const pts = it.points || [];
+      if (!pts.length) return false;
+      const tol = Math.max(9, ((it.width || 0.004) * w) / 2 + 8);
+      const px = p.x * w, py = p.y * h;
+      const P = pts.map(q => [q.x * w, q.y * h]);
+      if (P.length === 1) return Math.hypot(P[0][0] - px, P[0][1] - py) <= tol;
+      const a = P[0], b = P[P.length - 1];
+      if (it.type === 'box') {
+        const x1 = Math.min(a[0], b[0]), x2 = Math.max(a[0], b[0]);
+        const y1 = Math.min(a[1], b[1]), y2 = Math.max(a[1], b[1]);
+        return px >= x1 - tol && px <= x2 + tol && py >= y1 - tol && py <= y2 + tol &&
+          (Math.abs(px - x1) <= tol || Math.abs(px - x2) <= tol || Math.abs(py - y1) <= tol || Math.abs(py - y2) <= tol);
+      }
+      for (let i = 1; i < P.length; i++) {
+        if (annoSegDist(px, py, P[i - 1][0], P[i - 1][1], P[i][0], P[i][1]) <= tol) return true;
+      }
+      return false;
+    }
+
+    function annoEraseAt(p) {
+      if (!annoBox) return false;
+      const items = annoItems();
+      for (let i = items.length - 1; i >= 0; i--) {
+        const it = items[i];
+        if (it.type === 'text') {
+          const node = annoBox.querySelector('.tbookv-anno-tx [data-id="' + it.id + '"]');
+          if (!node || node.style.display === 'none') continue;
+          const bb = annoBox.getBoundingClientRect(), nb = node.getBoundingClientRect();
+          const pad = 5;
+          if (p.x * annoBox.clientWidth >= nb.left - bb.left - pad && p.x * annoBox.clientWidth <= nb.right - bb.left + pad &&
+              p.y * annoBox.clientHeight >= nb.top - bb.top - pad && p.y * annoBox.clientHeight <= nb.bottom - bb.top + pad) {
+            items.splice(i, 1); return true;
+          }
+        } else if (annoNear(it, p)) { items.splice(i, 1); return true; }
+      }
+      return false;
+    }
+
+    /* 텍스트 — 누른 자리에 바로 입력칸이 뜨고, Enter·바깥 클릭이면 확정됩니다. */
+    function annoOpenEditor(item, isNew) {
+      annoCloseEditor(true);
+      if (!annoBox) return;
+      const tx = annoBox.querySelector('.tbookv-anno-tx');
+      const w = annoBox.clientWidth, h = annoBox.clientHeight;
+      if (!tx || !w || !h) return;
+      const fs = Math.max(10, (item.size || 0.034) * h);
+      const ta = document.createElement('textarea');
+      ta.className = 'tbookv-anno-edit';
+      ta.value = item.text || '';
+      ta.spellcheck = false;
+      ta.setAttribute('aria-label', L('판서 텍스트', 'Annotation text'));
+      ta.style.left = (item.x * 100).toFixed(3) + '%';
+      ta.style.top = (item.y * 100).toFixed(3) + '%';
+      ta.style.color = item.color;
+      ta.style.fontSize = fs + 'px';
+      ta.style.minWidth = Math.round(fs * 4.5) + 'px';
+      tx.appendChild(ta);
+      const fit = () => {
+        const lines = String(ta.value || ' ').split('\n');
+        const em = Math.max(1, ...lines.map(l => [...l].reduce((s, ch) => s + (/[\u1100-\u11FF\u2E80-\uD7FF\uAC00-\uD7A3\uFF00-\uFFEF]/.test(ch) ? 1 : 0.56), 0)));
+        ta.style.width = Math.min(w * 0.9, Math.max(fs * 4.5, em * fs + 22)) + 'px';
+        ta.style.height = '1px';
+        ta.style.height = Math.min(h * 0.6, Math.max(fs * 1.6, ta.scrollHeight + 2)) + 'px';
+      };
+      const done = keep => {
+        if (!annoEditor || annoEditor.ta !== ta) return;
+        const text = keep ? ta.value.replace(/[ \t]+$/gm, '').trim() : (item.text || '');
+        annoEditor = null;
+        ta.remove();
+        const items = annoItems();
+        const at = items.findIndex(x => String(x.id) === String(item.id));
+        if (isNew) {
+          if (keep && text) { annoPushUndo(); item.text = text; items.push(item); }
+        } else if (at >= 0) {
+          if (keep && !text) { annoPushUndo(); items.splice(at, 1); }
+          else if (keep && text !== item.text) { annoPushUndo(); items[at].text = text; }
+        }
+        annoDraw();
+      };
+      annoEditor = { ta, close: done, id: item.id };
+      ta.addEventListener('input', fit);
+      ta.addEventListener('keydown', ev => {
+        ev.stopPropagation();
+        if (ev.key === 'Escape') { ev.preventDefault(); done(false); }
+        else if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); done(true); }
+      });
+      ta.addEventListener('blur', () => setTimeout(() => { if (annoEditor && annoEditor.ta === ta) done(true); }, 0));
+      fit();
+      annoDraw();
+      setTimeout(() => {
+        try { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); } catch (e) { /* 무시 */ }
+        fit();
+      }, 0);
+    }
+    function annoCloseEditor(keep) { if (annoEditor && annoEditor.close) annoEditor.close(keep !== false); }
+    function annoNewText(p) {
+      annoOpenEditor({
+        id: 'a' + (ANNO.seq++), type: 'text',
+        x: Math.min(p.x, 0.78), y: Math.min(p.y, 0.92),
+        text: '', color: ANNO.color, size: 0.034
+      }, true);
+    }
+
+    function annoApplyMode() {
+      if (!annoBox) return;
+      const draw = !ANNO.hidden && ANNO.tool !== 'select';
+      annoBox.classList.toggle('is-on', draw);
+      annoBox.classList.toggle('is-hidden', ANNO.hidden);
+      annoBox.classList.toggle('showtext', !ANNO.hidden && ANNO.tool === 'select');
+      annoBox.dataset.tool = ANNO.tool;
+      if (stage) stage.classList.toggle('is-drawing', draw);
+    }
+
+    function annoMount() {
+      annoEditor = null; annoLive = null; annoSeed = null;
+      annoDrawing = false; annoErasing = false;
+      annoBox = null; annoCv = null;
+      if (!stage) return;
+      const wrap = $('.tbookv-pagewrap', stage);
+      const pc = wrap && wrap.querySelector('canvas');
+      if (!wrap || !pc || !pc.clientWidth) return;
+      let box = wrap.querySelector('.tbookv-anno-box');
+      if (!box) {
+        box = document.createElement('div');
+        box.className = 'tbookv-anno-box';
+        box.innerHTML = '<canvas class="tbookv-anno-cv"></canvas><div class="tbookv-anno-tx"></div>';
+        wrap.appendChild(box);
+        annoWireBox(box);
+      }
+      box.style.left = pc.offsetLeft + 'px';
+      box.style.top = pc.offsetTop + 'px';
+      box.style.width = pc.clientWidth + 'px';
+      box.style.height = pc.clientHeight + 'px';
+      annoBox = box;
+      annoCv = box.querySelector('.tbookv-anno-cv');
+      annoApplyMode();
+      annoDraw();
+    }
+
+    function annoWireBox(box) {
+      if (!box || box.dataset.wired === '1') return;
+      box.dataset.wired = '1';
+      box.addEventListener('pointerdown', ev => {
+        if (!box.classList.contains('is-on')) return;
+        if (ev.pointerType === 'mouse' && ev.button > 0) return;
+        const p = annoXY(ev); if (!p) return;
+        annoCloseEditor(true);
+        ev.preventDefault();
+        if (ANNO.tool === 'text') { annoNewText(p); return; }
+        if (ANNO.tool === 'stamp') {
+          annoPushUndo();
+          annoItems().push({ id: 's' + (ANNO.seq++), type: 'stamp', kind: ANNO.stamp, x: p.x, y: p.y, size: 0.03, color: ANNO.color });
+          annoDraw();
+          return;
+        }
+        try { box.setPointerCapture(ev.pointerId); } catch (e) { /* 무시 */ }
+        if (ANNO.tool === 'eraser') {
+          annoErasing = true;
+          annoSeed = annoSnap();
+          if (annoEraseAt(p)) { annoPushSnap(null, annoSeed); annoSeed = null; annoDraw(); }
+          return;
+        }
+        annoDrawing = true;
+        annoLive = { type: ANNO.tool, color: ANNO.color, width: ANNO.width, points: [p] };
+        annoDraw();
+      });
+      box.addEventListener('pointermove', ev => {
+        if (!annoDrawing && !annoErasing) return;
+        const p = annoXY(ev); if (!p) return;
+        if (annoErasing) {
+          if (annoEraseAt(p)) { if (annoSeed) { annoPushSnap(null, annoSeed); annoSeed = null; } annoDraw(); }
+          return;
+        }
+        if (!annoLive) return;
+        const pts = annoLive.points, last = pts[pts.length - 1];
+        if (annoLive.type === 'line' || annoLive.type === 'box') { pts.length = 1; pts.push(p); }
+        else if (Math.hypot(p.x - last.x, p.y - last.y) > 0.0012) pts.push(p);
+        else return;
+        annoDraw();
+      });
+      const endStroke = () => {
+        if (!annoDrawing && !annoErasing) return;
+        if (annoDrawing && annoLive) {
+          const pts = annoLive.points;
+          const a = pts[0], b = pts[pts.length - 1] || a;
+          const span = Math.hypot(b.x - a.x, b.y - a.y);
+          const ok = (annoLive.type === 'line' || annoLive.type === 'box') ? span >= 0.012 : pts.length > 1;
+          if (ok) { annoPushUndo(); annoItems().push(annoLive); }
+        }
+        annoDrawing = false; annoErasing = false; annoLive = null; annoSeed = null;
+        annoDraw();
+      };
+      box.addEventListener('pointerup', endStroke);
+      box.addEventListener('pointercancel', endStroke);
+    }
+
+    function annoUndo() {
+      annoCloseEditor(true);
+      const k = annoKey();
+      const st = ANNO.undo[k];
+      if (!st || !st.length) { toast(L('이 쪽은 되돌릴 판서가 없습니다.', 'Nothing to undo on this page.'), ''); return; }
+      const now = annoSnap();
+      ANNO.pages[k] = st.pop();
+      (ANNO.redo[k] || (ANNO.redo[k] = [])).push(now);
+      annoDraw();
+    }
+    function annoRedo() {
+      annoCloseEditor(true);
+      const k = annoKey();
+      const st = ANNO.redo[k];
+      if (!st || !st.length) { toast(L('다시 실행할 판서가 없습니다.', 'Nothing to redo on this page.'), ''); return; }
+      const now = annoSnap();
+      ANNO.pages[k] = st.pop();
+      (ANNO.undo[k] || (ANNO.undo[k] = [])).push(now);
+      annoDraw();
+    }
+    function annoClearPage() {
+      if (!annoCount()) { toast(L('이 쪽에 지울 판서가 없습니다.', 'Nothing to clear on this page.'), ''); return; }
+      annoCloseEditor(true);
+      if (!annoCount()) return;
+      const n = annoCount();
+      annoPushUndo();
+      ANNO.pages[annoKey()] = [];
+      annoDraw();
+      toast(L(`이 쪽 판서 ${n}개를 지웠습니다 · ↩ 되돌리기로 살릴 수 있습니다.`, `Cleared ${n} marks on this page · press Undo to bring them back.`), '');
+    }
+    function annoSyncHide() {
+      if (!annoHideBtn) return;
+      annoHideBtn.classList.toggle('is-on', ANNO.hidden);
+      annoHideBtn.setAttribute('aria-pressed', ANNO.hidden ? 'true' : 'false');
+      const ico = annoHideBtn.querySelector('[data-hide-ico]');
+      const lbl = annoHideBtn.querySelector('[data-hide-lbl]');
+      if (ico) ico.textContent = ANNO.hidden ? '🙈' : '👁️';
+      if (lbl) lbl.textContent = ANNO.hidden ? L('보이기', 'Show') : L('숨기기', 'Hide');
+    }
+    function annoToggleHide() {
+      annoCloseEditor(true);
+      ANNO.hidden = !ANNO.hidden;
+      annoSyncHide(); annoApplyMode(); annoDraw();
+    }
+    function annoSetTool(t, stamp) {
+      ANNO.tool = t;
+      if (t === 'stamp') ANNO.stamp = stamp || ANNO.stamp || 'check';
+      if (ANNO.hidden && t !== 'select') { ANNO.hidden = false; annoSyncHide(); }
+      annoCloseEditor(true);
+      if (annoBar) $$('.tant-btn[data-tool]', annoBar).forEach(b => {
+        const on = b.dataset.tool === t && (!b.dataset.stamp || b.dataset.stamp === ANNO.stamp);
+        b.classList.toggle('is-on', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      annoApplyMode(); annoDraw();
+    }
+    function annoSyncColor() {
+      if (!annoBar) return;
+      $$('.tant-dot', annoBar).forEach(b => b.classList.toggle('is-on', String(b.dataset.color).toLowerCase() === ANNO.color.toLowerCase()));
+    }
+    function annoSetColor(c) { ANNO.color = c; annoSyncColor(); }
+    function annoSyncWidth() {
+      if (!annoBar) return;
+      $$('.tant-w', annoBar).forEach(b => b.classList.toggle('is-on', Number(b.dataset.width) === ANNO.width));
+    }
+    function annoSetWidth(width) { ANNO.width = width; annoSyncWidth(); }
+    function annoWireBar() {
+      if (!annoBar) return;
+      $$('.tant-btn[data-tool]', annoBar).forEach(b => b.addEventListener('click', () => annoSetTool(b.dataset.tool, b.dataset.stamp)));
+      $$('.tant-dot', annoBar).forEach(b => b.addEventListener('click', () => annoSetColor(b.dataset.color)));
+      $$('.tant-w', annoBar).forEach(b => b.addEventListener('click', () => annoSetWidth(Number(b.dataset.width))));
+      const u = $('[data-anno="undo"]', annoBar); if (u) u.addEventListener('click', annoUndo);
+      const r = $('[data-anno="redo"]', annoBar); if (r) r.addEventListener('click', annoRedo);
+      const c = $('[data-anno="clear"]', annoBar); if (c) c.addEventListener('click', annoClearPage);
+      const h = $('[data-anno="hide"]', annoBar); if (h) h.addEventListener('click', annoToggleHide);
+      annoSyncColor(); annoSyncWidth(); annoSyncHide(); annoSyncBar();
+    }
 
     function setZoom(z) {
       zoom = Math.max(1, Math.min(3, Math.round(z * 100) / 100));
@@ -4342,26 +4984,51 @@
         toast(L('이 교재는 저장·인쇄할 수 없습니다.', 'This book cannot be saved or printed.'), 'err');
         return;
       }
+      /* 판서 텍스트를 칠 때는 단축키·쪽 넘김을 가로채지 않습니다. */
+      if (annoInEdit(ev)) return;
+      if ((ev.ctrlKey || ev.metaKey) && k === 'z' && !ev.shiftKey) { ev.preventDefault(); ev.stopPropagation(); annoUndo(); return; }
+      if ((ev.ctrlKey || ev.metaKey) && (k === 'y' || (k === 'z' && ev.shiftKey))) { ev.preventDefault(); ev.stopPropagation(); annoRedo(); return; }
       /* 페이지 번호 칸에 글을 칠 때는 방향키·확대 단축키를 막지 않습니다. */
       if (ev.target === jumpEl) return;
+      /* 펜·형광펜 등 판서 도중에는 방향키로 쪽이 넘어가지 않게 합니다. */
+      if (ANNO.tool !== 'select' && (k === 'arrowright' || k === 'arrowleft' || k === 'pagedown' || k === 'pageup')) return;
       if (k === 'arrowright' || k === 'pagedown') { ev.preventDefault(); goto(pageNo + 1); }
       if (k === 'arrowleft' || k === 'pageup') { ev.preventDefault(); goto(pageNo - 1); }
       if (k === '+' || k === '=') { ev.preventDefault(); setZoom(zoom + 0.25); }
       if (k === '-' || k === '_') { ev.preventDefault(); setZoom(zoom - 0.25); }
     };
     const blockDrag = ev => ev.preventDefault();
-    const blockCopy = ev => { ev.preventDefault(); return false; };
+    const annoInEdit = ev => {
+      const t = ev && ev.target;
+      return !!(t && t.nodeType === 1 && t.closest && t.closest('.tbookv-anno-edit'));
+    };
+    const blockCopy = ev => {
+      if (annoInEdit(ev)) return;
+      ev.preventDefault(); return false;
+    };
     document.addEventListener('keydown', blockKeys, true);
     root.addEventListener('dragstart', blockDrag);
     root.addEventListener('copy', blockCopy);
     root.addEventListener('selectstart', blockCopy);
+    let mo = null;
     const cleanup = () => {
       document.removeEventListener('keydown', blockKeys, true);
       document.removeEventListener('fullscreenchange', onFullChange);
       document.removeEventListener('webkitfullscreenchange', onFullChange);
+      if (mo) { try { mo.disconnect(); } catch (e) { /* 무시 */ } mo = null; }
     };
     const closeBtn = $('[data-close]', root);
     if (closeBtn) closeBtn.addEventListener('click', cleanup);
+    /* 닫기·바깥 클릭·Esc 어느 쪽으로 닫혀도 단축키·전체화면 감지를 풀어 둡니다. */
+    if (window.MutationObserver) {
+      const host = $('#modal-root');
+      if (host) {
+        mo = new MutationObserver(() => {
+          if (!modalEl || !modalEl.isConnected) cleanup();
+        });
+        mo.observe(host, { childList: true, subtree: true });
+      }
+    }
 
     function noteOffline(msgs) {
       if (flag) { flag.textContent = L('데모 모드', 'Demo mode'); flag.className = 'badge badge-yellow'; }
@@ -4384,6 +5051,7 @@
       const avail = Math.max(240, (stage.clientWidth || 360) - 24);
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const vp = page.getViewport({ scale: (avail / base.width) * dpr * zoom });
+      annoCloseEditor(true);
       stage.innerHTML = '';
       const wrap = document.createElement('div');
       wrap.className = 'tbookv-pagewrap';
@@ -4400,6 +5068,7 @@
       stage.appendChild(wrap);
       await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
       if (jumpEl) jumpEl.value = String(pageNo);
+      annoMount();
     }
 
     async function goto(n, keepScroll) {
@@ -4425,6 +5094,7 @@
     if (zoomInBtn) zoomInBtn.addEventListener('click', () => setZoom(zoom + 0.25));
     if (wideBtn) wideBtn.addEventListener('click', toggleWide);
     if (fullBtn) fullBtn.addEventListener('click', toggleFull);
+    annoWireBar();
 
     (async () => {
       let data = null;
@@ -5918,6 +6588,7 @@
           <span>📘 ${L('와우파닉스 구매 링크도 함께 보내기', 'Include the Wow! Phonics purchase link')}</span>
         </label>` : ''}
         <p class="ff-hint">${esc(noticeText)}</p>
+        <p class="ff-hint">${L('강사가 올린 수업 자료는 학생이 ‘내 강의실’에서 내려받기·인쇄할 수 있습니다. 자사 교재(와우파닉스·안녕, 한글!)는 화면 열람 전용입니다.', 'Materials you upload can be downloaded and printed by the student in My Classroom. Our own textbooks (Wow! Phonics, Annyeong Hangeul) stay view-only.')}</p>
         <p class="ff-hint">${L(`파일은 ${fileBytesText(FILE_MAX_BYTES)}까지 · PDF·이미지·문서·음원`, `Files up to ${fileBytesText(FILE_MAX_BYTES)} · PDF, images, documents, audio`)}</p>
       </form>`;
   }
@@ -5983,6 +6654,7 @@
           <span class="fi-sub">${f.size ? fileBytesText(f.size) + ' · ' : ''}${fmtDate(String(f.uploadedAt || '').slice(0, 10))}${f.note ? ' · ' + esc(f.note) : ''}${f.uploadedBy ? ' · ' + esc(f.uploadedBy) : ''}${f.emailSentAt ? ' · ✉️ ' + L('메일 발송', 'emailed') : ''}</span>
         </span>
         ${href ? `<a class="btn btn-line btn-sm" href="${esc(href)}" ${isLink ? 'target="_blank" rel="noopener"' : `download="${esc(f.name || 'material')}"`}>${L('내려받기', 'Download')}</a>` : `<span class="badge badge-red">${L('링크 없음', 'No link')}</span>`}
+        ${(mode === 'student' && href) ? `<a class="btn btn-line btn-sm" href="${esc(href)}" target="_blank" rel="noopener" title="${L('새 창에서 열고 브라우저 인쇄로 뽑으세요', 'Opens in a new window — print from the browser')}">🖨️ ${L('인쇄', 'Print')}</a>` : ''}
         ${mode === 'student' ? '' : `<button type="button" class="btn btn-line btn-sm" data-file-del="${esc(f.id)}">${L('삭제', 'Remove')}</button>`}
       </li>`;
     }).join('')}</ul>`;
@@ -7685,20 +8357,28 @@
     }
   }
 
+    /* 모달 겹치기 — 수업방 위에 교재 뷰어를 띄워도 화상 연결이 끊기지 않게 합니다. */
   function openModal(html, opts = {}) {
     syncViewportHeight();
     const root = $('#modal-root');
-    root.innerHTML = `<div class="modal-back ${opts.center ? 'mid' : ''}"><div class="modal ${opts.wide ? 'wide' : ''} ${opts.center ? 'centered' : ''} ${opts.cls || ''}">${html}</div></div>`;
+    const layer = document.createElement('div');
+    layer.className = `modal-back ${opts.center ? 'mid' : ''}`;
+    layer.innerHTML = `<div class="modal ${opts.wide ? 'wide' : ''} ${opts.center ? 'centered' : ''} ${opts.cls || ''}">${html}</div>`;
+    if (!opts.stack) root.innerHTML = '';
+    root.appendChild(layer);
     document.body.style.overflow = 'hidden';
-    const back = $('.modal-back', root);
+    const back = layer;
     back.addEventListener('click', e => { if (e.target === back) closeModal(); });
-    $$('[data-close]', root).forEach(b => b.addEventListener('click', closeModal));
+    $$('[data-close]', layer).forEach(b => b.addEventListener('click', closeModal));
     document.addEventListener('keydown', escClose);
-    return root;
+    return opts.stack ? layer : root;
   }
   function escClose(e) { if (e.key === 'Escape') closeModal(); }
   function closeModal() {
-    $('#modal-root').innerHTML = '';
+    const root = $('#modal-root');
+    const layers = root.querySelectorAll('.modal-back');
+    if (layers.length > 1) { layers[layers.length - 1].remove(); return; }
+    root.innerHTML = '';
     document.body.style.overflow = '';
     document.removeEventListener('keydown', escClose);
   }
@@ -8196,6 +8876,11 @@
             <select data-rpt-area="${a.id}">${opts(REPORT_LEVEL_UI, levels[a.id] || 'mid')}</select></div>`).join('')}
           <div class="field"><label>${L('추천 과정', 'Recommended course')} <span class="req">*</span></label>
             <select data-rpt-course>${opts(REPORT_COURSES, rep.course || 'conv-basic')}</select></div>
+          <div class="field" id="rpt-book-field" hidden><label>${L('와우파닉스 권', 'Wow! Phonics volume')} <span class="req">*</span></label>
+            <select data-rpt-book>${PHONICS_VOLUMES.map(n => `<option value="${n}">${L(`와우파닉스 ${n}권`, `Wow! Phonics ${n}`)}</option>`).join('')}</select>
+            <span class="hint">${L('파닉스 수업은 와우파닉스 1~5권만 씁니다(다른 파닉스 교재 사용 불가). 고른 권의 종이책 구매 링크가 결과지와 학생 화면에 함께 나갑니다.', 'Phonics classes use Wow! Phonics 1–5 only (no other phonics book). The buy link for the chosen volume goes into the result and the student screen.')}</span>
+            <span class="hint" id="rpt-book-link"></span>
+          </div>
           <div class="field"><label>${L('추천 수업시간', 'Recommended length')}</label>
             <select data-rpt-minutes><option value="30" ${Number(rep.minutes) === 50 ? '' : 'selected'}>${L('30분', '30 min')}</option><option value="50" ${Number(rep.minutes) === 50 ? 'selected' : ''}>${L('50분', '50 min')}</option></select></div>
           <div class="field full"><label>${L('학생 이메일 (결과지 받을 주소)', 'Student email (where the result goes)')} ${lt.hasEmail ? '' : '<span class="req">*</span>'}</label>
@@ -8213,8 +8898,38 @@
         </div>
       </form>`, { center: true, wide: true });
 
+    /* 파닉스 과정을 고르면 ‘와우파닉스 권’을 반드시 고르게 — 다른 파닉스 교재는 쓰지 않습니다. */
+    const rptCourse = $('[data-rpt-course]', root);
+    const rptBookField = $('#rpt-book-field', root);
+    const rptBook = $('[data-rpt-book]', root);
+    const rptBookLink = $('#rpt-book-link', root);
+    const paintBook = () => {
+      const ph = /^phonics[1-5]$/.test(String((rptCourse || {}).value || ''));
+      if (rptBookField) rptBookField.hidden = !ph;
+      if (!ph) return;
+      const n = Number(String(rptCourse.value).replace('phonics', '')) || 1;
+      if (rptBook) rptBook.value = String(n);
+      const link = phonicsVolumeLink(n);
+      if (rptBookLink) rptBookLink.innerHTML = link.any
+        ? `${L('종이책 구매', 'Buy the book')}: <a href="${esc(link.any)}" target="_blank" rel="noopener" style="color:#1d4f91;font-weight:800;text-decoration:underline">${esc(link.any)}</a>`
+        : '';
+    };
+    if (rptCourse) rptCourse.addEventListener('change', paintBook);
+    if (rptBook) rptBook.addEventListener('change', () => {
+      if (rptCourse) rptCourse.value = 'phonics' + rptBook.value;
+      paintBook();
+    });
+    paintBook();
+
     $('#rpt-form', root).addEventListener('submit', async ev => {
       ev.preventDefault();
+      const courseId = ($('[data-rpt-course]', root) || {}).value || '';
+      const isPhCourse = /^phonics[1-5]$/.test(String(courseId));
+      const phonicsVol = isPhCourse ? Number(($('[data-rpt-book]', root) || {}).value || String(courseId).replace('phonics', '')) : 0;
+      if (isPhCourse && !(phonicsVol >= 1 && phonicsVol <= 5)) {
+        toast(L('파닉스는 와우파닉스 1~5권 중 한 권을 골라야 합니다.', 'Phonics needs one Wow! Phonics volume (1–5).'), 'err');
+        return;
+      }
       const emailEl = $('[data-rpt-email]', root);
       const email = emailEl ? String(emailEl.value || '').trim() : '';
       if (emailEl && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -8230,7 +8945,10 @@
         const res = await liveCall('sendLevelTestReport', {
           testId: lt.testId, login: liveCache.cred.login, pin: liveCache.cred.pin,
           studentEmail: email, levels: levelsOut,
-          course: ($('[data-rpt-course]', root) || {}).value || '',
+          course: courseId,
+          bookId: phonicsVol ? 'tb-wp' + phonicsVol : '',
+          bookTitle: phonicsVol ? `와우파닉스 ${phonicsVol}권` : '',
+          bookUrl: phonicsVol ? phonicsVolumeLink(phonicsVol).any : '',
           minutes: Number(($('[data-rpt-minutes]', root) || {}).value || 30),
           comment: String(($('[data-rpt-comment]', root) || {}).value || '').trim()
         }, { timeout: 40000 });

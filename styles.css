@@ -1611,7 +1611,55 @@ button.bt-more:hover{text-decoration:underline}
 .modal.tbookv.is-wide .tbookv-stage{max-height:76vh}
 .modal.tbookv:fullscreen,.modal.tbookv:-webkit-full-screen{width:100vw;max-width:100vw;height:100vh;max-height:100vh;border-radius:0;padding:14px 20px;display:flex;flex-direction:column;overflow:hidden}
 .modal.tbookv:fullscreen .tbookv-head,.modal.tbookv:-webkit-full-screen .tbookv-head,
-.modal.tbookv:fullscreen .tbookv-bar,.modal.tbookv:-webkit-full-screen .tbookv-bar{flex:0 0 auto}
+.modal.tbookv:fullscreen .tbookv-bar,.modal.tbookv:-webkit-full-screen .tbookv-bar,
+.modal.tbookv:fullscreen .tbookv-anno,.modal.tbookv:-webkit-full-screen .tbookv-anno{flex:0 0 auto}
+
+/* ===== 교재 뷰어 판서 툴바 (Zoom 주석 스타일 · 다크 바) ===== */
+.tbookv-anno{display:flex;align-items:center;gap:5px;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;background:#1c2026;border:1px solid #2b323a;border-radius:12px;padding:4px 7px;margin:0 0 10px;box-shadow:0 8px 22px rgba(8,12,20,.28);scrollbar-width:thin}
+.tbookv-anno::-webkit-scrollbar{height:6px}
+.tbookv-anno::-webkit-scrollbar-thumb{background:#3d4650;border-radius:99px}
+.tant-grp{display:inline-flex;align-items:center;gap:2px;flex:0 0 auto}
+.tant-sep{flex:0 0 auto;width:1px;height:26px;background:#39424d;margin:0 3px}
+.tant-btn{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:48px;padding:4px 6px 3px;border:0;border-radius:9px;background:transparent;color:#dfe6ef;font:inherit;font-size:9.5px;font-weight:800;line-height:1.15;cursor:pointer;letter-spacing:-.01em;transition:background .12s,color .12s}
+.tant-btn b{font-size:15px;line-height:1;font-weight:400}
+.tant-btn .tant-t{display:inline-grid;place-items:center;width:17px;height:17px;font-size:13px;font-weight:900;font-family:Georgia,'Times New Roman',serif;line-height:17px}
+.tant-btn i{font-style:normal;opacity:.78}
+.tant-btn:hover{background:#2a313a;color:#fff}
+.tant-btn.is-on{background:#2f6bff;color:#fff}
+.tant-btn.is-on i{opacity:.95}
+.tant-btn.is-off,.tant-btn:disabled{opacity:.35;cursor:default}
+.tant-btn:disabled:hover{background:transparent;color:#dfe6ef}
+.tant-stamp{min-width:38px;padding:5px 6px}
+.tant-stamp b{font-size:15px;font-weight:700}
+.tant-fmt{gap:8px;padding:0 2px}
+.tant-colors{display:inline-flex;align-items:center;gap:5px}
+.tant-dot{width:19px;height:19px;padding:0;border:2px solid #1c2026;border-radius:50%;background:var(--c);box-shadow:0 0 0 1px #4d5763;cursor:pointer;transition:transform .1s}
+.tant-dot:hover{transform:scale(1.1)}
+.tant-dot.is-on{box-shadow:0 0 0 2px #fff}
+.tant-widths{display:inline-flex;align-items:center;gap:3px}
+.tant-w{width:24px;height:24px;padding:0;border:0;border-radius:7px;background:#2a313a;display:grid;place-items:center;cursor:pointer}
+.tant-w i{display:block;width:13px;background:#dfe6ef;border-radius:3px}
+.tant-w.is-on{background:#2f6bff}
+.tbookv-anno-box{position:absolute;pointer-events:none;z-index:3}
+.tbookv-anno-box.is-on{pointer-events:auto;touch-action:none;cursor:crosshair}
+.tbookv-anno-box.is-hidden{display:none}
+.tbookv-anno-cv{position:absolute;left:0;top:0;display:block;pointer-events:none}
+.tbookv-anno-tx{position:absolute;inset:0;pointer-events:none}
+.tbookv-anno-text{position:absolute;pointer-events:none;white-space:pre-wrap;font-weight:800;line-height:1.24;letter-spacing:-.01em;text-shadow:0 0 3px #fff,0 0 6px rgba(255,255,255,.9),0 1px 2px rgba(255,255,255,.95)}
+.tbookv-anno-box.showtext .tbookv-anno-text{pointer-events:auto;cursor:move}
+.tbookv-anno-edit{position:absolute;z-index:6;margin:0;padding:2px 6px;border:1.5px dashed currentColor;border-radius:7px;background:rgba(255,255,255,.94);font-family:inherit;font-weight:800;line-height:1.24;letter-spacing:-.01em;resize:none;overflow:hidden;outline:none;box-shadow:0 6px 18px rgba(15,37,71,.2);-webkit-user-select:text;user-select:text;touch-action:auto}
+
+/* 수업방 상단 Zoom 스타일 도구 바 (렉 복구 · 저대역폭 · 교재) */
+.room-ctl{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px;padding:6px 8px;border-radius:12px;background:#1c2026;color:#e7edf6}
+.rctl-btn{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:0;border-radius:9px;background:#2a313a;color:#e7edf6;font:inherit;font-size:11.5px;font-weight:800;line-height:1.1;cursor:pointer}
+.rctl-btn b{font-size:14px;font-weight:400}
+.rctl-btn i{font-style:normal}
+.rctl-btn:hover{background:#343c47}
+.rctl-btn.is-on{background:#2f6bff;color:#fff}
+.rctl-state{font-size:11px;font-weight:800;color:#8fe3b0}
+.rctl-hint{font-size:10.5px;color:#9aa6b6;margin-left:auto}
+.room-stage{position:relative}
+.room-stage .room-frame{margin-top:10px}
 .modal.tbookv:fullscreen .tbookv-stage,.modal.tbookv:-webkit-full-screen .tbookv-stage{flex:1 1 auto;max-height:none;min-height:0}
 
 .pb-card{border:1px solid #e3e9f4;background:linear-gradient(180deg,#f8fbff,#fff);border-radius:14px;padding:14px 16px}
@@ -1629,6 +1677,11 @@ button.bt-more:hover{text-decoration:underline}
   .pb-list li .btn{justify-content:center}
   .tbookv-tools{width:100%;justify-content:flex-start}
   .tbookv-zoom{margin-left:auto}
+  .tbookv-anno{gap:5px;border-radius:12px;padding:4px 6px}
+  .tant-btn{min-width:44px;font-size:10px;padding:4px 5px 3px}
+  .tant-btn b{font-size:15px}
+  .tant-dot{width:19px;height:19px}
+  .tant-w{width:24px;height:24px}
 }
 
 /* ====================================================================== */
