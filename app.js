@@ -2628,6 +2628,24 @@
           }
           const t = state.teachers.find(x => String(x.login).toLowerCase() === id && String(x.pin) === pin);
           if (!t) { toast(L('강사 ID 또는 PIN이 맞지 않습니다.', 'Teacher ID or PIN is incorrect.'), 'err'); return; }
+          /* 이 브라우저에만 저장된 초대 강사면, 지금 실시간 명부로 올려 보고 그 계정으로 들어갑니다. */
+          if (t.registeredVia === 'invite' && !t.live) {
+            const pushed = await pushLocalInviteTeacher(t);
+            if (pushed.ok && liveOn()) {
+              try {
+                const res2 = await liveCall('teacherLogin', { login: id, pin: pin });
+                if (res2 && res2.ok) {
+                  liveCache.me = { teacher: res2.teacher, bookings: res2.bookings || [], levelTests: res2.levelTests || [], pending: !!res2.pending };
+                  liveUpsertTeacher(res2.teacher);
+                  loginTeacher(res2.teacher.teacherId, { login: id, pin: pin },
+                    res2.pending
+                      ? L('이 계정을 실시간 명부에 올렸습니다. 원장님 승인만 남았습니다.', 'Your account is now on the live roster — only the director’s approval is left.')
+                      : '');
+                  return;
+                }
+              } catch (e) { /* 아래 로컬 로그인으로 */ }
+            }
+          }
           loginTeacher(t.id);
         });
         return;
@@ -2983,6 +3001,125 @@
     return { ok: true, source: 'local', teacherId: teacher.id, cred: null };
   }
 
+  /* ------------------------------------------------------------------ */
+  /* 이 브라우저에만 저장된 초대 강사 계정 → 실시간 DB(시트)로 올리기     */
+  /*   · 등록 때 서버에 못 닿아 브라우저에만 저장된 계정은 원장님 화면에   */
+  /*     보이지 않습니다. ID·PIN·사진·경력·가능 시간을 그대로 다시 보내   */
+  /*     승인 대기(approved=false) 행을 만듭니다. 승인은 원장님 몫입니다.  */
+  /* ------------------------------------------------------------------ */
+  const localSync = { at: 0, busy: false, error: '', login: '' };
+  let localSyncTimer = null;
+
+  async function pushLocalInviteTeacher(t) {
+    if (!t || t.live || t.registeredVia !== 'invite') return { ok: false, reason: 'not_local' };
+    if (!liveOn()) return { ok: false, reason: 'live_off' };
+    if (localSync.busy) return { ok: false, reason: 'busy' };
+    const login = String(t.login || '').trim().toLowerCase();
+    const pin = String(t.pin || '').trim();
+    if (!login || !/^[0-9]{4}$/.test(pin)) return { ok: false, reason: 'no_cred' };
+
+    const name = (t.name && (t.name.en || t.name.ko)) || login;
+    const availability = {};
+    Object.keys(t.availability || {}).forEach(wd => {
+      const slots = (t.availability[wd] || []).map(String).filter(Boolean);
+      if (slots.length) availability[String(wd)] = slots;
+    });
+    const payload = {
+      code: String(inviteCodeNow()),
+      name: name, login: login, pin: pin, type: t.type || 'ph',
+      subjects: (t.subjects || []).slice(),
+      availability: availability,
+      kakaoId: t.kakaoId || '', phone: t.phone || '', standby: 'ON',
+      strengths: t.strengths || '',
+      appeal: (t.appeal && typeof t.appeal === 'object')
+        ? (t.appeal.en || t.appeal.ko || '')
+        : (t.appeal || ''),
+      photo: t.photo || '', email: t.email || '', career: t.career || '',
+      place: (t.place && (t.place.en || t.place.ko)) || ''
+    };
+
+    localSync.busy = true;
+    localSync.login = login;
+    try {
+      /* 사진이 들어가면 GET 주소가 너무 길어져 POST 로 보냅니다(등록 화면과 같은 규칙). */
+      const res = String(payload.photo).length > 1500
+        ? await livePost('inviteRegisterTeacher', payload, { timeout: 45000 })
+        : await liveCall('inviteRegisterTeacher', payload, { timeout: 15000 });
+      if (res && res.ok && res.teacher) {
+        const mapped = liveUpsertTeacher(res.teacher);
+        if (mapped) {
+          mapped.name = { ko: name, en: name };
+          mapped.phone = payload.phone;
+          mapped.kakaoId = payload.kakaoId;
+          mapped.subjects = payload.subjects.slice();
+          mapped.photo = payload.photo;
+          mapped.strengths = payload.strengths;
+          mapped.appeal = payload.appeal;
+          mapped.career = payload.career;
+          mapped.registeredVia = 'invite';
+          mapped.featuredOnHome = true;
+          mapped.approved = false;   /* 서버는 승인 대기로 넣습니다 */
+          mapped.live = true;
+        }
+        liveCache.cred = { login: login, pin: pin };
+        /* 새로고침해도 이 계정으로 실시간 로그인할 수 있게 세션에도 남깁니다. */
+        if (session && session.role === 'teacher' && String(session.teacherId) === String(mapped && mapped.id)) {
+          setSession(Object.assign({}, session, { liveLogin: login, livePin: pin }));
+        }
+        save();
+        localSync.error = '';
+        localSync.at = Date.now();
+        return { ok: true, teacherId: (mapped && mapped.id) || res.teacher.teacherId };
+      }
+      /* 이미 같은 ID 가 서버에 있으면(다시 등록 등) 그 계정으로 들어갈 수 있는지 봅니다. */
+      const errText = String((res && (res.error || res.message)) || '');
+      if (/login already used/i.test(errText)) {
+        try {
+          const again = await liveCall('teacherLogin', { login: login, pin: pin });
+          if (again && again.ok && again.teacher) {
+            liveUpsertTeacher(again.teacher);
+            liveCache.cred = { login: login, pin: pin };
+            liveCache.me = { teacher: again.teacher, bookings: again.bookings || [], levelTests: again.levelTests || [], pending: !!again.pending };
+            if (session && session.role === 'teacher' && String(session.teacherId) === String(again.teacher.teacherId)) {
+              setSession(Object.assign({}, session, { liveLogin: login, livePin: pin }));
+            }
+            save();
+            localSync.error = '';
+            localSync.at = Date.now();
+            return { ok: true, teacherId: again.teacher.teacherId, existing: true };
+          }
+        } catch (e) { /* 아래 실패로 처리 */ }
+      }
+      localSync.error = errText || 'server';
+      localSync.at = Date.now();
+      return { ok: false, reason: localSync.error };
+    } catch (err) {
+      localSync.error = 'network';
+      localSync.at = Date.now();
+      return { ok: false, reason: 'network' };
+    } finally {
+      localSync.busy = false;
+    }
+  }
+
+  /* 포털을 열 때 한 번만 조용히 시도 — 같은 계정이 실패하면 5분 쉬었다가 다시 시도합니다. */
+  function autoPushLocalTeacher(t) {
+    if (!liveOn() || !t || t.live) return;
+    if (localSync.busy) return;
+    const login = String(t.login || '').trim().toLowerCase();
+    if (localSync.login === login && localSync.at && Date.now() - localSync.at < 5 * 60 * 1000) return;
+    localSync.login = login;
+    clearTimeout(localSyncTimer);
+    localSyncTimer = setTimeout(async () => {
+      const res = await pushLocalInviteTeacher(t);
+      if (!res.ok) return;
+      if (session && session.role === 'teacher' && currentRoute() === 'teacher') {
+        toast(L('이 계정을 실시간 명부에 올렸습니다. 원장님 승인만 남았습니다.', 'Your account is now on the live roster — only the director’s approval is left.'), 'ok');
+        renderTeacher();
+      }
+    }, 1200);
+  }
+
   async function submitInviteRegistration(el) {
     const val = id => { const n = $('#' + id, el); return n ? String(n.value || '').trim() : ''; };
     const btn = $('#inv-submit', el);
@@ -3033,7 +3170,7 @@
       return bad(msg);
     }
     loginTeacher(out.teacherId, out.cred, out.source === 'local'
-      ? L('실시간 DB에 연결되지 않아 이 브라우저에 저장했습니다. 원장님이 이 브라우저에서 [승인]을 누르면 열립니다.', 'The live database was unreachable, so the account is saved in this browser only. It opens once the director approves it here.')
+      ? L('⚠️ 서버 미연결 — 이 브라우저에만 임시 저장했습니다. 이 상태로는 원장님 화면·홈페이지에 나오지 않습니다. 새로고침 후 포털의 [실시간 명부에 올리기]로 다시 시도해 주세요.', '⚠️ Server unreachable — saved as a local temporary copy in this browser only, so the director and the home page cannot see it. Reload the page and press “Send to the live roster” in the portal to retry.')
       : L('원장님 승인 대기로 접수되었습니다. 승인되면 홈페이지·시간표에 노출되고 수업용 교재·파닉스 수업가이드가 열립니다.', 'Received as “awaiting the director’s approval”. Once approved, you appear on the homepage and timetable and the textbooks and phonics guide open.'));
   }
 
@@ -4584,7 +4721,7 @@
           <div class="tp-id">
             <div class="tp-avatar">${t.photo ? `<img src="${esc(t.photo)}" alt="" />` : esc((t.name.en || t.name.ko).slice(0, 1))}</div>
             <div>
-              <h1>${T('portal')} ${pending ? `<span class="badge badge-yellow" style="vertical-align:middle;margin-left:6px">⏳ ${L('승인 대기', 'Awaiting approval')}</span>` : ''}</h1>
+              <h1>${T('portal')} ${pending ? `<span class="badge badge-yellow" style="vertical-align:middle;margin-left:6px">⏳ ${L('승인 대기', 'Awaiting approval')}</span>` : ''}${(t.registeredVia === 'invite' && !t.live) ? `<span class="badge badge-red" style="vertical-align:middle;margin-left:6px">⛔ ${L('서버 미연결 · 로컬 임시 저장', 'Not on server · local only')}</span>` : ''}</h1>
               <p>${esc([teacherDisplayName(t), teacherTypeLabel(t), (isEn() ? (t.place.en || t.place.ko) : t.place.ko)].filter(Boolean).join(' · '))} · ${T('loggedInAs')} ${esc(t.login)}</p>
             </div>
           </div>
@@ -4624,13 +4761,18 @@
 
   /* 승인 대기 강사에게 보이는 안내 — 승인되면 무엇이 열리는지 한 번에 알려 줍니다. */
   function teacherPendingNotice(t) {
+    const localOnly = !!(t && t.registeredVia === 'invite' && !t.live);
     return `<div class="panel panel-pad tp-pending" role="status">
       <div style="display:flex;gap:14px;align-items:flex-start">
         <span class="done-ico" style="background:#fff5e0;color:#b7791f;flex:none">⏳</span>
         <div>
-          <h2 style="font-size:18px;margin-bottom:8px">${L('원장님 승인 대기 중입니다', 'Waiting for the director’s approval')}</h2>
+          ${localOnly
+            ? `<h2 style="font-size:18px;margin-bottom:8px;color:#b7791f">${L('아직 실시간 명부(서버)에 올라가지 않았습니다', 'Not on the live roster yet')}</h2>`
+            : `<h2 style="font-size:18px;margin-bottom:8px">${L('원장님 승인 대기 중입니다', 'Waiting for the director’s approval')}</h2>`}
           <p style="color:var(--muted);font-size:14px;line-height:1.7;margin:0">
-            ${L('등록은 정상적으로 접수되었습니다. 원장님이 [승인]을 누르는 순간 이 화면이 바로 열리고, 다음이 한꺼번에 적용됩니다.', 'Your registration was received. The moment the director approves, this screen opens and all of the following apply at once.')}
+            ${localOnly
+              ? L('등록 정보가 이 브라우저에만 저장되어 있어 원장님 승인 목록에 보이지 않습니다. 아래 버튼을 누르면 사진·경력·소개·가능 시간을 그대로 서버 명부에 올리고 원장님께 알림 메일을 보냅니다. 승인은 원장님이 하십니다.', 'Your registration is saved in this browser only, so it is not in the director’s approval list. The button below sends your photo, experience, introduction and hours to the live roster and emails the director. The director decides the approval.')
+              : L('등록은 정상적으로 접수되었습니다. 원장님이 [승인]을 누르는 순간 이 화면이 바로 열리고, 다음이 한꺼번에 적용됩니다.', 'Your registration was received. The moment the director approves, this screen opens and all of the following apply at once.')}
           </p>
           <ul style="margin:10px 0 0 18px;color:var(--muted);font-size:13.5px;line-height:1.9">
             <li>${L('홈페이지 Best Teacher 카드에 사진·강점·가능 시간이 노출됩니다.', 'Your photo, strengths and hours appear on the homepage Best Teacher card.')}</li>
@@ -4638,9 +4780,11 @@
             <li>${L('📚 수업용 교재(와우파닉스 1~5권)와 📘 파닉스 수업가이드가 일괄로 열립니다.', '📚 Class textbooks (Wow! Phonics 1–5) and the 📘 phonics teaching guide open together.')}</li>
           </ul>
           <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="btn btn-primary btn-sm" data-check-approval="1">🔄 ${L('승인 확인', 'Check approval')}</button>
+            ${localOnly ? `<button type="button" class="btn btn-primary btn-sm" data-push-local="1"${localSync.busy ? ' disabled' : ''}>📤 ${L('실시간 명부에 올리기', 'Send to the live roster')}</button>` : ''}
+            <button type="button" class="btn btn-line btn-sm" data-check-approval="1">🔄 ${L('승인 확인', 'Check approval')}</button>
             <button type="button" class="btn btn-line btn-sm" data-ttab-go="books">📚 ${L('수업용 교재', 'Class textbooks')}</button>
           </div>
+          ${localOnly && localSync.error ? `<p style="margin-top:8px;font-size:12.5px;color:#b7791f">${L('마지막 시도 실패: ', 'Last attempt failed: ')}${esc(localSync.error)}</p>` : ''}
         </div>
       </div>
     </div>`;
@@ -4823,12 +4967,34 @@
     $$('[data-ttab-go]').forEach(b => b.addEventListener('click', () => { teacherTab = b.dataset.ttabGo; renderTeacher(); }));
     /* 승인 대기 → [승인 확인] 버튼 */
     $$('[data-check-approval]').forEach(b => b.addEventListener('click', () => checkTeacherApproval(t)));
+    /* 이 브라우저에만 저장된 계정 → [실시간 명부에 올리기] */
+    $$('[data-push-local]').forEach(b => b.addEventListener('click', async () => {
+      if (b.disabled) return;
+      b.disabled = true;
+      const res = await pushLocalInviteTeacher(t);
+      if (res.ok) {
+        toast(L('실시간 명부에 올렸습니다. 원장님 승인만 남았습니다.', 'Sent to the live roster — only the director’s approval is left.'), 'ok');
+        renderTeacher();
+        liveStartTeacherPoll();
+        return;
+      }
+      b.disabled = false;
+      const why = res.reason === 'network' ? L('서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.', 'Could not reach the server — please try again in a moment.')
+        : res.reason === 'live_off' ? L('실시간 DB 주소가 설정되어 있지 않습니다. 원장님께 알려 주세요.', 'The live database address is not configured — please tell the director.')
+          : res.reason === 'no_cred' ? L('이 계정에 강사 ID·PIN이 남아 있지 않아 올릴 수 없습니다. 초대코드로 다시 등록해 주세요.', 'This account has no ID/PIN saved, so it cannot be sent — please register again with the invite code.')
+            : String(res.reason || L('올리지 못했습니다.', 'Could not send it.'));
+      toast(why, 'err');
+      renderTeacher();
+    }));
     /* 파닉스 수업가이드 링크 복사 */
     $$('[data-copy-guide]').forEach(b => b.addEventListener('click', () => {
       const url = b.dataset.copyGuide || '';
       if (!url) return;
       copyText(url).then(ok => toast(ok ? L('수업가이드 링크를 복사했습니다.', 'Teaching-guide link copied.') : url, ok ? 'ok' : ''));
     }));
+
+    /* 이 브라우저에만 저장된 초대 강사 계정 — 포털을 열 때 조용히 실시간 명부로 올려 봅니다. */
+    if (t.registeredVia === 'invite' && !t.live) autoPushLocalTeacher(t);
 
     /* 가능 시간 — 셀을 누르면 바로 저장하고, 서버 저장 결과를 배지에 적어 줍니다. */
     const toggleCell = (wd, time) => {
@@ -5006,10 +5172,13 @@
         <div class="tp-sec-head">
           <div>
             <h2>👤 ${L('내 프로필', 'My profile')}</h2>
-            <p>${L('사진과 강점은 홈페이지 첫화면 Best Teacher 카드에 그대로 나옵니다. 저장하면 바로 반영됩니다.',
-              'Your photo and strengths appear on the Best Teacher card on the home page — saved changes show up right away.')}</p>
+            <p>${(t.registeredVia === 'invite' && !t.live)
+              ? L('사진과 강점은 실시간 명부에 올라간 뒤 홈페이지 첫화면 Best Teacher 카드에 나옵니다. 지금은 서버에 저장되지 않아(로컬 임시 저장) 홈페이지에는 보이지 않습니다 — [실시간 명부에 올리기]로 다시 시도해 주세요.', 'Your photo and strengths appear on the Best Teacher card only after they reach the live roster. Right now they are not saved on the server (local temporary copy), so the home page does not show them — use “Send to the live roster” to retry.')
+              : L('사진과 강점은 홈페이지 첫화면 Best Teacher 카드에 그대로 나옵니다. 저장하면 바로 반영됩니다.', 'Your photo and strengths appear on the Best Teacher card on the home page — saved changes show up right away.')}</p>
           </div>
-          <span class="badge ${t.featuredOnHome === false ? 'badge-gray' : 'badge-mint'}">${t.featuredOnHome === false ? L('첫화면 숨김', 'Hidden on home') : L('첫화면 노출', 'Shown on home')}</span>
+          ${(t.registeredVia === 'invite' && !t.live)
+            ? `<span class="badge badge-yellow">⛔ ${L('서버 미연결 · 로컬 임시 저장', 'Not on server · local only')}</span>`
+            : `<span class="badge ${t.featuredOnHome === false ? 'badge-gray' : 'badge-mint'}">${t.featuredOnHome === false ? L('첫화면 숨김', 'Hidden on home') : L('첫화면 노출', 'Shown on home')}</span>`}
         </div>
         <div class="photo-field" style="margin-top:6px">
           <div class="photo-preview" id="tp-photo-preview">${t.photo ? `<img src="${esc(t.photo)}" alt="" />` : '📷'}</div>
@@ -5063,9 +5232,11 @@
         </div>
         <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
           <button type="button" class="btn btn-primary" id="tp-profile-save">${L('저장', 'Save')}</button>
-          <button type="button" class="btn btn-line" id="tp-profile-home">${L('첫화면 카드 보기', 'See the home card')}</button>
+          ${(t.registeredVia === 'invite' && !t.live) ? '' : `<button type="button" class="btn btn-line" id="tp-profile-home">${L('첫화면 카드 보기', 'See the home card')}</button>`}
         </div>
-        <p class="note-line">${L('첫화면 노출은 원장님이 관리자 화면(🧑‍🏫 강사 등재·대기)에서 켜고 끌 수 있습니다.', 'The director can turn the home-page card on or off in the admin screen.')}</p>
+        <p class="note-line">${(t.registeredVia === 'invite' && !t.live)
+          ? L('지금은 서버에 저장되지 않은 상태(로컬 임시 저장)입니다. [대기·매칭] 탭의 [실시간 명부에 올리기]로 먼저 명부에 올려 주세요. 명부에 올라간 뒤에 홈페이지 카드를 켜고 끌 수 있습니다.', 'Right now nothing is saved on the server (local temporary copy). Send it to the live roster from the Standby tab first; the home-page card can be switched on or off after that.')
+          : L('첫화면 노출은 원장님이 관리자 화면(🧑‍🏫 강사 등재·대기)에서 켜고 끌 수 있습니다.', 'The director can turn the home-page card on or off in the admin screen.')}</p>
       </div>
       <div class="panel panel-pad" style="margin-top:16px">
         <div class="tp-sec-head">
@@ -5118,6 +5289,12 @@
       save();
       /* 첫화면 카드가 바로 다시 그려지도록 캐시를 비웁니다. */
       bestTeachers = null; bestTeachersAt = 0;
+      /* 이 브라우저에만 있는 초대 강사 계정이면, 저장 전에 실시간 명부로 먼저 올립니다. */
+      if (t.registeredVia === 'invite' && !t.live && liveOn()) {
+        btn.disabled = true;
+        await pushLocalInviteTeacher(t);
+        btn.disabled = false;
+      }
       const cred = liveCache.cred;
       if (liveOn() && cred && t.live) {
         btn.disabled = true;
@@ -5131,12 +5308,15 @@
             liveUpsertTeacher(res.teacher);
             toast(L('저장했습니다. 첫화면 카드에 바로 반영됩니다.', 'Saved — your home-page card is updated.'), 'ok');
           } else {
-            toast(L('실시간 DB에 저장하지 못해 이 브라우저에 저장했습니다. 연결되면 서버에도 저장됩니다.', 'Saved in this browser only — it will sync once the live database is reachable.'), 'ok');
+            toast(L('⚠️ 서버에 저장하지 못했습니다(이 브라우저에만 임시 저장). 새로고침 후 다시 저장해 주세요.', '⚠️ Could not save on the server (temporary copy in this browser only). Reload the page and save again.'), 'err');
           }
         } catch (err) {
-          toast(L('서버에 연결하지 못해 이 브라우저에 저장했습니다.', 'Could not reach the server — saved in this browser.'), 'ok');
+          toast(L('⚠️ 서버 미연결 — 이 브라우저에만 임시 저장했습니다. 새로고침 후 다시 저장해 주세요.', '⚠️ Server unreachable — saved as a local temporary copy. Reload the page and save again.'), 'err');
         }
         btn.disabled = false;
+      } else if (t.registeredVia === 'invite' && !t.live) {
+        /* 서버에 못 올라간 계정 — 홈페이지 카드에는 나오지 않는다는 것을 분명하게 알립니다. */
+        toast(L('⚠️ 서버 미연결 — 이 브라우저에만 임시 저장했습니다. 홈페이지 카드에는 나오지 않습니다. 새로고침 후 [대기·매칭] 탭의 [실시간 명부에 올리기]로 다시 시도해 주세요.', '⚠️ Server unreachable — saved as a local temporary copy, so the home-page card does not show it. Reload the page and retry with “Send to the live roster” in the Standby tab.'), 'err');
       } else {
         toast(L('저장했습니다. 첫화면 카드에 바로 반영됩니다.', 'Saved — your home-page card is updated.'), 'ok');
       }
@@ -7864,10 +8044,14 @@
     const standby = liveStandbyOf(t) === 'ON';
     const subs = (me && me.teacher && me.teacher.subjects) || t.subjects || [];
     return `
-      ${(t.registeredVia === 'invite' && !me) ? `
+      ${(t.registeredVia === 'invite' && !t.live) ? `
       <div class="notice-box info" style="margin-bottom:16px">
-        <strong>🔑 ${L('초대코드로 등록되었습니다 — 지금은 이 브라우저에만 저장되어 있습니다', 'Registered with an invite code — saved in this browser only for now')}</strong>
-        <p>${L('실시간 DB에 연결되지 않아 대기 ON/OFF·가능 시간이 이 기기에 저장됩니다. 서버가 다시 연결되면 그때 서버로 옮겨집니다.', 'The live database is unreachable, so standby and availability are kept in this browser. They move to the server once it is back.')}</p>
+        <strong>🔑 ${L('아직 실시간 명부(서버)에 올라가지 않은 계정입니다', 'This account is not on the live roster yet')}</strong>
+        <p>${L('이 브라우저에만 저장된 계정이라 원장님 화면의 승인 대기 목록에 보이지 않습니다. 아래 버튼을 누르면 사진·경력·가능 시간을 그대로 실시간 명부에 올리고 원장님께 알림 메일을 보냅니다(승인은 원장님 몫입니다).', 'It is saved in this browser only, so the director cannot see it in the approval list. The button below sends this profile — photo, experience, hours — to the live roster and emails the director. Approval stays with the director.')}</p>
+        <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn btn-primary btn-sm" data-push-local="1"${localSync.busy ? ' disabled' : ''}>📤 ${L('실시간 명부에 올리기', 'Send to the live roster')}</button>
+        </div>
+        ${localSync.error ? `<p style="margin-top:8px;font-size:12.5px;color:#b7791f">${L('마지막 시도 실패: ', 'Last attempt failed: ')}${esc(localSync.error)}</p>` : ''}
       </div>` : ''}
       <div class="panel panel-pad" style="margin-bottom:16px">
         <div class="standby-card">
@@ -7877,7 +8061,11 @@
             <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <span class="live-pill ${standby ? '' : 'off'}"><span class="dot"></span>${standby ? L('대기 ON', 'Standby ON') : L('대기 OFF', 'Standby OFF')}</span>
               <span class="badge badge-gray">${L('배정', 'Assigned')} ${Number(t.activeCount || 0)}${L('건', '')}</span>
-              <span class="badge badge-gray">${L('정식 등재', 'Registered')}</span>
+              ${(t.registeredVia === 'invite' && !t.live)
+                ? `<span class="badge badge-yellow">⛔ ${L('서버 미연결 · 로컬 임시 저장', 'Not on server · local only')}</span>`
+                : (t.approved === false
+                  ? `<span class="badge badge-yellow">⏳ ${L('승인 대기', 'Awaiting approval')}</span>`
+                  : `<span class="badge badge-gray">${L('정식 등재', 'Registered')}</span>`)}
             </div>
           </div>
           <button type="button" class="standby-switch ${standby ? 'on' : ''}" data-live-standby="1" aria-pressed="${standby}">
