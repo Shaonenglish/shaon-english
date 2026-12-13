@@ -7353,7 +7353,6 @@
               const koPrimary = !isEn() && !!g.fileKo;
               const mainFile = koPrimary ? g.fileKo : g.file;
               const mainName = koPrimary ? (g.fileNameKo || g.fileName) : g.fileName;
-              const altFile = isEn() ? g.fileKo : g.file;
               const altLang = isEn() ? 'ko' : 'en';
               const altLabel = isEn() ? 'KR' : 'EN';
               const altTitle = isEn() ? '한국어판 열기' : 'Open the English version';
@@ -7365,7 +7364,7 @@
                 </span>
                 <button type="button" class="btn btn-primary btn-sm" data-open-teach-guide="${g.id}" data-guide-lang="${isEn() ? 'en' : 'ko'}">${L('열기', 'Open')}</button>
                 <a class="btn btn-line btn-sm" href="${esc(mainFile)}" download="${esc(mainName)}">${L('다운로드', 'Download')}</a>
-                ${altFile ? `<button type="button" class="btn btn-line btn-sm btn-lang" data-open-teach-guide="${g.id}" data-guide-lang="${altLang}" title="${esc(altTitle)}" aria-label="${esc(altTitle)}">${altLabel}</button>` : ''}
+                ${g.fileKo && g.file ? `<button type="button" class="btn btn-line btn-sm btn-lang" data-open-teach-guide="${g.id}" data-guide-lang="${altLang}" title="${esc(altTitle)}" aria-label="${esc(altTitle)}">${altLabel}</button>` : ''}
               </li>`;
             }).join('')}
           </ul>
