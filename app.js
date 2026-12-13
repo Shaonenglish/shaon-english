@@ -5761,7 +5761,7 @@
     const title = bi(g, 'title') || 'Phonics Teaching Guide';
     const sub = bi(g, 'subtitle') || L('파닉스 수업가이드 — 수업 흐름·발음 포인트·활동 예시', 'Phonics teaching guide — lesson flow, sound points and activity ideas');
     const note = bi(g, 'note');
-    const url = String(g.url || '').trim();
+    const url = String((isEn() ? g.url : (g.urlKo || g.url)) || '').trim();
     const ready = !!url;
     return `<div class="panel panel-pad guide-card" id="teaching-guide">
       <div class="tp-sec-head">
@@ -5903,14 +5903,21 @@
       toast(why, 'err');
       renderTeacher();
     }));
-    /* 공용 수업 가이드 · 시험지 — 내장 PDF.js 뷰어로 펼칩니다(인쇄·내려받기 허용). */
+    /* 공용 수업 가이드 · 시험지 — 내장 PDF.js 뷰어로 펼칩니다(인쇄·내려받기 허용).
+       · 한국어판/영문판이 둘 다 있는 자료는 누른 버튼의 언어판을 엽니다. */
     $$('[data-open-teach-guide]').forEach(b => b.addEventListener('click', () => {
       const g = teacherSharedGuide(b.dataset.openTeachGuide);
-      if (!g || !g.file) return;
+      if (!g) return;
+      const wantKo = b.dataset.guideLang ? b.dataset.guideLang === 'ko' : !isEn();
+      const file = wantKo ? (g.fileKo || g.file) : g.file;
+      const fileName = wantKo ? (g.fileNameKo || g.fileName) : g.fileName;
+      if (!file) return;
+      const twoLangs = !!(g.fileKo && g.file);
       openBook({
-        title: g.title.ko, titleEn: g.title.en,
+        title: g.title.ko + (twoLangs ? (wantKo ? ' (한국어판)' : ' (영문판)') : ''),
+        titleEn: g.title.en + (twoLangs ? (wantKo ? ' (Korean edition)' : ' (English)') : ''),
         desc: g.desc.ko, descEn: g.desc.en,
-        file: g.file, fileName: g.fileName
+        file: file, fileName: fileName
       });
     }));
 
@@ -7242,11 +7249,13 @@
       badge: { ko: '티칭 가이드', en: 'Teaching guide' },
       badgeTone: 'badge-mint',
       desc: {
-        ko: 'Aa–Zz 첫소리 · 8단원 72단어 · 30분 25차시 / 50분 13차시 진도표 (영문 8쪽)',
-        en: 'Beginning sounds Aa–Zz · 8 units, 72 words · 25 classes at 30 min, 13 at 50 min, with pacing tables (8 pages)'
+        ko: 'Aa–Zz 첫소리 · 8단원 72단어 · 30분 25차시 / 50분 13차시 진도표 (한글 7쪽 · 영문 8쪽)',
+        en: 'Beginning sounds Aa–Zz · 8 units, 72 words · 25 classes at 30 min, 13 at 50 min, with pacing tables (English 8 pages · Korean 7)'
       },
       file: 'assets/guides/wow-phonics-1-teacher-guide.pdf',
-      fileName: 'wow-phonics-1-teacher-guide.pdf'
+      fileName: 'wow-phonics-1-teacher-guide.pdf',
+      fileKo: 'assets/guides/wow-phonics-1-teacher-guide-ko.pdf',
+      fileNameKo: 'wow-phonics-1-teacher-guide-ko.pdf'
     },
     {
       id: 'wow-phonics-2-guide',
@@ -7255,11 +7264,13 @@
       badge: { ko: '티칭 가이드', en: 'Teaching guide' },
       badgeTone: 'badge-mint',
       desc: {
-        ko: '단모음 a·e·i·o·u, CVC 단어와 word family · 8단원 72단어 · 30분 25차시 / 50분 13차시 (영문 8쪽)',
-        en: 'Short vowels in CVC words and word families · 8 units, 72 words · 25 classes at 30 min, 13 at 50 min (8 pages)'
+        ko: '단모음 a·e·i·o·u, CVC 단어와 word family · 8단원 72단어 · 30분 25차시 / 50분 13차시 (한글·영문 8쪽)',
+        en: 'Short vowels in CVC words and word families · 8 units, 72 words · 25 classes at 30 min, 13 at 50 min (8 pages, English and Korean)'
       },
       file: 'assets/guides/wow-phonics-2-teacher-guide.pdf',
-      fileName: 'wow-phonics-2-teacher-guide.pdf'
+      fileName: 'wow-phonics-2-teacher-guide.pdf',
+      fileKo: 'assets/guides/wow-phonics-2-teacher-guide-ko.pdf',
+      fileNameKo: 'wow-phonics-2-teacher-guide-ko.pdf'
     },
     {
       id: 'wow-phonics-3-guide',
@@ -7268,11 +7279,13 @@
       badge: { ko: '티칭 가이드', en: 'Teaching guide' },
       badgeTone: 'badge-mint',
       desc: {
-        ko: '장모음 — silent e와 이중모음(ai·ay·ee·ea·oa·ow·oo·ou·oi·oy) · 8단원 72단어 · 30분 25차시 / 50분 13차시 (영문 8쪽)',
-        en: 'Long vowels: silent e and vowel teams (ai, ay, ee, ea, oa, ow, oo, ou, oi, oy) · 8 units, 72 words · 25 classes at 30 min, 13 at 50 min (8 pages)'
+        ko: '장모음 — silent e와 이중모음(ai·ay·ee·ea·oa·ow·oo·ou·oi·oy) · 8단원 72단어 · 30분 25차시 / 50분 13차시 (한글·영문 8쪽)',
+        en: 'Long vowels: silent e and vowel teams (ai, ay, ee, ea, oa, ow, oo, ou, oi, oy) · 8 units, 72 words · 25 classes at 30 min, 13 at 50 min (8 pages, English and Korean)'
       },
       file: 'assets/guides/wow-phonics-3-teacher-guide.pdf',
-      fileName: 'wow-phonics-3-teacher-guide.pdf'
+      fileName: 'wow-phonics-3-teacher-guide.pdf',
+      fileKo: 'assets/guides/wow-phonics-3-teacher-guide-ko.pdf',
+      fileNameKo: 'wow-phonics-3-teacher-guide-ko.pdf'
     },
     {
       id: 'wow-phonics-4-guide',
@@ -7281,11 +7294,13 @@
       badge: { ko: '티칭 가이드', en: 'Teaching guide' },
       badgeTone: 'badge-mint',
       desc: {
-        ko: 'blends(bl·cr·st…)와 digraphs(sh·ch·th·wh·ph·ng·nk·ck) · 8단원 72단어 · 30분 27차시 / 50분 14차시 (영문 8쪽)',
-        en: 'Blends (bl, cr, st…) and digraphs (sh, ch, th, wh, ph, ng, nk, ck) · 8 units, 72 words · 27 classes at 30 min, 14 at 50 min (8 pages)'
+        ko: 'blends(bl·cr·st…)와 digraphs(sh·ch·th·wh·ph·ng·nk·ck) · 8단원 72단어 · 30분 27차시 / 50분 14차시 (한글·영문 8쪽)',
+        en: 'Blends (bl, cr, st…) and digraphs (sh, ch, th, wh, ph, ng, nk, ck) · 8 units, 72 words · 27 classes at 30 min, 14 at 50 min (8 pages, English and Korean)'
       },
       file: 'assets/guides/wow-phonics-4-teacher-guide.pdf',
-      fileName: 'wow-phonics-4-teacher-guide.pdf'
+      fileName: 'wow-phonics-4-teacher-guide.pdf',
+      fileKo: 'assets/guides/wow-phonics-4-teacher-guide-ko.pdf',
+      fileNameKo: 'wow-phonics-4-teacher-guide-ko.pdf'
     },
     {
       id: 'wow-phonics-5-guide',
@@ -7294,11 +7309,13 @@
       badge: { ko: '티칭 가이드', en: 'Teaching guide' },
       badgeTone: 'badge-mint',
       desc: {
-        ko: 'Book 1~4 총복습 16단원 144단어 · 30분 25차시 / 50분 17차시 진도표 (영문 9쪽)',
-        en: 'A full review of Books 1–4 · 16 units, 144 words · 25 classes at 30 min, 17 at 50 min, with pacing tables (9 pages)'
+        ko: 'Book 1~4 총복습 16단원 144단어 · 30분 25차시 / 50분 17차시 진도표 (한글 9쪽 · 영문 10쪽)',
+        en: 'A full review of Books 1–4 · 16 units, 144 words · 25 classes at 30 min, 17 at 50 min, with pacing tables (English 10 pages · Korean 9)'
       },
       file: 'assets/guides/wow-phonics-5-teacher-guide.pdf',
-      fileName: 'wow-phonics-5-teacher-guide.pdf'
+      fileName: 'wow-phonics-5-teacher-guide.pdf',
+      fileKo: 'assets/guides/wow-phonics-5-teacher-guide-ko.pdf',
+      fileNameKo: 'wow-phonics-5-teacher-guide-ko.pdf'
     }
   ];
 
@@ -7331,14 +7348,24 @@
                   ${guideUrl ? `<a class="btn btn-line btn-sm" href="${esc(guideUrl)}" target="_blank" rel="noopener">${L('열기', 'Open')}</a>` : `<span class="badge badge-gray">${L('준비 중', 'Preparing')}</span>`}
                 </li>`;
               }
+              /* 언어별 파일 — 영어 화면은 영문판, 한국어 화면은 한글판을 기본으로 열고
+                 반대 언어판은 옆 버튼(EN / KR)으로 언제든 함께 엽니다. */
+              const koPrimary = !isEn() && !!g.fileKo;
+              const mainFile = koPrimary ? g.fileKo : g.file;
+              const mainName = koPrimary ? (g.fileNameKo || g.fileName) : g.fileName;
+              const altFile = isEn() ? g.fileKo : g.file;
+              const altLang = isEn() ? 'ko' : 'en';
+              const altLabel = isEn() ? 'KR' : 'EN';
+              const altTitle = isEn() ? '한국어판 열기' : 'Open the English version';
               return `<li class="file-item file-pdf" data-guide-row="${g.id}">
                 <span class="fi-ico">${g.icon}</span>
                 <span class="fi-main">
                   <b>${esc(title)}</b>
                   <span class="fi-sub"><span class="badge ${g.badgeTone}">${esc(badge)}</span> ${esc(desc)}</span>
                 </span>
-                <button type="button" class="btn btn-primary btn-sm" data-open-teach-guide="${g.id}">${L('열기', 'Open')}</button>
-                <a class="btn btn-line btn-sm" href="${esc(g.file)}" download="${esc(g.fileName)}">${L('다운로드', 'Download')}</a>
+                <button type="button" class="btn btn-primary btn-sm" data-open-teach-guide="${g.id}" data-guide-lang="${isEn() ? 'en' : 'ko'}">${L('열기', 'Open')}</button>
+                <a class="btn btn-line btn-sm" href="${esc(mainFile)}" download="${esc(mainName)}">${L('다운로드', 'Download')}</a>
+                ${altFile ? `<button type="button" class="btn btn-line btn-sm btn-lang" data-open-teach-guide="${g.id}" data-guide-lang="${altLang}" title="${esc(altTitle)}" aria-label="${esc(altTitle)}">${altLabel}</button>` : ''}
               </li>`;
             }).join('')}
           </ul>

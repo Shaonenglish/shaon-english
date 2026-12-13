@@ -1364,6 +1364,8 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px;min-width:720px}
 .file-item .fi-main b{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .file-item .fi-sub{font-size:12px;color:var(--muted)}
 .file-item .btn{flex-shrink:0}
+/* 📘 공용 가이드 — 반대 언어판(EN / KR) 바로 열기 버튼 (2026-12-13) */
+.file-item .btn-lang{min-width:44px;font-weight:700;letter-spacing:.02em;color:#1d4f91;border-color:#c9ddf7;background:#f4f9ff}
 .file-empty{font-size:13px;color:var(--muted);padding:10px 2px 0}
 .file-student-block{padding:12px 0;border-bottom:1px solid var(--line)}
 .file-student-block:last-child{border-bottom:0}
