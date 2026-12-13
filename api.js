@@ -1343,7 +1343,13 @@ if (p.career !== undefined) patch.career = String(p.career || '').slice(0, 40);
 if (p.kakaoId !== undefined) patch.kakaoId = String(p.kakaoId || '').slice(0, 60);
 if (p.phone !== undefined) patch.phone = String(p.phone || '').slice(0, 30);
 if (p.place !== undefined) patch.place = String(p.place || '').slice(0, 60);
-if (p.name !== undefined && String(p.name).trim()) patch.name = String(p.name).trim().slice(0, 40);
+
+if (p.name !== undefined) {
+var newName = String(p.name === null ? '' : p.name).replace(/\s+/g, ' ').trim();
+if (!newName) return { ok: false, error: 'name_empty', message: '표시 이름을 입력해 주세요.' };
+if (newName.length > 60) return { ok: false, error: 'name_too_long', message: '표시 이름은 60자까지 쓸 수 있습니다.' };
+patch.name = newName;
+}
 if (p.availability && typeof p.availability === 'object') {
 var av = {};
 var allSlots = {};

@@ -5167,6 +5167,10 @@
   function teacherProfileTab(t) {
     const times = teacherTimesText(t);
     const place = (t.place && (t.place.ko || t.place.en)) || '';
+    /* 지금 학생에게 보이는 이름 — 이름이 한 칸(문자열)로 저장된 예전 계정도 열리도록 합니다. */
+    const curName = (typeof t.name === 'string')
+      ? t.name
+      : ((t.name && (isEn() ? (t.name.en || t.name.ko) : (t.name.ko || t.name.en))) || '');
     const appealText = (t.appeal && typeof t.appeal === 'object')
       ? (isEn() ? (t.appeal.en || t.appeal.ko) : (t.appeal.ko || t.appeal.en))
       : (t.appeal || '');
@@ -5193,6 +5197,12 @@
           </div>
         </div>
         <div class="field full" style="margin-top:16px">
+          <label>${L('표시 이름 (학생에게 보이는 이름)', 'Display name (shown to students)')}</label>
+          <input id="tp-name" type="text" maxlength="60" value="${esc(curName)}"
+            placeholder="${L('예) Teacher Gi / 김은영', 'e.g. Teacher Gi')}" autocomplete="off" />
+          <span class="hint">${L('홈페이지 첫화면 Best Teacher 카드와 수업 시간표에 이 이름으로 나옵니다. 본명 대신 활동명을 써도 되고, 저장하면 바로 바뀝니다. 강사 ID·PIN은 그대로라 로그인은 바뀌지 않습니다.', 'This is the name on your Best Teacher card and the class timetable. A teaching name instead of your legal name is fine, and it changes as soon as you save. Your ID and PIN stay the same, so signing in does not change.')}</span>
+        </div>
+        <div class="field full">
           <label>${L('경력 (예: 8년)', 'Experience (e.g. 8 years)')}</label>
           <input id="tp-career" type="text" maxlength="40" value="${esc(t.career || '')}"
             placeholder="${L('예) 8년 / 초등 3년·성인 5년', 'e.g. 8 years')}" />
@@ -5283,6 +5293,16 @@
       const kk = $('#tp-kakao');
       const ph = $('#tp-phone');
       const cr = $('#tp-career');
+      const nm = $('#tp-name');
+      /* 표시 이름 — 비워 두면 저장하지 않습니다(학생 화면에 이름이 사라지므로). */
+      const newName = String(nm ? nm.value : '').replace(/\s+/g, ' ').trim().slice(0, 60);
+      if (!newName) {
+        toast(L('표시 이름을 입력해 주세요.', 'Please enter your display name.'), 'err');
+        if (nm) nm.focus();
+        return;
+      }
+      const prevName = t.name;
+      t.name = { ko: newName, en: newName };
       t.strengths = (st ? st.value : '').trim().slice(0, 80);
       t.appeal = (ap ? ap.value : '').trim().slice(0, 1200);
       t.career = (cr ? cr.value : '').trim().slice(0, 40);
@@ -5307,15 +5327,24 @@
           const res = await livePost('setTeacherProfile', {
             login: cred.login, pin: cred.pin, photo: t.photo || '', strengths: t.strengths,
             appeal: t.appeal || '', career: t.career || '', kakaoId: t.kakaoId || '', phone: t.phone || '',
-            place: t.place.ko, availability: t.availability || {}
+            place: t.place.ko, name: newName, availability: t.availability || {}
           }, { timeout: 45000 });
           if (res && res.ok && res.teacher) {
             liveUpsertTeacher(res.teacher);
             toast(L('저장했습니다. 첫화면 카드에 바로 반영됩니다.', 'Saved — your home-page card is updated.'), 'ok');
+          } else if (res && res.ok === false && (res.error === 'name_empty' || res.error === 'name_too_long')) {
+            /* 이름이 서버 규칙에 걸렸습니다 — 화면 이름을 원래대로 돌려 놓고 이유를 알립니다. */
+            t.name = prevName;
+            save();
+            toast('⚠️ ' + (res.message || L('표시 이름을 저장하지 못했습니다.', 'Could not save the display name.')), 'err');
           } else {
+            t.name = prevName;
+            save();
             toast(L('⚠️ 서버에 저장하지 못했습니다(이 브라우저에만 임시 저장). 새로고침 후 다시 저장해 주세요.', '⚠️ Could not save on the server (temporary copy in this browser only). Reload the page and save again.'), 'err');
           }
         } catch (err) {
+          t.name = prevName;
+          save();
           toast(L('⚠️ 서버 미연결 — 이 브라우저에만 임시 저장했습니다. 새로고침 후 다시 저장해 주세요.', '⚠️ Server unreachable — saved as a local temporary copy. Reload the page and save again.'), 'err');
         }
         btn.disabled = false;
