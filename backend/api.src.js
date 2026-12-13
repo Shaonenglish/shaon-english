@@ -32,7 +32,7 @@ var PROP_INVITE = 'INVITE_CODE';       // 지인 강사가 스스로 등록할 �
 var DEFAULT_INVITE_CODE = 'SHAON1900';
 var ADMIN_PIN = '1900';          // 관리자 비밀번호 (config.js 의 adminPin 과 같게 유지)
 var ROOM_PREFIX = 'shaon';
-var VERSION = '2026-12-13-live-13';
+var VERSION = '2026-12-14-live-14';
 /* 무료 레벨테스트 신청 알림 메일 받는 곳 — 대표님 지시(2026-12-12) */
 var LEVELTEST_NOTIFY_TO = '4tutors2@gmail.com';
 /* 새 강사 등록(승인 대기) 알림·승인 안내 메일 — 대표님 지시(2026-12-13) */
@@ -2230,7 +2230,8 @@ function adminRegisterTeacher_(p) {
       subjects: list_(p.subjects).join(','),
       availableDays: cols.availableDays,
       availableSlots: cols.availableSlots,
-      standby: isOn_(p.standby) ? 'ON' : 'OFF',
+      /* 관리자가 직접 등재하는 강사는 승인 상태로 들어가므로 대기도 기본 ON 입니다. */
+      standby: isOn_(p.standby === undefined ? 'ON' : p.standby) ? 'ON' : 'OFF',
       pin: pin,
       approved: true,
       activeCount: 0,
@@ -2269,6 +2270,11 @@ function adminUpdateTeacher_(p) {
   if (p.subjects !== undefined) patch.subjects = list_(p.subjects).join(',');
   if (p.approved !== undefined) patch.approved = isTrue_(p.approved);
   if (p.standby !== undefined) patch.standby = isOn_(p.standby) ? 'ON' : 'OFF';
+  /* 대표님 지시(2026-12-14): "당연히 ON으로 강사 등록 승인되면 자동으로 켜져야지!"
+     → 승인(approved=true)되는 순간 대기(standby)도 함께 ON 으로 켭니다.
+     승인만 하고 대기가 OFF 로 남아 신청서 ‘선생님 고르기’에서 빠지는 일을 막습니다.
+     (대기 OFF 로 두려면 승인 후 관리자 화면의 ● 대기 ON/OFF 배지로 끄면 됩니다.) */
+  if (patch.approved === true) patch.standby = 'ON';
   if (p.pin !== undefined) {
     if (!/^[0-9]{4}$/.test(String(p.pin))) return { ok: false, error: 'pin must be 4 digits' };
     patch.pin = String(p.pin);

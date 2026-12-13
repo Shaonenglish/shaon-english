@@ -10375,10 +10375,13 @@
       const next = btn.dataset.approved === '1' ? false : true;
       btn.disabled = true;
       try {
-        const res = await liveCall('adminUpdateTeacher', { adminPin: String(CFG.adminPin), teacherId: id, approved: next });
+        /* 승인할 때는 수업 대기(standby)도 함께 ON — 승인 후 신청서 ‘선생님 고르기’에 바로 뜨도록. */
+        const res = await liveCall('adminUpdateTeacher', Object.assign(
+          { adminPin: String(CFG.adminPin), teacherId: id, approved: next },
+          next ? { standby: 'ON' } : null));
         if (res && res.ok) {
           toast(next
-            ? L('승인했습니다 — 홈페이지·시간표에 바로 노출되고, 수업용 교재와 파닉스 수업가이드가 열렸습니다.', 'Approved — the teacher is on the homepage and timetable now, and the textbooks and phonics guide are open.')
+            ? L('승인했습니다 — 수업 대기도 함께 ON이라 신청서에 바로 뜨고, 홈페이지·시간표에 노출되며 수업용 교재와 파닉스 수업가이드가 열렸습니다.', 'Approved — class standby is on as well, so the teacher appears on the form straight away, on the homepage and timetable, and the textbooks and phonics guide are open.')
             : L('비활성화했습니다(매칭 풀에서 빠집니다).', 'Deactivated (removed from matching).'), 'ok');
           await liveLoadAdmin(true);
         } else if (res && res.error === 'teacher not found') {
@@ -10401,7 +10404,8 @@
       const id = btn.dataset.liveApproveMail;
       btn.disabled = true;
       try {
-        const res = await liveCall('adminUpdateTeacher', { adminPin: String(CFG.adminPin), teacherId: id, approved: true, notifyEmail: true });
+        /* 승인 + 대기 ON + 안내 메일 */
+        const res = await liveCall('adminUpdateTeacher', { adminPin: String(CFG.adminPin), teacherId: id, approved: true, standby: 'ON', notifyEmail: true });
         if (res && res.ok) {
           const mail = res.mail || {};
           toast(mail.sent

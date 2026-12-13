@@ -13,7 +13,7 @@ var PROP_INVITE = 'INVITE_CODE';       // 지인 강사가 스스로 등록할 �
 var DEFAULT_INVITE_CODE = 'SHAON1900';
 var ADMIN_PIN = '1900';          // 관리자 비밀번호 (config.js 의 adminPin 과 같게 유지)
 var ROOM_PREFIX = 'shaon';
-var VERSION = '2026-12-13-live-13';
+var VERSION = '2026-12-14-live-14';
 var LEVELTEST_NOTIFY_TO = '4tutors2@gmail.com';
 var TEACHER_NOTIFY_TO = '4tutors2@gmail.com';
 var NOTIFY_CC = '4tutors@kakao.com';
@@ -1881,7 +1881,7 @@ type: p.type || 'ph',
 subjects: list_(p.subjects).join(','),
 availableDays: cols.availableDays,
 availableSlots: cols.availableSlots,
-standby: isOn_(p.standby) ? 'ON' : 'OFF',
+standby: isOn_(p.standby === undefined ? 'ON' : p.standby) ? 'ON' : 'OFF',
 pin: pin,
 approved: true,
 activeCount: 0,
@@ -1919,6 +1919,7 @@ if (p.type) patch.type = String(p.type);
 if (p.subjects !== undefined) patch.subjects = list_(p.subjects).join(',');
 if (p.approved !== undefined) patch.approved = isTrue_(p.approved);
 if (p.standby !== undefined) patch.standby = isOn_(p.standby) ? 'ON' : 'OFF';
+if (patch.approved === true) patch.standby = 'ON';
 if (p.pin !== undefined) {
 if (!/^[0-9]{4}$/.test(String(p.pin))) return { ok: false, error: 'pin must be 4 digits' };
 patch.pin = String(p.pin);
