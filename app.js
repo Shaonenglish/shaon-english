@@ -1136,6 +1136,34 @@
     return { coupang, kyobo, any: kyobo || coupang };
   }
   const PHONICS_VOLUMES = [1, 2, 3, 4, 5];
+  /* 권별 구매 버튼 — 강사 교재 카드·학생 내 교재·홈페이지 서점에 같이 붙입니다. */
+  function buyLinkRow(book) {
+    if (!book || book.series !== 'phonics') return '';
+    const l = phonicsVolumeLink(book.vol);
+    if (!l.any) return '';
+    return `<div class="tbook-buy">
+      ${l.coupang ? `<a class="btn btn-line btn-sm" href="${esc(l.coupang)}" target="_blank" rel="noopener">🛒 ${L('쿠팡 구매', 'Buy on Coupang')}</a>` : ''}
+      ${l.kyobo ? `<a class="btn btn-line btn-sm" href="${esc(l.kyobo)}" target="_blank" rel="noopener">🛒 ${L('교보문고', 'Kyobo')}</a>` : ''}
+      <button type="button" class="btn btn-line btn-sm" data-copy-link="${esc(l.any)}" title="${L('구매 링크 복사', 'Copy the buy link')}">📋 ${L('링크 복사', 'Copy link')}</button>
+    </div>`;
+  }
+  /* 와우파닉스 1~5권을 Level 표시와 함께 한 판에 — 홈페이지 서점 영역이 씁니다. */
+  function phonicsVolumeGridHTML() {
+    return `<div class="pvl-grid">${PHONICS_VOLUMES.map(n => {
+      const b = teachingBook('tb-wp' + n);
+      if (!b) return '';
+      const l = phonicsVolumeLink(n);
+      return `<div class="pvl">
+        <b>Level ${n}</b>
+        <span>${esc(teachingSub(b))} · ${esc(levelLabel(b.level))}</span>
+        ${l.any ? `<div class="pvl-btns">
+          ${l.coupang ? `<a class="btn btn-primary btn-sm" href="${esc(l.coupang)}" target="_blank" rel="noopener">🛒 ${L('쿠팡 구매', 'Coupang')}</a>` : ''}
+          ${l.kyobo ? `<a class="btn btn-line btn-sm" href="${esc(l.kyobo)}" target="_blank" rel="noopener">🛒 ${L('교보문고', 'Kyobo')}</a>` : ''}
+          <button type="button" class="btn btn-line btn-sm" data-copy-link="${esc(l.any)}">📋 ${L('복사', 'Copy')}</button>
+        </div>` : ''}
+      </div>`;
+    }).join('')}</div>`;
+  }
   function isPhonicsEnrollment(e) {
     if (!e) return false;
     if (subjectIdsOf(e).some(isPhonicsId)) return true;
@@ -4253,7 +4281,10 @@
                 <span>${esc(levelLabel(t.level))} · ${esc(catLabel(t.category))} · ${t.pages}${L('쪽', ' pages')} · ${esc(t.size)}</span>
                 <div class="mp-book-btns">
                   <button type="button" class="btn btn-primary btn-sm" data-open-book="${t.id}">${L('열기', 'Open')}</button>
-                  <a class="btn btn-line btn-sm" href="${t.file}" download="${esc(t.fileName)}">${L('다운로드', 'Download')}</a>
+                  <a class="btn btn-line btn-sm" href="${t.file}" download="${esc(t.fileName)}">${L('맛보기 내려받기', 'Sample download')}</a>
+                  ${/^tb-wp[1-5]$/.test(String(t.id)) && phonicsVolumeLink(String(t.id).slice(-1)).any
+                    ? `<a class="btn btn-line btn-sm" href="${esc(phonicsVolumeLink(String(t.id).slice(-1)).any)}" target="_blank" rel="noopener">🛒 ${L('종이책 구매', 'Buy the book')}</a>`
+                    : ''}
                 </div>
               </div>
             </article>`).join('')}
@@ -5585,8 +5616,10 @@
         <div class="tbook-body">
           <span class="tbook-series">${esc(teachingSeries(b))} ${b.vol}</span>
           <strong>${esc(teachingTitle(b))}</strong>
-          <span>${esc(teachingSub(b))} · ${b.pages}${L('쪽', ' pages')} · ${esc(levelLabel(b.level))}</span>
+          <span class="tbook-lvl">${L(`Level ${b.vol}`, `Level ${b.vol}`)} · ${esc(teachingSub(b))}</span>
+          <span>${b.pages}${L('쪽', ' pages')} · ${esc(levelLabel(b.level))}</span>
           <button type="button" class="btn btn-primary btn-sm" data-open-tbook="${b.id}">${L('열람하기', 'Open book')}</button>
+          ${buyLinkRow(b)}
         </div>
       </article>`;
     return `
@@ -9718,6 +9751,8 @@
     autoComplete();
     ensureSettlements();
     updateHeader();
+    /* 홈페이지 온라인서점 — 와우파닉스 1~5권 구매 버튼을 config 링크로 채압니다. */
+    $$('[data-book-buy]').forEach(el => { el.innerHTML = phonicsVolumeGridHTML(); });
 
     document.addEventListener('click', ev => {
       const scrollEl = ev.target.closest('[data-scroll]');
@@ -9765,6 +9800,14 @@
         return;
       }
       /* 와우파닉스 구매 링크 복사 — 학생·학부모에게 문자·카톡으로 그대로 붙여 넣습니다. */
+      const copyLink = ev.target.closest('[data-copy-link]');
+      if (copyLink) {
+        ev.preventDefault();
+        const v = String(copyLink.dataset.copyLink || '');
+        if (!v) { toast(L('구매 링크가 설정되어 있지 않습니다.', 'No purchase link is set.'), 'err'); return; }
+        copyText(v).then(ok => toast(ok ? L('구매 링크를 복사했습니다.', 'Buy link copied.') : v, ok ? 'ok' : 'err'));
+        return;
+      }
       const copyCoupang = ev.target.closest('[data-copy-coupang]');
       if (copyCoupang) {
         ev.preventDefault();
