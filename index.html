@@ -10,7 +10,7 @@
   <meta property="og:type" content="website" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23ff6a4d'/%3E%3Cpath d='M18 24h28a4 4 0 0 1 4 4v12a4 4 0 0 1-4 4H32l-8 7v-7h-6a4 4 0 0 1-4-4V28a4 4 0 0 1 4-4z' fill='white'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-  <link rel="stylesheet" href="styles.css?v=20261213ag" />
+  <link rel="stylesheet" href="styles.css?v=20261214a" />
 
   <!-- 홈 화면 앱(PWA) -->
   <link rel="manifest" href="manifest.webmanifest" />
@@ -73,12 +73,17 @@
             <span class="eyebrow"><span class="pulse"></span><span data-en="Filipino and Korea-based native teachers · 1:1 online">필리핀 현지 · 국내 거주 원어민 1:1 화상수업</span></span>
             <h1><span data-en="A calm mind opens">마음이 평안해야</span><br /><span class="hl" data-en="the door to language">영어가 켜집니다</span></h1>
             <p class="hero-sub" data-en-html="English nerves? Start where you are, with a teacher who waits.<br />Korean (Hangul · conversation · grammar) or English — one to one, 30 or 50 minutes, in the video room built into this site.">영어울렁증? 샤온에서 해결하세요.<br />원어민 1:1 화상영어, 30분·50분 · 무료 레벨테스트.</p>
+            <p class="hero-price">
+              <b data-en="From ₩8,000 a class">회당 8,000원부터</b>
+              <span data-en="· ₩64,000 a month for 30 min twice a week · start with one month, no long-term contract">· 30분 주 2회 한 달 64,000원 · 장기 약정 없이 1개월부터</span>
+            </p>
             <div class="hero-cta">
               <button class="btn btn-primary btn-lg" data-action="leveltest" data-en="Book a free level test">무료 레벨테스트 신청</button>
               <button class="btn btn-soft btn-lg" data-scroll="#plans" data-en="See plans">수강권 보기</button>
               <a class="btn btn-kakao btn-lg" href="https://pf.kakao.com/_WTkxmX/chat" target="_blank" rel="noopener" data-kakao-chat><span aria-hidden="true">💬</span> <span data-en="1:1 chat">1:1 문의</span></a>
             </div>
             <ul class="hero-notes">
+              <li data-en="Free level test before you pay — 15–20 minutes, result by email">결제 전에 무료 레벨테스트 · 15~20분, 결과지는 이메일로</li>
               <li data-en="Move a class up to one day before (no same-day cancellation)">수업 하루 전까지 시간 변경 (당일 취소 불가)</li>
               <li data-en="Bank transfer — credits start once the payment is confirmed">계좌이체 접수 → 입금 확인 후 수업권 활성화</li>
             </ul>
@@ -168,6 +173,43 @@
         </div>
       </section>
 
+      <!-- AI 앱 vs 사람 1:1 — 왜 사람과 말해야 하는지 (2026-12-14 벤치마킹 반영) -->
+      <section class="section section-soft" id="why">
+        <div class="wrap">
+          <div class="sec-head">
+            <span class="sec-tag" data-en="Why a person">사람과 말하는 연습</span>
+            <h2 data-en="An app practises alone. ShaOn answers back.">앱은 혼자 연습하고, 샤온은 사람이 받아 줍니다</h2>
+            <p data-en="AI apps are good at repeating. The moment you get stuck, though, you need someone who asks again another way and tells you what to fix. That is what a 1:1 class is for.">AI 앱은 반복 연습에 강합니다. 다만 말문이 막히는 순간, 다르게 다시 물어봐 주고 고칠 곳을 짚어 주는 사람이 필요합니다. 1:1 수업이 하는 일이 그것입니다.</p>
+          </div>
+          <div class="cmp-grid">
+            <article class="cmp-card off">
+              <div class="cmp-head"><span class="cmp-emoji" aria-hidden="true">📱</span><h3 data-en="AI speaking app">AI 스피킹 앱</h3></div>
+              <p class="cmp-who" data-en="On your own, any time">혼자, 언제든</p>
+              <ul class="cmp-list">
+                <li data-en="Cheap, and open at 2 a.m.">가격이 낮고 새벽에도 열려 있음</li>
+                <li data-en="Good for repeating the same pattern">같은 문장을 반복해 익히기 좋음</li>
+                <li data-en="Conversation tends to stay inside the script">대화가 정해진 범위 안에서 끝나기 쉬움</li>
+                <li data-en="Nobody notices if you skip a day">하루 거르면 아무도 모름</li>
+              </ul>
+            </article>
+            <article class="cmp-card on">
+              <div class="cmp-head"><span class="cmp-emoji" aria-hidden="true">👩‍🏫</span><h3 data-en="ShaOn 1:1 class">샤온 1:1 실전 회화</h3><span class="cmp-badge" data-en="ShaOn">샤온잉글리쉬</span></div>
+              <p class="cmp-who" data-en="Native teacher, 30 or 50 minutes">원어민 선생님과 30분·50분</p>
+              <ul class="cmp-list">
+                <li data-en="Your teacher waits until you finish the sentence">말이 막혀도 문장을 끝까지 기다려 줌</li>
+                <li data-en="Questions built around your work, travel and daily life">내 일·여행·일상에 맞춘 질문으로 대화가 이어짐</li>
+                <li data-en="Three expressions and one next goal after every class">수업마다 오늘의 표현 3개와 다음 목표를 남김</li>
+                <li data-en="A fixed weekly time, so it does not get postponed">고정 시간표라 미루지 않게 됨</li>
+              </ul>
+            </article>
+          </div>
+          <div class="cmp-say">
+            <p data-en="Repeating alone is what an app is for. Getting past the moment you freeze is what a person is for.">혼자 반복하는 건 앱으로 충분합니다. 말문이 막히는 순간을 넘는 건 사람과 부딪히는 연습입니다.</p>
+            <button class="btn btn-primary btn-lg" data-action="leveltest" data-en="Free level test — no payment">무료 레벨테스트 신청 (결제 없음)</button>
+          </div>
+        </div>
+      </section>
+
       <!-- 커리큘럼 -->
       <section class="section section-cream" id="curriculum">
         <div class="wrap">
@@ -178,12 +220,35 @@
           </div>
           <div class="curr-grid" id="curriculum-grid"></div>
           <p class="note-line" data-ko-hide data-en="Korean classes (Hangul · conversation · grammar) are taught by a teacher based in Korea; the tuition follows the “Teacher based in Korea” rate.">한국어 수업(한글·회화·문법)은 국내에 거주하는 선생님이 맡으며, 수강료는 ‘국내 거주’ 유형과 같습니다.</p>
+
+          <!-- 자체 출판 교재 — 믿을 거리 (2026-12-14) -->
+          <div class="tb-band">
+            <div class="tb-band-txt">
+              <span class="tb-tag" data-en="Our own textbooks">자체 출판 교재</span>
+              <h3 data-en="We made the books we teach from">수업 교재는 직접 만듭니다</h3>
+              <p data-en="Phonics classes use “Wow! Phonics” Books 1–5, and Korean classes use “Annyeong, Hangeul!” Books 1–6 — both published by Maeumtodak Press, our own press. Conversation, reading and grammar follow the learner’s goal with materials prepared for each class.">파닉스는 『와우파닉스』 1~5권, 한국어는 『안녕, 한글!』 1~6권으로 수업합니다. 두 교재 모두 우리가 만든 도서출판 마음토닥의 책입니다. 회화·독해·문법은 목표에 맞춰 수업 자료를 준비합니다.</p>
+            </div>
+            <div class="tb-covers">
+              <a class="tb-shot" href="#bookstore" data-scroll="#bookstore" aria-label="『와우파닉스』 1~5권 — 온라인서점 보기">
+                <img src="assets/textbooks/wow-phonics-1-cover.jpg" alt="와우파닉스 1권 표지" loading="lazy" />
+                <span data-en="Wow! Phonics 1–5">『와우파닉스』 1~5권</span>
+              </a>
+              <a class="tb-shot" href="#bookstore" data-scroll="#bookstore" aria-label="『안녕, 한글!』 1~6권 — 온라인서점 보기">
+                <img src="assets/textbooks/annyeong-1-cover.jpg" alt="안녕, 한글! 1권 표지" loading="lazy" />
+                <span data-en="Annyeong, Hangeul! 1–6">『안녕, 한글!』 1~6권</span>
+              </a>
+            </div>
+          </div>
+
           <div class="curr-note card">
             <div>
               <h3 data-en="How one class runs">수업은 이렇게 진행돼요</h3>
               <p data-en="Every class is 30 or 50 minutes · greeting and warm-up → today’s goal → speaking and writing practice → wrap-up and homework.">매 수업 30분 또는 50분 · 인사와 워밍업 → 오늘의 목표 → 말하기·쓰기 연습 → 정리와 다음 과제.</p>
             </div>
-            <button class="btn btn-line" data-scroll="#bookstore" data-en="See the bookstore">온라인서점 보기</button>
+            <div class="curr-note-btns">
+              <button class="btn btn-primary" data-action="leveltest" data-en="Free level test">무료 레벨테스트 신청</button>
+              <button class="btn btn-line" data-scroll="#bookstore" data-en="See the bookstore">온라인서점 보기</button>
+            </div>
           </div>
         </div>
       </section>
@@ -201,7 +266,7 @@
           <p class="teacher-note" id="teacher-note"></p>
           <div class="term-switch" id="term-switch" role="tablist" aria-label="수강 기간 선택" data-en-aria="Choose a term"></div>
           <div class="plan-grid" id="plan-grid"></div>
-          <p class="plan-note" id="plan-note" data-en="Tuition = rate per class × classes a week × four weeks. Prices shown are the real tuition, the same for every subject (English or Korean).">회당 단가 × 주 횟수 × 4주가 1개월 수강료입니다. 표시 금액은 실제 수강료이며, 모든 수업 분야에 같은 요금을 씁니다.</p>
+          <p class="plan-note" id="plan-note" data-en="Tuition = rate per class × classes a week × four weeks. Prices shown are the real tuition, the same for every subject (English or Korean). Start with one month — no long-term contract; 3 and 6 months add a 5% / 10% term discount.">회당 단가 × 주 횟수 × 4주가 1개월 수강료입니다. 표시 금액은 실제 수강료이며, 모든 수업 분야에 같은 요금을 씁니다. 장기 약정 없이 1개월권부터 시작하고, 3·6개월은 기간 할인(5%·10%)이 붙습니다.</p>
 
           <div class="plan-help card">
             <div class="plan-help-txt">
@@ -228,6 +293,10 @@
             <li><span class="step-no">03</span><h3 data-en="Payment confirmed · credits start">입금 확인 · 수업권 활성화</h3><p data-en="We confirm the transfer, fix one of your three times, and your class credits begin.">관리자가 입금을 확인하고 1·2·3순위 중 확정 시간을 정하면 수업권이 생깁니다.</p></li>
             <li><span class="step-no">04</span><h3 data-en="Class · feedback">수업 · 피드백</h3><p data-en="Open My Classroom, check your booking, and press “Join classroom” — the video room opens right in this site, no app to install. If it will not open, your teacher connects on KakaoTalk FaceTalk. Feedback and review notes follow each class.">내 강의실에서 예약을 확인하고, 수업 시간에 ‘수업방 입장’을 누르면 사이트 안에서 바로 화상 수업이 열립니다. 수업방이 열리지 않으면 담당 강사가 카카오톡 페이스톡으로 연결합니다. 수업 후 피드백과 복습 노트가 쌓입니다.</p></li>
           </ol>
+          <div class="process-cta">
+            <button class="btn btn-primary btn-lg" data-action="leveltest" data-en="Book a free level test">무료 레벨테스트 신청</button>
+            <span data-en="No payment at this step — we confirm one of your three times within 24 hours.">이 단계에서는 결제가 없습니다. 1·2·3순위 중 한 시간을 24시간 안에 확정해 드립니다.</span>
+          </div>
         </div>
       </section>
 
@@ -363,6 +432,22 @@
               <p data-en="Before classes begin you can be refunded in full within 7 days of payment. After they begin, the remaining amount is refunded minus classes taken and the term discount. Same-day cancellations and no-shows are not refunded.">수강 시작 전에는 결제일로부터 7일 이내 전액 환불됩니다. 수강 시작 후에는 진행한 수업과 할인 반영분을 공제한 잔여 금액을 환불합니다. 당일 취소·불참(노쇼) 수업은 환불되지 않습니다.</p>
             </details>
             <details>
+              <summary data-en="How is this different from an AI speaking app?">AI 영어 앱과 무엇이 다른가요?</summary>
+              <p data-en="An app is good for practising alone. In a ShaOn class you speak with a native teacher in real time: when you get stuck the teacher asks again another way and waits until you finish the sentence, then leaves today’s expressions and your next goal after the class. Many learners keep an app for repetition and use the 1:1 class for the speaking itself.">앱은 혼자 반복하는 연습에 좋습니다. 샤온은 원어민 선생님과 실시간으로 이야기하고, 말이 막히면 선생님이 다르게 다시 물어봐 주곸 문장을 끝까지 기다립니다. 수업 뒤에는 오늘의 표현과 다음 목표를 남겨 드립니다. 혼자 연습은 앱으로, 말이 나오게 하는 연습은 1:1 수업으로 함께 가시면 좋습니다.</p>
+            </details>
+            <details>
+              <summary data-en="Do I need to buy a textbook?">교재는 따로 사야 하나요?</summary>
+              <p data-en="For phonics classes we recommend having the paper book of “Wow! Phonics” (sold in our online bookstore). Korean classes use “Annyeong, Hangeul!”, and for conversation, reading and grammar the teacher prepares the materials your goal needs. The free level test decides which book you start with.">파닉스 수업은 『와우파닉스』 종이책을 준비하시길 권합니다(온라인서점에서 구매). 한국어 수업은 『안녕, 한글!』로 진행하고, 회화·독해·문법은 선생님이 목표에 맞춰 수업 자료를 준비합니다. 어떤 책으로 시작할지는 무료 레벨테스트에서 정합니다.</p>
+            </details>
+            <details>
+              <summary data-en="Can my child take the class?">초등학생도 들을 수 있나요?</summary>
+              <p data-en="Yes. Phonics is for grades 1–4, conversation for adults and upper elementary, reading from elementary to adults, and grammar from grade 5 to adults. Children take the same 1:1 class, and after every class we leave today’s expressions and the next goal.">가능합니다. 파닉스는 초등 1~4학년, 회화는 성인·초등 고학년, 독해는 초등부터 성인까지, 문법은 초등 5학년부터 성인까지 엽니다. 아이 수업도 같은 1:1이고, 수업마다 오늘의 표현과 다음 목표를 남겨 드립니다.</p>
+            </details>
+            <details>
+              <summary data-en="Do I have to pay for a year up front?">12개월치를 미리 결제해야 하나요?</summary>
+              <p data-en="No. You can start with a one-month plan; three months adds 5% off and six months 10% off. Payment is by bank transfer, and your class credits start once the transfer is confirmed.">아니요. 1개월권부터 시작하실 수 있고, 3개월은 5%, 6개월은 10% 기간 할인이 붙습니다. 결제는 계좌이체로 접수하고 입금이 확인되면 수업권이 활성화됩니다.</p>
+            </details>
+            <details>
               <summary data-en="How do I ask a question?">문의는 어떻게 하나요?</summary>
               <p data-en="Message us on the KakaoTalk channel “ShaOn English” — press “KakaoTalk channel” at the bottom of this page and the chat opens. Email 4tutors@kakao.com reaches the same place, and we answer within a day.">카카오톡 채널 ‘샤온잉글리쉬’에 메시지를 남겨 주세요. 이 페이지 아래의 <b>카카오톡으로 문의</b> 버튼을 누르면 바로 열립니다. 이메일 4tutors@kakao.com도 같은 곳으로 들어오며, 하루 안에 답장드립니다.</p>
             </details>
@@ -450,10 +535,10 @@
 
   <!-- 모바일 하단 고정 바 -->
   <div class="mobile-bar" aria-label="빠른 메뉴" data-en-aria="Quick menu">
-    <button class="mb-item" data-action="leveltest"><span>🎓</span><em data-en="Level test">레벨테스트</em></button>
+    <button class="mb-item mb-cta" data-action="leveltest"><span>🎓</span><em data-en="Level test">무료 레벨테스트</em></button>
+    <button class="mb-item" data-scroll="#plans"><span>💳</span><em data-en="Plans">수강권·요금</em></button>
     <a class="mb-item" href="#/mypage"><span>🏫</span><em data-en="Classroom">내 강의실</em></a>
-    <a class="mb-item" href="#/teacher" id="mb-teacher"><span>👩‍🏫</span><em data-en="Teacher login">강사 로그인</em></a>
-    <a class="mb-item mb-cta" href="#/apply" data-en="Enrol">수강 신청</a>
+    <a class="mb-item mb-apply" href="#/apply" data-en="Enrol">수강 신청</a>
   </div>
 
   <!-- 1:1 카카오톡 채널 문의 — 화면 오른쪽 아래에 항상 떠 있습니다 -->
@@ -464,7 +549,7 @@
   <div class="toast-wrap" id="toast-wrap" aria-live="polite"></div>
   <div id="modal-root"></div>
 
-  <script src="config.js?v=20261213ag"></script>
-  <script src="app.js?v=20261213ag"></script>
+  <script src="config.js?v=20261214a"></script>
+  <script src="app.js?v=20261214a"></script>
 </body>
 </html>

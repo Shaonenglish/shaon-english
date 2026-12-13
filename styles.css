@@ -1902,3 +1902,68 @@ button.bt-more:hover{text-decoration:underline}
 /* 관리자 레벨테스트 카드 — 희망 정규 수업·확정 시간 */
 .lt-sched { display: flex; flex-direction: column; gap: 3px; padding: 8px 0 2px; font-size: 12.5px; color: #41506b; }
 .lt-sched b { color: #0f2547; }
+
+/* =========================================================================
+   첫 화면 → 무료 레벨테스트 전환 동선 (2026-12-14 · 국내 화상영어 벤치마킹 반영)
+   1) 첫 화면 가격 훅  2) AI 앱 vs 사람 1:1 비교  3) 자체 교재 신뢰 밴드
+   4) 수업 진행 CTA  5) 모바일 하단 바 우선순위
+   ========================================================================= */
+
+/* 1) 첫 화면 가격 훅 */
+.hero-price{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;margin-top:14px}
+.hero-price b{font-size:19px;font-weight:900;color:var(--brand-d);letter-spacing:-.03em}
+.hero-price span{font-size:13.5px;color:var(--muted)}
+
+/* 2) 비교 섹션 */
+.section-soft{background:#f7f9fc;border-block:1px solid var(--line2)}
+.cmp-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.cmp-card{background:#fff;border:1px solid var(--line);border-radius:var(--r-lg);padding:26px 26px 24px;box-shadow:var(--shadow-sm)}
+.cmp-card.off{background:#fbfcfe}
+.cmp-card.on{border-color:#ffd0c4;box-shadow:0 26px 46px -34px rgba(255,106,77,.8)}
+.cmp-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.cmp-emoji{font-size:22px;line-height:1}
+.cmp-head h3{font-size:18px}
+.cmp-badge{margin-left:auto;font-size:11.5px;font-weight:900;color:var(--brand-d);background:var(--brand-soft);border:1px solid #ffd9cc;border-radius:999px;padding:3px 10px}
+.cmp-who{margin-top:2px;font-size:13px;color:var(--muted);font-weight:600}
+.cmp-list{display:grid;gap:9px;margin-top:16px}
+.cmp-list li{position:relative;padding-left:24px;font-size:14.5px;line-height:1.55;color:var(--ink2)}
+.cmp-list li::before{content:"–";position:absolute;left:2px;top:0;color:#a9b3c6;font-weight:900}
+.cmp-card.on .cmp-list li::before{content:"✓";color:var(--mint)}
+.cmp-say{margin-top:26px;padding:20px 26px;border-radius:var(--r);background:var(--cream2);border:1px dashed #ffd9cc;display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
+.cmp-say p{font-size:15px;font-weight:700;color:var(--ink);max-width:620px}
+
+/* 3) 자체 교재 신뢰 밴드 */
+.tb-band{margin-top:28px;display:grid;grid-template-columns:1.15fr .85fr;gap:28px;align-items:start;background:#fff;border:1px solid var(--line);border-radius:var(--r-lg);padding:26px 28px;box-shadow:var(--shadow-sm)}
+.tb-tag{display:inline-block;font-size:11.5px;font-weight:900;color:var(--brand-d);background:var(--brand-soft);border-radius:999px;padding:3px 10px;margin-bottom:8px}
+.tb-band-txt h3{font-size:18px}
+.tb-band-txt p{margin-top:8px;font-size:14.5px;color:var(--muted);line-height:1.7}
+.tb-covers{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;align-items:end}
+.tb-shot{display:block;text-align:center}
+.tb-shot img{width:100%;height:auto;border-radius:12px;border:1px solid var(--line);box-shadow:0 20px 32px -26px rgba(15,27,51,.65);transition:transform .2s,box-shadow .2s}
+.tb-shot:hover img{transform:translateY(-3px);box-shadow:0 26px 38px -26px rgba(15,27,51,.75)}
+.tb-shot span{display:block;margin-top:8px;font-size:12.5px;font-weight:800;color:var(--ink2)}
+.curr-note-btns{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+
+/* 4) 수업 진행 CTA */
+.process-cta{margin-top:30px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.process-cta span{font-size:13.5px;color:#b9c4d8}
+
+/* 5) 모바일 하단 바 — 무료 레벨테스트가 첫 자리(주황), 수강 신청은 테두리 버튼 */
+.mobile-bar .mb-apply{background:#fff;color:var(--brand-d);border:1.5px solid var(--brand);border-radius:12px;justify-content:center;flex:1.2}
+.mobile-bar .mb-apply:hover{background:var(--brand-soft)}
+
+@media (max-width:960px){
+  .cmp-grid{grid-template-columns:1fr}
+  .tb-band{grid-template-columns:1fr;gap:20px;padding:22px}
+  .tb-covers{max-width:420px}
+  .cmp-say{padding:18px 20px}
+  .cmp-say p{font-size:14px}
+}
+@media (max-width:720px){
+  .hero-price b{font-size:17.5px}
+  .hero-price span{font-size:12.5px}
+  .cmp-card{padding:22px 20px}
+  .curr-note-btns{justify-content:flex-start}
+  .process-cta .btn{width:100%}
+  .mobile-bar .mb-item em{font-size:10px}
+}
