@@ -1407,6 +1407,17 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px;min-width:720px}
 .tp-principle span{display:block;margin-top:3px;font-size:12.5px;color:#c9d6ee}
 .tp-principle span.tp-principle-rules{margin-top:9px;padding-top:9px;border-top:1px solid rgba(255,255,255,.14);color:#ffd9c2;font-weight:700;line-height:1.6}
 
+/* 무료 레벨테스트 진행 안내 — 강사 포털 상단 공지 */
+.tp-lt-notice{background:#fff;border:1px solid #f6ded3;border-left:4px solid var(--brand);border-radius:16px;padding:15px 18px 16px;margin:0 0 12px;box-shadow:0 8px 22px -18px rgba(200,90,60,.55)}
+.tp-lt-head{display:flex;gap:12px;align-items:flex-start}
+.tp-lt-ico{flex:none;font-size:19px;line-height:1;background:var(--brand-soft);border-radius:12px;padding:8px 10px}
+.tp-lt-head strong{display:block;font-size:15px;letter-spacing:-.01em;color:var(--ink)}
+.tp-lt-head span{display:block;margin-top:3px;font-size:12.5px;color:var(--muted);line-height:1.6}
+.tp-lt-steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin-top:12px;list-style:none}
+.tp-lt-steps li{background:var(--cream2);border:1px solid #f7ece4;border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.62;color:var(--ink2)}
+.tp-lt-steps b{display:block;margin-bottom:3px;font-size:12.5px;color:#b6421f;letter-spacing:-.01em}
+.tp-lt-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+
 /* 수업이 있는 날 응원 공지 */
 .tp-cheer{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:#fff7ef;border:1px solid #ffd9c2;color:#b6421f;border-radius:14px;padding:13px 18px;margin:0 0 12px;font-weight:800}
 .tp-cheer span{font-size:15.5px;letter-spacing:-.01em}

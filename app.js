@@ -5637,7 +5637,7 @@
       </div>
       <div class="page tp-body" style="padding-top:0">
         <div class="wrap" id="tp-body">
-          ${pending ? teacherPendingNotice(t) : `${teacherPrincipleNotice()}\n          ${teacherCheerNotice(t)}`}
+          ${pending ? teacherPendingNotice(t) : `${teacherPrincipleNotice()}\n          ${teacherLevelTestNotice()}\n          ${teacherCheerNotice(t)}`}
           ${teacherTabBody(t)}
         </div>
       </div>`;
@@ -5722,6 +5722,30 @@
         <strong>${L('학생들과의 약속이 수업의 기본원칙입니다.', 'Keeping your promise with students is the basic principle of every lesson.')}</strong>
         <span>${L('수업 시간 엄수 · 하루 전까지 변경 안내 · 수업 후 2줄 코멘트 남기기', 'Be on time · give a day’s notice for changes · leave a two-line note after class')}</span>
         <span class="tp-principle-rules">${L('· 정산: 매월 1일~말일 완료 수업 → 다음 달 5일 송금', '· Pay: classes completed 1st–last day → paid on the 5th of the next month')}<br />${L('· 수업이 잡힌 시간은 임의로 중지할 수 없고, 변경은 2주 전 원장님께 알리고 인수인계', '· A booked class cannot be stopped at will; give the director 2 weeks’ notice for a handover')}</span>
+      </div>
+    </div>`;
+  }
+
+  /* 무료 레벨테스트 진행 안내 — 강사 포털 맨 위 공지(2026-12-14 대표님 지시).
+     · 테스트는 10~15분, 자료실의 ‘Free Level Test Guide’를 열어 연령별 질문지를 씁니다.
+     · 마칠 때 희망 시작일·주당 횟수·선호 시간대를 반드시 확인합니다. */
+  function teacherLevelTestNotice() {
+    return `<div class="tp-lt-notice" role="note">
+      <div class="tp-lt-head">
+        <span class="tp-lt-ico" aria-hidden="true">🎓</span>
+        <div>
+          <strong>${L('무료 레벨테스트 진행 안내 (10~15분)', 'Free level test — how to run it (10–15 min)')}</strong>
+          <span>${L('새 학생과의 첫 수업은 무료 레벨테스트입니다. 인사부터 마무리까지 10~15분을 넘기지 마세요.', 'Every new student starts with a free level test. Keep it to 10–15 minutes, from hello to goodbye.')}</span>
+        </div>
+      </div>
+      <ul class="tp-lt-steps">
+        <li><b>1. ${L('연령별 질문지', 'Age-band questions')}</b>${L('📁 수업 자료의 ‘Free Level Test Guide & Question Bank (10–15 min)’에서 학생 나이에 맞는 질문과 체크 포인트를 열어 쓰세요. (유아 5~7 · 초등 1~3 · 4~6 · 중등 · 고등 · 성인)', 'Open “Free Level Test Guide & Question Bank (10–15 min)” in 📁 Teaching materials and use the band for the student’s age (Pre-K 5–7 · Grades 1–3 · 4–6 · Middle · High · Adult).')}</li>
+        <li><b>2. ${L('마칠 때 꼭 확인', 'Before you say goodbye')}</b>${L('희망 시작일 · 주당 횟수(2·3·5회)와 수업 길이(30·50분) · 선호 요일·시간대 1·2순위(KST)를 확인하고 [✅ 시간 확정]으로 바로 잡아 주세요.', 'Agree the start date, classes per week (2/3/5) and length (30/50 min), and the first and second choice of days and times (KST), then lock it in with [✅ Confirm time].')}</li>
+        <li><b>3. ${L('통화 후 15분 안에 결과지', 'Result within 15 minutes')}</b>${L('[📝 결과지 작성 및 전송]에서 영역별 평가·추천 과정·수업시간·확정 요일·시작 시간을 골라 보내 주세요. 학생은 결과지를 받은 뒤 48시간 안에 결제합니다.', 'Send the result sheet ([📝 Write & send result]) with the areas, course, length, days and start time. The student enrols within 48 hours of receiving it.')}</li>
+      </ul>
+      <div class="tp-lt-actions">
+        <button type="button" class="btn btn-primary btn-sm" data-open-teach-guide="free-level-test-guide" data-guide-lang="${isEn() ? 'en' : 'ko'}">🎓 ${L('레벨테스트 가이드 열기', 'Open the level test guide')}</button>
+        <button type="button" class="btn btn-line btn-sm" data-ttab-go="files">📁 ${L('수업 자료에서 보기', 'Open in Teaching materials')}</button>
       </div>
     </div>`;
   }
@@ -7216,6 +7240,19 @@
      · 자사 교재(수업용 교재 탭)는 화면 열람 전용이지만, 이 자료들은 인쇄·배포용이라
        열람(내장 PDF.js 뷰어)과 내려받기(download)를 모두 열어 둡니다. */
   const TEACHER_SHARED_GUIDES = [
+    {
+      id: 'free-level-test-guide',
+      icon: '🎓',
+      title: { ko: '무료 레벨테스트 가이드 · 질문지 (10~15분)', en: 'Free Level Test Guide & Question Bank (10–15 min)' },
+      badge: { ko: '레벨테스트', en: 'Level test' },
+      badgeTone: 'badge-blue',
+      desc: {
+        ko: '진행 타임라인 · 6개 연령대별 질문과 체크 포인트 · 마무리 질문 4가지 · 결과지 작성 안내 (영문 3쪽)',
+        en: 'Timeline · questions and check points for six age bands · four closing questions · result sheet (3 pages)'
+      },
+      file: 'assets/guides/free-level-test-guide.pdf',
+      fileName: 'free-level-test-guide.pdf'
+    },
     {
       id: 'annyeong-guide',
       icon: '📘',
