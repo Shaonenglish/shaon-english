@@ -1616,11 +1616,11 @@ var BOOKS_FOLDER = '샤온잉글리쉬 수업교재';
 var BOOK_CHUNK = 3600000;
 
 var BOOK_CATALOG = [
-{ id: 'tb-wp1', series: 'phonics', vol: 1, title: '와우파닉스 1권 · 알파벳 음가', titleEn: 'Wow! Phonics 1 · Alphabet sounds', fileName: '와우파닉스-1권.pdf', pages: 78 },
-{ id: 'tb-wp2', series: 'phonics', vol: 2, title: '와우파닉스 2권 · 단모음', titleEn: 'Wow! Phonics 2 · Short vowels', fileName: '와우파닉스-2권.pdf', pages: 78 },
-{ id: 'tb-wp3', series: 'phonics', vol: 3, title: '와우파닉스 3권 · 장모음', titleEn: 'Wow! Phonics 3 · Long vowels', fileName: '와우파닉스-3권.pdf', pages: 84 },
-{ id: 'tb-wp4', series: 'phonics', vol: 4, title: '와우파닉스 4권 · 이중자음', titleEn: 'Wow! Phonics 4 · Consonant blends', fileName: '와우파닉스-4권.pdf', pages: 84 },
-{ id: 'tb-wp5', series: 'phonics', vol: 5, title: '와우파닉스 5권 · 속성 파닉스', titleEn: 'Wow! Phonics 5 · Speed phonics', fileName: '와우파닉스-5권.pdf', pages: 84 },
+{ id: 'tb-wp1', series: 'phonics', vol: 1, title: '와우파닉스 1권 · 알파벳 음가', titleEn: 'Wow! Phonics 1 · Alphabet sounds', fileName: '와우파닉스-1권.pdf', pages: 84 },
+{ id: 'tb-wp2', series: 'phonics', vol: 2, title: '와우파닉스 2권 · 단모음', titleEn: 'Wow! Phonics 2 · Short vowels', fileName: '와우파닉스-2권.pdf', pages: 84 },
+{ id: 'tb-wp3', series: 'phonics', vol: 3, title: '와우파닉스 3권 · 장모음', titleEn: 'Wow! Phonics 3 · Long vowels', fileName: '와우파닉스-3권.pdf', pages: 80 },
+{ id: 'tb-wp4', series: 'phonics', vol: 4, title: '와우파닉스 4권 · 이중자음', titleEn: 'Wow! Phonics 4 · Consonant blends', fileName: '와우파닉스-4권.pdf', pages: 88 },
+{ id: 'tb-wp5', series: 'phonics', vol: 5, title: '와우파닉스 5권 · 속성 파닉스', titleEn: 'Wow! Phonics 5 · Speed phonics', fileName: '와우파닉스-5권.pdf', pages: 108 },
 { id: 'tb-ah1', series: 'hangeul', vol: 1, title: '안녕, 한글! 초급 1', titleEn: 'Annyeong, Hangeul! Beginner 1', fileName: '안녕한글-초급1.pdf', pages: 36 },
 { id: 'tb-ah2', series: 'hangeul', vol: 2, title: '안녕, 한글! 초급 2', titleEn: 'Annyeong, Hangeul! Beginner 2', fileName: '안녕한글-초급2.pdf', pages: 40 },
 { id: 'tb-ah3', series: 'hangeul', vol: 3, title: '안녕, 한글! 중급 1', titleEn: 'Annyeong, Hangeul! Intermediate 1', fileName: '안녕한글-중급1.pdf', pages: 24 },
