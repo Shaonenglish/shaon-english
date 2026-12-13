@@ -3627,18 +3627,31 @@
   function openRoomTextbooks(e, role) {
     const mine = assignedBooks(e).map(b => teachingBook(b.id)).filter(Boolean);
     const list = mine.length ? mine : TEACHING_BOOKS;
+    /* 강사가 올린 PDF 교재도 수업방에서 바로 — 자사 교재와 같은 판서 뷰어로 엽니다. */
+    const pdfs = role === 'student' ? [] : filesOf(e).filter(f => isPdfFile(f) && !f.bookId);
     const openBook = book => openTeachingBook(book, {
       role: role === 'student' ? 'student' : 'teacher',
       name: e && e.student ? e.student.name : '',
       stack: true
     });
-    if (list.length === 1) { openBook(list[0]); return; }
+    const openPdf = f => openPdfAnnotation(f, { role: 'teacher', stack: true });
+    if (list.length + pdfs.length === 1) {
+      if (pdfs.length) openPdf(pdfs[0]); else openBook(list[0]);
+      return;
+    }
     openModal(`
       <button class="modal-x" data-close aria-label="${L('닫기', 'Close')}">✕</button>
       <h2>📚 ${L('수업 교재 열기', 'Open a textbook')}</h2>
-      <p class="modal-sub">${L('교재는 이 화면 위에 펼쳐지고, 수업방은 뒤에서 그대로 이어집니다.', 'The book opens over this screen and the class keeps running behind it.')}</p>
+      <p class="modal-sub">${L('교재는 이 화면 위에 펼쳐지고, 수업방은 뒤에서 그대로 이어집니다. 강사님이 올린 PDF도 같은 판서 툴바로 열립니다.', 'The book opens over this screen and the class keeps running behind it. Your own PDFs open with the same annotation bar.')}</p>
       <div class="field"><label>${L('교재', 'Textbook')}</label>
-        <select id="room-book-pick">${list.map(b => `<option value="${b.id}">${esc(teachingTitle(b))} — ${esc(teachingSub(b))}</option>`).join('')}</select>
+        <select id="room-book-pick">
+          <optgroup label="${L('수업용 교재', 'Class textbooks')}">
+            ${list.map(b => `<option value="b:${b.id}">${esc(teachingTitle(b))} — ${esc(teachingSub(b))}</option>`).join('')}
+          </optgroup>
+          ${pdfs.length ? `<optgroup label="${L('강사님이 올린 PDF', 'PDFs you uploaded')}">
+            ${pdfs.map(f => `<option value="f:${esc(f.id)}">📕 ${esc(f.name || 'PDF')}</option>`).join('')}
+          </optgroup>` : ''}
+        </select>
       </div>
       <div class="modal-foot">
         <button class="btn btn-line" data-close>${L('닫기', 'Close')}</button>
@@ -3647,9 +3660,15 @@
     const openBtn = document.getElementById('room-book-open');
     if (openBtn) openBtn.addEventListener('click', () => {
       const sel = document.getElementById('room-book-pick');
-      const book = sel ? teachingBook(sel.value) : null;
+      const val = sel ? String(sel.value || '') : '';
       closeModal();
-      if (book) openBook(book);
+      if (val.indexOf('f:') === 0) {
+        const f = (state.files || []).find(x => x.id === val.slice(2));
+        if (f) openPdf(f);
+      } else {
+        const book = teachingBook(val.replace(/^b:/, ''));
+        if (book) openBook(book);
+      }
     });
   }
 
@@ -4442,15 +4461,22 @@
 
   function openTeachingBook(book, opts) {
     const role = (opts && opts.role) || 'teacher';
+    /* 강사가 올린 PDF 자료도 같은 판서 뷰어로 엽니다. (opts.file)
+       이때 원본은 강사님 것이므로 워터마크·복사·인쇄 차단 없이 판서에 집중합니다. */
+    const fEnt = (opts && opts.file) || null;
     const who = (opts && opts.name) || (currentTeacher() ? teacherDisplayName(currentTeacher()) : '');
     const studentCtx = (opts && opts.student) || (role === 'student' && currentEnrollment ? currentEnrollment() : null);
+    const headTitle = fEnt ? (fEnt.name || L('강사 PDF 자료', 'Teacher PDF')) : teachingTitle(book);
+    const headSub = fEnt
+      ? [fileBytesText(fEnt.size), fmtDate(String(fEnt.uploadedAt || '').slice(0, 10)), L('강사가 올린 자료', 'Uploaded material')].filter(Boolean).join(' · ')
+      : `${teachingSeries(book)} ${book.vol} · ${teachingSub(book)} · ${book.pages}${L('쪽', ' pages')}`;
     const root = openModal(`
       <button class="modal-x" data-close aria-label="${L('닫기', 'Close')}">✕</button>
       <div class="tbookv-head">
         <div>
-          <span class="tbookv-tag">${L('수업용 · 화면 열람 전용', 'Class use · view only')}</span>
-          <h2>${esc(teachingTitle(book))}</h2>
-          <p>${esc(teachingSeries(book))} ${book.vol} · ${esc(teachingSub(book))} · ${book.pages}${L('쪽', ' pages')}</p>
+          <span class="tbookv-tag">${fEnt ? L('강사 PDF · 판서 뷰어', 'Teacher PDF · annotate') : L('수업용 · 화면 열람 전용', 'Class use · view only')}</span>
+          <h2>${esc(headTitle)}</h2>
+          <p>${esc(headSub)}</p>
         </div>
         <div class="tbookv-tools">
           <span class="badge badge-gray" id="tbookv-flag">${L('불러오는 중…', 'Loading…')}</span>
@@ -4460,7 +4486,7 @@
       </div>
       <div class="tbookv-bar">
         <button type="button" class="btn btn-line btn-sm" id="tbookv-prev" aria-label="${L('이전 쪽', 'Previous page')}">‹</button>
-        <span class="tbookv-page"><input id="tbookv-jump" type="number" min="1" step="1" inputmode="numeric" value="1" aria-label="${L('쪽 번호', 'Page number')}" /> / <span id="tbookv-total">${book.pages}</span></span>
+        <span class="tbookv-page"><input id="tbookv-jump" type="number" min="1" step="1" inputmode="numeric" value="1" aria-label="${L('쪽 번호', 'Page number')}" /> / <span id="tbookv-total">${fEnt ? '–' : book.pages}</span></span>
         <button type="button" class="btn btn-line btn-sm" id="tbookv-next" aria-label="${L('다음 쪽', 'Next page')}">›</button>
         <span class="tbookv-zoom" role="group" aria-label="${L('화면 확대', 'Zoom')}">
           <button type="button" class="btn btn-line btn-sm" id="tbookv-zoom-out" aria-label="${L('축소', 'Zoom out')}">−</button>
@@ -4514,14 +4540,19 @@
           <button type="button" class="tant-btn" data-anno="hide" aria-pressed="false" title="${L('판서 숨기기 / 보이기', 'Hide / show notes')}"><b data-hide-ico>👁️</b><i data-hide-lbl>${L('숨기기', 'Hide')}</i></button>
         </div>
       </div>
-      <div class="tbookv-stage" id="tbookv-stage" tabindex="0" oncontextmenu="return false">
+      <div class="tbookv-stage" id="tbookv-stage" tabindex="0"${fEnt ? '' : ' oncontextmenu="return false"'}>
         <div class="tbookv-loading">${L('잠시만 기다려 주세요.', 'One moment, please.')}</div>
       </div>
-      <p class="note-line tbookv-note">${L('‹ › 또는 페이지 번호로 넘기고, ＋ − 로 확대합니다. ‘전체화면’을 누르면 수업 화면에 크게 띄울 수 있습니다. 위 판서 툴바에서 펜·형광펜·텍스트로 정답을 표시하며 수업하고, 판서는 쪽마다 그 자리에 남습니다(확대해도 같은 자리). 다운로드·인쇄·저장은 막혀 있으니 수업 준비와 수업 중 화면 확인에만 쓰고, 파일을 밖으로 내보내지 말아 주세요.', 'Turn pages with ‹ › or the page number and zoom with ＋ −. Press Full screen to show it large in class. Use the annotation bar to write answers with pen, highlighter or text — notes stay on their page and in the same place when you zoom. Download, print and save are blocked — use it to prepare and teach, and please do not share the file.')}</p>`, { center: true, wide: true, cls: 'tbookv', stack: !!(opts && opts.stack) });
+      <p class="note-line tbookv-note">${fEnt
+        ? L('‹ › 또는 페이지 번호로 넘기고, ＋ − 로 확대합니다. 위 판서 툴바에서 펜·형광펜·텍스트·스탬프로 정답을 표시하며 수업하세요. 판서는 쪽마다 그 자리에 남습니다(확대해도 같은 자리).', 'Turn pages with ‹ › and zoom with ＋ −. Use the annotation bar to mark answers with pen, highlighter, text or stamps — notes stay on their page and in the same place when you zoom.')
+        : L('‹ › 또는 페이지 번호로 넘기고, ＋ − 로 확대합니다. ‘전체화면’을 누르면 수업 화면에 크게 띄울 수 있습니다. 위 판서 툴바에서 펜·형광펜·텍스트로 정답을 표시하며 수업하고, 판서는 쪽마다 그 자리에 남습니다(확대해도 같은 자리). 다운로드·인쇄·저장은 막혀 있으니 수업 준비와 수업 중 화면 확인에만 쓰고, 파일을 밖으로 내보내지 말아 주세요.', 'Turn pages with ‹ › or the page number and zoom with ＋ −. Press Full screen to show it large in class. Use the annotation bar to write answers with pen, highlighter or text — notes stay on their page and in the same place when you zoom. Download, print and save are blocked — use it to prepare and teach, and please do not share the file.')}</p>`, { center: true, wide: true, cls: 'tbookv', stack: !!(opts && opts.stack) });
     const modalEl = $('.modal.tbookv', root);
     if (opts && opts.full) setTimeout(() => { try { enterFull(); } catch (e) { /* 사용자가 버튼으로 */ } }, 0);
 
-    if ('oncontextmenu' in root) root.oncontextmenu = ev => { ev.preventDefault(); toast(L('이 교재는 화면 열람 전용입니다.', 'This book is for on-screen reading only.'), 'err'); return false; };
+    if ('oncontextmenu' in root) root.oncontextmenu = ev => {
+      if (fEnt) return true;
+      ev.preventDefault(); toast(L('이 교재는 화면 열람 전용입니다.', 'This book is for on-screen reading only.'), 'err'); return false;
+    };
     const stage = $('#tbookv-stage', root);
     const status = $('#tbookv-status', root);
     const flag = $('#tbookv-flag', root);
@@ -5010,7 +5041,8 @@
 
     const blockKeys = ev => {
       const k = String(ev.key || '').toLowerCase();
-      if ((ev.ctrlKey || ev.metaKey) && (k === 's' || k === 'p')) {
+      /* 강사가 올린 PDF는 강사님 원본이라 저장·인쇄를 막지 않습니다. */
+      if (!fEnt && (ev.ctrlKey || ev.metaKey) && (k === 's' || k === 'p')) {
         ev.preventDefault(); ev.stopPropagation();
         toast(L('이 교재는 저장·인쇄할 수 없습니다.', 'This book cannot be saved or printed.'), 'err');
         return;
@@ -5034,13 +5066,15 @@
       return !!(t && t.nodeType === 1 && t.closest && t.closest('.tbookv-anno-edit'));
     };
     const blockCopy = ev => {
-      if (annoInEdit(ev)) return;
+      if (fEnt || annoInEdit(ev)) return;
       ev.preventDefault(); return false;
     };
     document.addEventListener('keydown', blockKeys, true);
-    root.addEventListener('dragstart', blockDrag);
-    root.addEventListener('copy', blockCopy);
-    root.addEventListener('selectstart', blockCopy);
+    if (!fEnt) {
+      root.addEventListener('dragstart', blockDrag);
+      root.addEventListener('copy', blockCopy);
+      root.addEventListener('selectstart', blockCopy);
+    }
     let mo = null;
     const cleanup = () => {
       document.removeEventListener('keydown', blockKeys, true);
@@ -5072,6 +5106,40 @@
       </div>`;
     }
 
+    /* 강사가 올린 PDF를 이 기기에서 바로 펼칠 수 없을 때 — 같은 PDF를 한 번 골라 판서를 시작합니다.
+       (올린 자료 자체는 그대로 남아 있고, 고른 파일은 이 기기에만 기억합니다.) */
+    function noteFileNeedsPick(f) {
+      if (flag) { flag.textContent = L('파일 다시 고르기', 'Pick the file'); flag.className = 'badge badge-yellow'; }
+      if (status) status.textContent = '';
+      if (!stage) return;
+      stage.innerHTML = `<div class="tbookv-fallback">
+        <strong>${L('이 PDF를 이 기기에서 한 번만 골라 주세요.', 'Choose this PDF once on this device.')}</strong>
+        <p>${L('올려 둔 자료는 그대로 학생에게 남아 있습니다. 여기서 같은 PDF를 고르면 바로 펼쳐져 판서할 수 있고, 이 기기에는 기억해 두어 다음부터는 한 번에 열립니다.', 'The uploaded material stays for the student. Pick the same PDF here to open and annotate it, and this device remembers it for next time.')}</p>
+        <label class="btn btn-primary btn-sm tbookv-pick-btn">📄 ${L('PDF 파일 고르기', 'Choose a PDF')}
+          <input type="file" accept="application/pdf,.pdf" hidden /></label>
+      </div>`;
+      const inp = $('input[type=file]', stage);
+      if (!inp) return;
+      inp.addEventListener('change', async () => {
+        const file = inp.files && inp.files[0];
+        if (!file) return;
+        try {
+          const dataUrl = await readAsDataUrl(file);
+          const bytes = dataUrlBytes(dataUrl);
+          if (!bytes) throw new Error('read');
+          pdfIdbPut(f, dataUrl);
+          const pdfjs = await loadPdfJs();
+          doc = await pdfjs.getDocument({ data: bytes, isEvalSupported: false }).promise;
+          if (totalEl) totalEl.textContent = String(doc.numPages);
+          if (flag) { flag.textContent = L('강사 PDF', 'Teacher PDF'); flag.className = 'badge badge-mint'; }
+          if (status) status.textContent = L(`전체 ${doc.numPages}쪽 · 판서 가능`, `All ${doc.numPages} pages · annotate`);
+          await goto(1);
+        } catch (err) {
+          toast(L('PDF를 열지 못했습니다. 다른 PDF 파일로 다시 시도해 주세요.', 'Could not open that PDF — please try another file.'), 'err');
+        }
+      });
+    }
+
     let renderToken = 0;
     async function renderPage() {
       if (!doc || !stage) return;
@@ -5092,10 +5160,12 @@
       canvas.style.width = `${Math.round(zoom * 100)}%`;
       canvas.style.maxWidth = 'none';
       wrap.appendChild(canvas);
-      const wm = document.createElement('div');
-      wm.className = 'tbookv-wm';
-      wm.textContent = [who, L('수업용 · 배포 금지', 'Class use · do not share'), todayISO()].filter(Boolean).join(' · ');
-      wrap.appendChild(wm);
+      if (!fEnt) {
+        const wm = document.createElement('div');
+        wm.className = 'tbookv-wm';
+        wm.textContent = [who, L('수업용 · 배포 금지', 'Class use · do not share'), todayISO()].filter(Boolean).join(' · ');
+        wrap.appendChild(wm);
+      }
       stage.appendChild(wrap);
       await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
       if (jumpEl) jumpEl.value = String(pageNo);
@@ -5129,6 +5199,30 @@
 
     (async () => {
       let data = null;
+      /* 강사가 올린 PDF — 서버 교재 대신 이 자료의 바이트를 펼칩니다. */
+      if (fEnt) {
+        if (flag) { flag.textContent = L('강사 PDF', 'Teacher PDF'); flag.className = 'badge badge-mint'; }
+        try {
+          data = await fileEntryPdfBytes(fEnt, pct => {
+            if (status) status.textContent = pct >= 100
+              ? L('PDF를 화면에 펼치는 중…', 'Drawing the pages…')
+              : L(`PDF를 불러오는 중… ${pct}%`, `Loading the PDF… ${pct}%`);
+          });
+        } catch (err) {
+          noteFileNeedsPick(fEnt);
+          return;
+        }
+        try {
+          const pdfjs = await loadPdfJs();
+          doc = await pdfjs.getDocument({ data: data, isEvalSupported: false }).promise;
+          if (totalEl) totalEl.textContent = String(doc.numPages);
+          if (status) status.textContent = L(`전체 ${doc.numPages}쪽 · 판서 가능`, `All ${doc.numPages} pages · annotate`);
+          await goto(1);
+        } catch (err) {
+          noteOffline({ title: L('PDF를 화면에 펼치지 못했습니다.', 'The PDF could not be opened here.'), body: L('PDF 파일이 맞는지 확인하고 다시 시도해 주세요.', 'Please check that the file is a PDF and try again.') });
+        }
+        return;
+      }
       try {
         const bytes = await fetchTeachingBookBytes(book, role, { student: studentCtx }, pct => {
           if (status) status.textContent = pct >= 100
@@ -5180,6 +5274,11 @@
     $$('[data-open-tbook-full]').forEach(btn => btn.addEventListener('click', () => {
       const book = teachingBook(btn.dataset.openTbookFull);
       if (book) openTeachingBook(book, { role: 'teacher', full: true });
+    }));
+    /* 강사가 올린 PDF — 수업 교재 탭에서 바로 판서 뷰어로 */
+    $$('[data-open-pdf-book]').forEach(btn => btn.addEventListener('click', () => {
+      const f = (state.files || []).find(x => x.id === btn.dataset.openPdfBook);
+      if (f) openPdfAnnotation(f, { role: 'teacher' });
     }));
   }
 
@@ -5448,7 +5547,7 @@
               ${teacherTabBtn('books', '📚', L('수업용 교재', 'Class textbooks'))}
               ${teacherTabBtn('avail', '🕒', T('tabAvail'))}
               ${teacherTabBtn('pay', '💰', T('tabPay'))}
-              ${teacherTabBtn('files', '📎', L('학습자료', 'Materials'))}
+              ${teacherTabBtn('files', '📁', L('수업 자료', 'Teaching materials'))}
               ${teacherTabBtn('policy', '📄', T('tabPolicy'))}`}
           </div>
         </div>
@@ -5600,6 +5699,16 @@
     </div>`;
   }
 
+  /* 강사가 자기 수강생에게 올린 PDF 교재 — 📚 수업 교재 탭에 함께 모아 판서 뷰어로 엽니다. */
+  function teacherPdfMaterials(t) {
+    const byPhone = {};
+    teacherEnrollments(t).forEach(e => { const k = phoneKey(e.student && e.student.phone); if (k) byPhone[k] = e; });
+    return (state.files || [])
+      .filter(f => isPdfFile(f) && !f.bookId && byPhone[phoneKey(f.phone)])
+      .sort((a, b) => String(b.uploadedAt || '').localeCompare(String(a.uploadedAt || '')))
+      .map(f => ({ f, student: byPhone[phoneKey(f.phone)].student.name }));
+  }
+
   /* ---------------- 수업용 교재 탭 (강사 전용 · 화면 열람만) ---------------- */
   function teacherBooksTab(t) {
     if (teacherPending(t)) return teacherBooksLocked();
@@ -5651,6 +5760,24 @@
           <h3 class="tbooks-series">${esc(s.label)}</h3>
           <div class="tbooks-grid">${TEACHING_BOOKS.filter(b => b.series === s.id).map(card).join('')}</div>
         </div>`).join('')}
+      ${(() => {
+        const pdfList = teacherPdfMaterials(t);
+        return `<div class="panel panel-pad" id="tp-pdf-books">
+        <div class="tp-sec-head">
+          <div><h2>📕 ${L('내가 올린 PDF 교재', 'PDF textbooks I uploaded')}</h2>
+          <p>${L('회화·비즈니스 등 강사님이 가진 PDF 교재도 자사 교재와 똑같이 판서 뷰어로 열어 펜·형광펜·텍스트로 수업할 수 있습니다.', 'Your own PDFs for conversation or business classes open in the same annotation viewer, with pen, highlighter and text.')}</p></div>
+          <button type="button" class="btn btn-line btn-sm" data-ttab-go="files">📁 ${L('수업 자료에서 올리기', 'Upload in Teaching materials')}</button>
+        </div>
+        ${pdfList.length ? `<ul class="file-list tp-pdf-list">${pdfList.map(({ f, student }) => `
+          <li class="file-item file-pdf">
+            <span class="fi-ico">📕</span>
+            <span class="fi-main"><b>${esc(f.name || 'PDF')}</b>
+              <span class="fi-sub">${esc(student)} · ${f.size ? fileBytesText(f.size) + ' · ' : ''}${fmtDate(String(f.uploadedAt || '').slice(0, 10))}${f.note ? ' · ' + esc(f.note) : ''}</span></span>
+            <button type="button" class="btn btn-primary btn-sm" data-open-pdf-book="${esc(f.id)}">📖 ${L('판서 뷰어로 열기', 'Annotate')}</button>
+          </li>`).join('')}</ul>`
+        : `<p class="note-line" style="margin-top:4px">${L('아직 올린 PDF가 없습니다. 📁 수업 자료에서 학생에게 PDF를 올리면 이 자리와 수업방 📚 버튼에 함께 나타납니다.', 'No PDF yet — upload one in Teaching materials and it appears here and in the classroom’s 📚 button.')}</p>`}
+      </div>`;
+      })()}
       <div class="panel panel-pad">
         <h3 style="font-size:15px;margin-bottom:8px">${L('교재를 수강생에게 배정하기', 'Assign a book to a student')}</h3>
         <p class="note-line" style="margin-top:0">${L('‘학습자료’ 탭에서 교재를 골라 배정하면 그 학생의 내 수업 → 학습자료에 바로 뜨고, 결제 확인된 학생에게는 안내 메일도 함께 발송됩니다.', 'Assign a book in the Materials tab — it appears in the student’s My Classroom → Materials, and a confirmation email goes out to paid students.')}</p>
@@ -6458,6 +6585,93 @@
     finally { filesPullBusy = false; }
   }
   function fileHref(f) { return f.dataUrl || f.url || ''; }
+  /* PDF인지 — mime 또는 파일 이름(확장자)으로 판단합니다. */
+  function isPdfFile(f) {
+    if (!f) return false;
+    if (String(f.mime || '').toLowerCase() === 'application/pdf') return true;
+    return /\.pdf(\?|#|$)/i.test(String(f.name || f.url || ''));
+  }
+  /* data: URL → 바이트 (base64·퍼센트 인코딩 모두) */
+  function dataUrlBytes(src) {
+    const s = String(src || '');
+    const comma = s.indexOf(',');
+    if (comma < 0) return null;
+    const meta = s.slice(0, comma), payload = s.slice(comma + 1);
+    if (/;base64/i.test(meta)) { try { return b64ToBytes(payload); } catch (e) { return null; } }
+    try { return new TextEncoder().encode(decodeURIComponent(payload)); } catch (e) { return null; }
+  }
+  /* 강사가 올린 PDF 원본을 이 기기에 기억 — 서버(드라이브)에 올린 뒤에도 다시 열 때 바로 펼치도록.
+     localStorage 대신 IndexedDB 를 씁니다(2MB 까지의 PDF 도 저장 공간 걱정 없이). */
+  let pdfCacheDb = null;
+  function pdfCacheOpen() {
+    if (pdfCacheDb) return pdfCacheDb;
+    pdfCacheDb = new Promise(resolve => {
+      try {
+        if (!window.indexedDB) { resolve(null); return; }
+        const req = indexedDB.open('shaon-pdf-cache', 1);
+        req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains('pdf')) req.result.createObjectStore('pdf'); };
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      } catch (e) { resolve(null); }
+    });
+    return pdfCacheDb;
+  }
+  function pdfCacheKey(f) { return String((f && (f.serverId || f.id || f.url || f.name)) || ''); }
+  async function pdfIdbGet(f) {
+    const db = await pdfCacheOpen();
+    const key = pdfCacheKey(f);
+    if (!db || !key) return '';
+    return new Promise(resolve => {
+      try {
+        const req = db.transaction('pdf', 'readonly').objectStore('pdf').get(key);
+        req.onsuccess = () => resolve(String(req.result || ''));
+        req.onerror = () => resolve('');
+      } catch (e) { resolve(''); }
+    });
+  }
+  async function pdfIdbPut(f, dataUrl) {
+    const db = await pdfCacheOpen();
+    const key = pdfCacheKey(f);
+    if (!db || !key || !dataUrl) return false;
+    return new Promise(resolve => {
+      try {
+        const tx = db.transaction('pdf', 'readwrite');
+        tx.objectStore('pdf').put(dataUrl, key);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      } catch (e) { resolve(false); }
+    });
+  }
+  /* 강사가 올린 PDF 바이트 — ① 이 기기에서 올린 원본 ② 이 기기 기억 ③ 올린 주소(드라이브) 순서로 시도합니다. */
+  async function fileEntryPdfBytes(f, onProgress) {
+    const local = dataUrlBytes(f && f.dataUrl);
+    if (local && local.length) { if (onProgress) onProgress(100); return local; }
+    const cached = dataUrlBytes(await pdfIdbGet(f));
+    if (cached && cached.length) { if (onProgress) onProgress(100); return cached; }
+    const url = String((f && f.url) || '');
+    if (!url) throw new Error('no_source');
+    const tries = [url];
+    const m = /[?&]id=([A-Za-z0-9_-]{10,})/.exec(url);
+    if (m) tries.push('https://drive.usercontent.google.com/download?id=' + m[1] + '&export=download');
+    for (let i = 0; i < tries.length; i++) {
+      try {
+        const res = await fetch(tries[i], { credentials: 'omit', mode: 'cors' });
+        if (!res.ok) continue;
+        const buf = new Uint8Array(await res.arrayBuffer());
+        /* %PDF 로 시작해야 진짜 PDF — 드라이브가 로그인 화면(HTML)을 주면 다음 경로로 */
+        if (buf.length > 4 && buf[0] === 0x25 && buf[1] === 0x50 && buf[2] === 0x44 && buf[3] === 0x46) {
+          if (onProgress) onProgress(100);
+          return buf;
+        }
+      } catch (e) { /* 다음 경로 */ }
+    }
+    throw new Error('fetch_fail');
+  }
+  /* 강사가 올린 PDF를 판서 뷰어로 — 자사 교재와 같은 뷰어·같은 Zoom 판서 툴바. */
+  function openPdfAnnotation(f, opts) {
+    if (!f) return;
+    openTeachingBook(null, Object.assign({ role: 'teacher' }, opts || {}, { file: f }));
+  }
   function readAsDataUrl(file) {
     return new Promise((resolve, reject) => {
       const fr = new FileReader();
@@ -6521,6 +6735,8 @@
       } catch (err) { /* 서버에 못 올리면 브라우저 저장으로 */ }
     }
     if (mailResult && mailResult.sent) entry.emailSentAt = new Date().toISOString();
+    /* 올린 PDF는 이 기기에도 기억해 둡니다 — 서버(드라이브)로 올라간 뒤에도 판서 뷰어로 바로 다시 열 수 있게. */
+    if (isPdfFile(entry) && entry.dataUrl) pdfIdbPut(entry, entry.dataUrl);
     state.files.unshift(entry);
     const saved = save();
     if (!saved && entry.dataUrl) {
@@ -6621,7 +6837,7 @@
           <span>📘 ${L('와우파닉스 구매 링크도 함께 보내기', 'Include the Wow! Phonics purchase link')}</span>
         </label>` : ''}
         <p class="ff-hint">${esc(noticeText)}</p>
-        <p class="ff-hint">${L('강사가 올린 수업 자료는 학생이 ‘내 강의실’에서 내려받기·인쇄할 수 있습니다. 자사 교재(와우파닉스·안녕, 한글!)는 화면 열람 전용입니다.', 'Materials you upload can be downloaded and printed by the student in My Classroom. Our own textbooks (Wow! Phonics, Annyeong Hangeul) stay view-only.')}</p>
+        <p class="ff-hint">${L('여기에 올린 자료는 학생이 ‘내 강의실’에서 내려받기·인쇄합니다. PDF는 올린 뒤 📖 판서 뷰어로 열어 수업할 수 있습니다. 자사 교재(와우파닉스·안녕, 한글!)만 화면 열람 전용입니다.', 'Students download or print what you upload here. PDFs can also be opened with the 📖 annotation viewer. Only our own textbooks stay view-only.')}</p>
         <p class="ff-hint">${L(`파일은 ${fileBytesText(FILE_MAX_BYTES)}까지 · PDF·이미지·문서·음원`, `Files up to ${fileBytesText(FILE_MAX_BYTES)} · PDF, images, documents, audio`)}</p>
       </form>`;
   }
@@ -6680,12 +6896,14 @@
           ${mode === 'student' ? '' : `<button type="button" class="btn btn-line btn-sm" data-file-del="${esc(f.id)}">${L('삭제', 'Remove')}</button>`}
         </li>`;
       }
-      return `<li class="file-item" data-file-row="${esc(f.id)}">
-        <span class="fi-ico">${f.mime && f.mime.indexOf('image/') === 0 ? '🖼️' : isLink ? '🔗' : '📎'}</span>
+      const pdf = isPdfFile(f);
+      return `<li class="file-item${pdf ? ' file-pdf' : ''}" data-file-row="${esc(f.id)}">
+        <span class="fi-ico">${pdf ? '📕' : (f.mime && f.mime.indexOf('image/') === 0 ? '🖼️' : isLink ? '🔗' : '📎')}</span>
         <span class="fi-main">
           <b>${esc(f.name || L('자료', 'Material'))}</b>
-          <span class="fi-sub">${f.size ? fileBytesText(f.size) + ' · ' : ''}${fmtDate(String(f.uploadedAt || '').slice(0, 10))}${f.note ? ' · ' + esc(f.note) : ''}${f.uploadedBy ? ' · ' + esc(f.uploadedBy) : ''}${f.emailSentAt ? ' · ✉️ ' + L('메일 발송', 'emailed') : ''}</span>
+          <span class="fi-sub">${pdf ? L('PDF · 판서 뷰어로 열 수 있습니다', 'PDF · opens in the annotation viewer') + ' · ' : ''}${f.size ? fileBytesText(f.size) + ' · ' : ''}${fmtDate(String(f.uploadedAt || '').slice(0, 10))}${f.note ? ' · ' + esc(f.note) : ''}${f.uploadedBy ? ' · ' + esc(f.uploadedBy) : ''}${f.emailSentAt ? ' · ✉️ ' + L('메일 발송', 'emailed') : ''}</span>
         </span>
+        ${(pdf && mode !== 'student') ? `<button type="button" class="btn btn-primary btn-sm" data-open-pdf-anno="${esc(f.id)}">📖 ${L('판서 뷰어로 열기', 'Annotate')}</button>` : ''}
         ${href ? `<a class="btn btn-line btn-sm" href="${esc(href)}" ${isLink ? 'target="_blank" rel="noopener"' : `download="${esc(f.name || 'material')}"`}>${L('내려받기', 'Download')}</a>` : `<span class="badge badge-red">${L('링크 없음', 'No link')}</span>`}
         ${(mode === 'student' && href) ? `<a class="btn btn-line btn-sm" href="${esc(href)}" target="_blank" rel="noopener" title="${L('새 창에서 열고 브라우저 인쇄로 뽑으세요', 'Opens in a new window — print from the browser')}">🖨️ ${L('인쇄', 'Print')}</a>` : ''}
         ${mode === 'student' ? '' : `<button type="button" class="btn btn-line btn-sm" data-file-del="${esc(f.id)}">${L('삭제', 'Remove')}</button>`}
@@ -6754,6 +6972,11 @@
       const book = teachingBook(b.dataset.previewTbook);
       if (book) openTeachingBook(book, { role: 'teacher' });
     }));
+    /* 강사가 올린 PDF → 같은 Zoom 판서 뷰어로 */
+    $$('[data-open-pdf-anno]', scope).forEach(b => b.addEventListener('click', () => {
+      const f = (state.files || []).find(x => x.id === b.dataset.openPdfAnno);
+      if (f) openPdfAnnotation(f, { role: 'teacher' });
+    }));
     $$('[data-open-tbook-student]', scope).forEach(b => b.addEventListener('click', () => {
       const book = teachingBook(b.dataset.openTbookStudent);
       if (!book) return;
@@ -6762,15 +6985,48 @@
     }));
   }
 
+  /* 강사 포털 📁 수업 자료 — 네 가지 용도를 한눈에 구분해 보여 줍니다. */
+  function teacherMaterialsGuideHTML() {
+    return `
+      <div class="panel panel-pad tp-mat-guide">
+        <div class="tp-sec-head">
+          <div><h2>📁 ${L('수업 자료', 'Teaching materials')}</h2>
+            <p>${L('수업을 준비하는 자료와 학생에게 나눠 줄 자료를 이 탭에서 한곳에 모읍니다. 아래 네 가지로 나뉩니다.', 'Everything for preparing and sharing lessons lives here, in four parts.')}</p></div>
+          <span class="badge badge-mint">${L('네 가지 용도', 'Four uses')}</span>
+        </div>
+        <div class="tp-mat-grid">
+          <div class="tp-mat-card">
+            <b>💡 ${L('수업 팁', 'Teaching tips')}</b>
+            <span>${L('수업 흐름·활동 아이디어·발음 포인트처럼 수업하며 참고할 메모와 자료', 'Notes and files you refer to while teaching — lesson flow, activities, sound points')}</span>
+          </div>
+          <div class="tp-mat-card">
+            <b>📘 ${L('교재별 가이드', 'Book guides')}</b>
+            <span>${L('와우파닉스 · 안녕, 한글! 교재별 수업가이드', 'Teaching guides for Wow! Phonics and Annyeong, Hangeul!')}</span>
+            <button type="button" class="btn btn-line btn-sm" data-ttab-go="books">📚 ${L('수업 교재에서 보기', 'Open in Class textbooks')}</button>
+          </div>
+          <div class="tp-mat-card">
+            <b>📝 ${L('시험지 · 폼', 'Tests & forms')}</b>
+            <span>${L('레벨테스트·진도 확인 시험지, 구글 폼 — 링크로 올리면 학생이 바로 엽니다', 'Level tests, progress checks, Google Forms — upload a link and the student opens it')}</span>
+          </div>
+          <div class="tp-mat-card is-key">
+            <b>📤 ${L('학생 배포용 수업자료', 'Material for students')}</b>
+            <span>${L('아래에서 학생별로 올리면 학생 ‘내 강의실’에서 내려받기·인쇄합니다. PDF는 📖 판서 뷰어로 열어 수업합니다.', 'Upload below for a student — they download or print it in My Classroom. PDFs open in the 📖 annotation viewer.')}</span>
+          </div>
+        </div>
+        <p class="note-line">${L('자사 교재(와우파닉스 · 안녕, 한글!)는 📚 수업 교재에서 화면 열람 전용으로 열립니다. 강사님이 올린 PDF는 강사님 원본이라 판서·내려받기·인쇄가 모두 열려 있습니다.', 'Our own textbooks stay view-only in Class textbooks. A PDF you upload is yours, so annotating, downloading and printing are all open.')}</p>
+      </div>`;
+  }
+
   /* 강사 포털 — 내 수강생별 학습자료 올리기 */
   function teacherFilesTab(t) {
     const enr = teacherEnrollments(t);
     return `
+      ${teacherMaterialsGuideHTML()}
       <div class="panel panel-pad">
         <div class="tp-sec-head">
-          <div><h2>${L('학습자료 · 숙제', 'Materials & homework')}</h2><p>${L('수강생에게 학습자료나 숙제 파일을 올리면 그 학생의 ‘내 수업 → 학습자료’에 바로 나타납니다. 교재는 아래 ‘교재 배정’에서 바로 고를 수 있습니다.', 'Upload a file for a student and it appears right away in their My Classroom. You can also assign one of the eleven class textbooks below.')}</p></div>
+          <div><h2>📤 ${L('학생 배포용 수업자료', 'Material for students')}</h2><p>${L('학생을 골라 PDF·이미지·문서를 올리면 그 학생의 ‘내 수업 → 학습자료’에 바로 나타납니다. 결제 확인된 학생에게는 안내 메일이 함께 나갑니다. PDF에는 📖 판서 뷰어로 열기 버튼이 붙습니다.', 'Upload for a student and it appears in their My Classroom; paid students also get an email. PDFs get an Annotate button.')}</p></div>
         </div>
-        <p class="note-line">${L(`파일은 ${fileBytesText(FILE_MAX_BYTES)}까지 올릴 수 있고, 그보다 큰 파일은 구글 드라이브 링크로 넣어 주세요. 결제 확인된 학생에게는 안내 메일이 함께 나갑니다.`, `Files up to ${fileBytesText(FILE_MAX_BYTES)}; for anything bigger, paste a Google Drive link. Paid students also get an email.`)}</p>
+        <p class="note-line">${L(`파일은 ${fileBytesText(FILE_MAX_BYTES)}까지 올릴 수 있고, 그보다 큰 파일은 구글 드라이브 링크로 넣어 주세요.`, `Files up to ${fileBytesText(FILE_MAX_BYTES)}; for anything bigger, paste a Google Drive link.`)}</p>
       </div>
       ${enr.length ? enr.map(e => `
         <div class="panel panel-pad file-student">
