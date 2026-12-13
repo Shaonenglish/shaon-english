@@ -8791,8 +8791,8 @@
     const root = openModal(`
       <button class="modal-x" data-close aria-label="${L('닫기', 'Close')}">✕</button>
       <h2>${L('무료 레벨테스트 신청', 'Free level test')}</h2>
-      <p class="modal-sub">${L('15~20분 정도 걸립니다. 가능한 시간을 1·2·3순위까지 남겨 주시면 24시간 안에 확정해 연락드려요.',
-        'It takes about 15–20 minutes. Leave up to three times that suit you and we confirm one within 24 hours.')}</p>
+      <p class="modal-sub">${L('10~15분 정도 걸립니다. 가능한 시간을 1·2·3순위까지 남겨 주시면 24시간 안에 확정해 연락드려요.',
+        'It takes about 10–15 minutes. Leave up to three times that suit you and we confirm one within 24 hours.')}</p>
       <form class="modal-form" id="lt-form">
         <div class="form-grid">
           <div class="field"><label>${L('이름', 'Name')} <span class="req">*</span></label><input id="lt-name" type="text" placeholder="${L('예) 김민준', 'e.g. Maria Santos')}" value="${esc(preset.name || '')}" /></div>
