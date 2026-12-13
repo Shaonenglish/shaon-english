@@ -36,9 +36,9 @@ var KAKAO_CHAT_URL = 'https://pf.kakao.com/_WTkxmX/chat';   // 카카오톡 1:1 
 var BRAND = { ko: '샤온잉글리쉬', en: 'ShaOn English', email: '4tutors@kakao.com' };
 
 var PHONICS_COUPANG = {
-all: 'https://www.coupang.com/vp/products/16504361161',
-set: 'https://www.coupang.com/vp/products/16504383280',
-v5: 'https://www.coupang.com/vp/products/16504458373'
+all: 'https://www.coupang.com/vp/products/9873319361',
+set: 'https://www.coupang.com/vp/products/9872860543?itemId=29576636578&vendorItemId=96481072402',
+v5: 'https://www.coupang.com/vp/products/9872943231?itemId=29576934080&vendorItemId=96481361629'
 };
 
 var SHEETS = {

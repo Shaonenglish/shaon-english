@@ -56,9 +56,9 @@ var BRAND = { ko: '샤온잉글리쉬', en: 'ShaOn English', email: '4tutors@kak
    · 수강생 메일(학습자료·수업 리뷰) 끝에 구매 안내를 붙입니다.
    · 주소가 바뀌면 config.js 와 이 값을 함께 고쳐 주세요. */
 var PHONICS_COUPANG = {
-  all: 'https://www.coupang.com/vp/products/16504361161',
-  set: 'https://www.coupang.com/vp/products/16504383280',
-  v5: 'https://www.coupang.com/vp/products/16504458373'
+  all: 'https://www.coupang.com/vp/products/9873319361',
+  set: 'https://www.coupang.com/vp/products/9872860543?itemId=29576636578&vendorItemId=96481072402',
+  v5: 'https://www.coupang.com/vp/products/9872943231?itemId=29576934080&vendorItemId=96481361629'
 };
 
 var SHEETS = {

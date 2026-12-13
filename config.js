@@ -69,28 +69,30 @@ window.TALKTALK = {
     nameEn: 'Maeumtodak Press',
     url: 'https://shaonenglish.github.io/maeumtodak/',
     gumroadUrl: 'https://koreanwithclara.gumroad.com',
-    /* 와우파닉스 종이책 — 쿠팡 판매 링크 (2026-12-13 쿠팡 윙에서 3종 모두 '판매중' 확인)
+    /* 와우파닉스 종이책 — 쿠팡 판매 링크
+       (2026-12-13 16:20 쿠팡 윙 > 가격관리 > 아이템위너 상품의 '노출상품 ID' 링크로 확인한 구매자용 주소)
        · phonics   : 1~5권 옵션 상품(레벨 1~4 16,000원 · 5권 속성 18,000원) — 학생에게 보내는 기본 링크
        · phonicsSet: 1~4권 전권 세트 62,000원
        · phonics5  : 5권 속성 파닉스 단독 18,000원
+       · 예전 등록상품ID(1650…)는 구매자 화면에서 열리지 않아 노출상품ID(987…) 주소로 바꿨습니다.
        값이 비면 화면·메일에서 구매 안내가 빠집니다. */
     coupang: {
-      phonics: 'https://www.coupang.com/vp/products/16504361161',
-      phonicsSet: 'https://www.coupang.com/vp/products/16504383280',
-      phonics5: 'https://www.coupang.com/vp/products/16504458373'
+      phonics: 'https://www.coupang.com/vp/products/9873319361',
+      phonicsSet: 'https://www.coupang.com/vp/products/9872860543?itemId=29576636578&vendorItemId=96481072402',
+      phonics5: 'https://www.coupang.com/vp/products/9872943231?itemId=29576934080&vendorItemId=96481361629'
     },
-    /* 권별 종이책 링크 (2026-12-13 추가)
+    /* 권별 종이책 링크 (2026-12-13 추가 · 같은 날 16:20 실제 노출상품ID로 채움)
        · 레벨테스트 결과지와 학생 ‘내 교재’에 ‘그 권’ 구매 링크로 들어갑니다.
-       · 지금은 쿠팡 옵션 상품(1~5권 선택)으로 보내고, 권별 상품 주소가 생기면
-         아래 coupang 칸에 넣기만 하면 사이트·안내 메일이 바로 그 링크를 씁니다.
+       · 1~4권은 1~5권 옵션 상품 안의 레벨별 옵션 주소(itemId)로 바로 들어갑니다.
+       · 5권은 상품명이 분명한 5권 단독 상품(9872943231)으로 보냅니다.
        · 교보문고 종이책 링크가 생기면 kyobo 칸에 넣으세요 — 있으면 두 곳을 함께 보여 줍니다.
        값이 비면 위 coupang.phonics(옵션 상품)로 대신 보냅니다. */
     volumes: {
-      'tb-wp1': { coupang: '', kyobo: '' },
-      'tb-wp2': { coupang: '', kyobo: '' },
-      'tb-wp3': { coupang: '', kyobo: '' },
-      'tb-wp4': { coupang: '', kyobo: '' },
-      'tb-wp5': { coupang: '', kyobo: '' }
+      'tb-wp1': { coupang: 'https://www.coupang.com/vp/products/9873319361?itemId=29578371647&vendorItemId=96480968047', kyobo: '' },
+      'tb-wp2': { coupang: 'https://www.coupang.com/vp/products/9873319361?itemId=29578371646&vendorItemId=96480968045', kyobo: '' },
+      'tb-wp3': { coupang: 'https://www.coupang.com/vp/products/9873319361?itemId=29578371645&vendorItemId=96480968048', kyobo: '' },
+      'tb-wp4': { coupang: 'https://www.coupang.com/vp/products/9873319361?itemId=29578371648&vendorItemId=96480968046', kyobo: '' },
+      'tb-wp5': { coupang: 'https://www.coupang.com/vp/products/9872943231?itemId=29576934080&vendorItemId=96481361629', kyobo: '' }
     }
   },
 
