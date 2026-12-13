@@ -6692,9 +6692,9 @@
           'When a student books a level test with you, the email arrives right away. Check it at once and press [✅ Confirm time] in [Standby & matches] within 6 hours.')
       },
       {
-        t: L('2) 레벨테스트 10~15분 · 첫 정규 수업까지 잡기', '2) Test in 10–15 minutes · book the first regular class'),
-        b: L('테스트는 10~15분입니다. 마칠 때 수업방 상단 [📅 스케줄 / 달력]의 질문(“무슨 요일, 어느 시간이 좋으세요?”)을 학생과 함께 보며 희망 요일·시간을 확인하고, 최대한 그 자리에서 첫 정규 수업 일정까지 잡아 확정해 주세요.',
-          'The test runs 10–15 minutes. At the end, open [📅 Schedule / calendar] in the classroom, ask “Which days and times work best for you?” and lock in the first regular class on the spot wherever possible.')
+        t: L('2) 레벨테스트 10~15분 · 희망 시간 확인 → 첫 정규 수업까지 잡기', '2) Test in 10–15 minutes · confirm the schedule, book the first regular class'),
+        b: L('테스트는 10~15분입니다. 마칠 때 수업방 상단 [📅 스케줄 / 달력]의 질문(“무슨 요일, 어느 시간이 좋으세요?”)을 학생과 함께 보며 희망 시작일 · 주당 횟수(2·3·5회)와 수업 길이(30·50분) · 선호 요일·시간 1·2순위(KST)를 확인하고, 최대한 그 자리에서 첫 정규 수업 일정까지 잡아 확정해 주세요.',
+          'The test runs 10–15 minutes. At the end, open [📅 Schedule / calendar] in the classroom and go through it with the student: the start date, classes per week (2/3/5) and length (30/50 min), and the first and second choice of days and times (KST). Then lock in the first regular class on the spot wherever possible.')
       },
       {
         t: L('3) 결과지 즉시 전송 — 48시간 내 결제 안내', '3) Send the result at once — payment within 48 hours'),
@@ -6707,9 +6707,9 @@
           'Join the built-in classroom and wait from 5 minutes before the start. If the student has not joined 10 minutes after the start, record it as a no-show and tell the director.')
       },
       {
-        t: L('5) 수업 인정 기준 — 정해진 시간의 90% 이상', '5) A class counts at 90% of its scheduled time'),
-        b: L('정해진 수업 시간의 90% 이상 진행해야 정상 수업(페이)으로 인정됩니다. 30분 수업은 최소 27분, 50분 수업은 최소 45분입니다.',
-          'A class is paid only when at least 90% of the scheduled time is taught: 27 minutes of a 30-minute class, 45 minutes of a 50-minute class.')
+        t: L('5) 수업 인정 기준 — 정해진 시간의 90% 이상 · 이석 10분', '5) A class counts at 90% of its scheduled time · 10-minute absence'),
+        b: L('정해진 수업 시간의 90% 이상 진행해야 정상 수업(페이)으로 인정됩니다. 30분 수업은 최소 27분, 50분 수업은 최소 45분입니다. 수업이 시작된 뒤 학생이 자리를 비우고(이석 포함) 10분 넘게 다시 들어오지 않아도 정상 진행된 수업으로 처리하며, 그 회차 페이를 그대로 청구해 주세요.',
+          'A class is paid only when at least 90% of the scheduled time is taught: 27 minutes of a 30-minute class, 45 minutes of a 50-minute class. Once the class has started, a student who steps away (including leaving the room) and does not return within 10 minutes still counts as a class held — claim the pay for it.')
       },
       {
         t: L('6) 내장 수업방만 사용 · 외부 앱·직거래 금지', '6) Built-in classroom only · no outside apps or private deals'),
