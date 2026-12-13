@@ -5207,7 +5207,9 @@
           <label>${L('자기어필 · 수업 이야기 (여러 줄)', 'Self-appeal · your teaching story (several lines)')}</label>
           <textarea id="tp-appeal" rows="6" maxlength="1200"
             placeholder="${L('예) 『안녕, 한글!』 교재를 쓴 사람으로서, 처음 한글을 배우는 분께 자모의 모양과 소리부터 차근차근 가르칩니다.', 'e.g. I have taught conversation and phonics for eight years — I wait until you finish your sentence, then fix one thing at a time.')}">${esc(appealText)}</textarea>
-          <span class="hint">${L('홈페이지 Best Teacher 상세창에 학생들에게 광고·노출됩니다 (영문/국문 자유 작성)', 'Displayed to students on the homepage Best Teacher showcase — highlight your experience, certifications, and teaching style!')}</span>
+          <span class="hint">${(t && t.registeredVia === 'invite' && !t.live)
+            ? L('실시간 명부에 올라간 뒤에 학생들에게 노출됩니다. 지금은 서버에 저장되지 않았습니다.', 'Students see this once it reaches the live roster — right now it is not saved on the server.')
+            : L('홈페이지 Best Teacher 상세창에 학생들에게 광고·노출됩니다 (영문/국문 자유 작성)', 'Displayed to students on the homepage Best Teacher showcase — highlight your experience, certifications, and teaching style!')}</span>
         </div>
         <div class="field full">
           <label>${L('거주지', 'Where you are based')}</label>
