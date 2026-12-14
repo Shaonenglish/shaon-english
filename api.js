@@ -9,11 +9,10 @@ __postBody=__parsed;
 }
 var DB_NAME='샤온잉글리쉬 실시간 운영 DB';
 var PROP_SS_ID='SS_ID';
+var PROP_ADMIN_PIN='ADMIN_PIN';     // 관리자 비밀번호를 담는 속성 이름
 var PROP_INVITE='INVITE_CODE';       // 지인 강사가 스스로 등록할 때 쓰는 초대코드
-var DEFAULT_INVITE_CODE='SHAON1900';
-var ADMIN_PIN='1900';          // 관리자 비밀번호 (config.js 의 adminPin 과 같게 유지)
 var ROOM_PREFIX='shaon';
-var VERSION='2026-12-14-live-17';
+var VERSION='2026-12-14-live-18';
 var LEVELTEST_NOTIFY_TO='4tutors2@gmail.com';
 var TEACHER_NOTIFY_TO='4tutors2@gmail.com';
 var NOTIFY_CC='4tutors@kakao.com';
@@ -116,6 +115,7 @@ case'studentWelcomeNote':return studentWelcomeNote_(p);
 case'saveLessonComment':return saveLessonComment_(p);
 case'monthComments':return monthComments_(p);
 case'warmup':return warmup_(p);
+case'adminCheck':return adminCheck_(p);
 case'adminState':return adminState_(p);
 case'adminTestNotify':return adminTestNotify_(p);
 case'adminRegisterTeacher':return adminRegisterTeacher_(p);
@@ -1787,10 +1787,25 @@ try{out.gmail=GmailApp.getAliases().length>=0?'ok':'ok';}catch(e4){out.gmail='ER
 try{out.gmailSend=GmailApp.getAliases().length>=0?'ok':'ok';}catch(e5){out.gmailSend='ERR '+String(e5);}
 try{out.mail='ok · 남은 발송 '+MailApp.getRemainingDailyQuota()+'통';}catch(e6){out.mail='ERR '+String(e6);}
 out.notifyTo=LEVELTEST_NOTIFY_TO;
+out.adminPin=adminPin_()?'set':'MISSING — 속성 ADMIN_PIN 을 넣어 주세요';
+out.inviteCode=inviteCode_()?'set':'MISSING — 속성 INVITE_CODE 를 넣어 주세요';
+out.version=VERSION;
 return out;
 }
+function adminPin_(){
+var v='';
+try{v=PropertiesService.getScriptProperties().getProperty(PROP_ADMIN_PIN)||'';}catch(err){v='';}
+return String(v).trim();
+}
 function checkAdmin_(p){
-return String(p.adminPin||'')===String(ADMIN_PIN);
+var want=adminPin_();
+if(!want)return false;                    // 서버에 비밀번호가 없으면 아무도 관리자로 못 들어옵니다
+return String(p.adminPin||'').trim()===want;
+}
+function adminCheck_(p){
+if(!adminPin_())return{ok:false,error:'admin_pin_unset',message:'서버 속성 ADMIN_PIN 이 설정되지 않았습니다.'};
+if(!checkAdmin_(p))return{ok:false,error:'admin_pin'};
+return{ok:true,version:VERSION};
 }
 function codeKey_(s){
 return String(s==null?'':s).replace(/\s+/g,'').toUpperCase();
@@ -1798,7 +1813,7 @@ return String(s==null?'':s).replace(/\s+/g,'').toUpperCase();
 function inviteCode_(){
 var v='';
 try{v=PropertiesService.getScriptProperties().getProperty(PROP_INVITE)||'';}catch(err){v='';}
-return codeKey_(v||DEFAULT_INVITE_CODE);
+return codeKey_(v);
 }
 function adminSetInviteCode_(p){
 if(!checkAdmin_(p))return{ok:false,error:'admin_pin'};
@@ -2083,10 +2098,10 @@ info.getRange(1,1,12,2).setValues([
 ['LevelTests','무료 레벨테스트 신청과 자동 매칭 결과'],
 ['매칭 규칙','approved=TRUE + standby=ON + 강사유형 일치 + 분야 일치 + 희망 1·2·3순위 중 가능 시간 + 그 시간에 미배정 → 배정 건수(activeCount)가 가장 적은 강사'],
 ['강사 승인','초대코드로 등록하면 approved=FALSE(승인 대기)로 명부·관리자 화면에 바로 올라가고 대표님께 알림 메일이 갑니다. 관리자 화면 🧑‍🏫 강사 등재·대기에서 [✅ 승인]을 누르면 홈페이지·시간표 노출과 함께 수업용 교재(와우파닉스 1~5권)·파닉스 수업가이드가 일괄 개방됩니다.'],
-['초대코드',inviteCode_()+' — 지인 강사가 스스로 등록할 때 쓰는 코드(관리자 화면에서 변경)'],
+['비밀값','관리자 비밀번호(ADMIN_PIN)·초대코드(INVITE_CODE)는 코드·시트에 적지 않습니다. Apps Script > 프로젝트 설정 > 스크립트 속성에만 저장합니다.'],
 ['시간 기준','모든 수업·대기 시간은 한국 시간(KST, UTC+9) 기준입니다.'],
 ['웹앱','배포 > 웹앱 > 실행 계정: 나 / 액세스: 모든 사용자'],
-['관리자 비밀번호',ADMIN_PIN],
+['초대코드 상태',inviteCode_()?'설정됨 — 관리자 화면(🧑‍🏫 강사 등재·대기)에서 확인·변경':'아직 없음 — 관리자 화면에서 코드를 정해야 초대 등록이 열립니다'],
 ['버전',VERSION]
 ]);
 return'ok: '+ss.getUrl();

@@ -159,14 +159,15 @@ window.TALKTALK = {
     linkUrl: ''   // 외부 회의 링크를 쓰는 경우에만 입력
   },
 
-  /* 관리자(원장님) 화면 비밀번호 — 운영 전에 반드시 바꿔 주세요. */
-  adminPin: '1900',
+  /* 관리자(원장님) 화면 비밀번호는 이 파일에 두지 않습니다.
+     · 실제 비밀번호는 Apps Script 속성 ADMIN_PIN 에만 있습니다(공개 저장소·시트에 적지 않음).
+     · 관리자 로그인 화면에서 입력한 비밀번호를 서버가 확인하고, 맞으면 그 탭에서만 기억해 관리자 요청에 함께 보냅니다. */
 
   /* 초대코드 — 지인 강사가 사이트에서 스스로 등록할 때 쓰는 코드입니다.
-     · 기본값 SHAON1900 · 관리자 화면(🧑‍🏫 강사 등재·대기)에서 확인·변경할 수 있습니다.
-     · 실시간 DB(Apps Script)가 응답하면 서버에 저장되어 모든 브라우저에 적용되고,
-       서버가 연결되지 않으면 이 값(또는 관리자가 이 브라우저에서 바꾼 값)으로 확인합니다. */
-  inviteCode: 'SHAON1900',
+     · 실제 코드는 서버(Apps Script 속성 INVITE_CODE)에만 있습니다. 여기에는 적지 않습니다.
+     · 관리자 화면(🧑‍🏫 강사 등재·대기)에서 확인·변경할 수 있습니다.
+     · 서버가 연결되지 않으면 초대 등록도 되지 않습니다(대체 코드 없음). */
+  inviteCode: '',
 
   /* ======================================================================
      실시간 운영 백엔드 — Google 스프레드시트 + Apps Script 웹앱
@@ -264,6 +265,8 @@ window.TALKTALK = {
 
   /* 강사 계정 — 강사 포털 로그인·가능 시간·정산서에 쓰입니다.
      login + pin 으로 들어가며, type 은 위 teacherTypes 의 id 입니다.
+     · PIN 은 이 파일에 적지 않습니다. 실제 강사 계정·PIN 은 구글 시트 Teachers 탭에만 있고,
+       로그인은 서버(Apps Script)가 대조합니다. (아래 pin 은 예전 브라우저 저장 방식용 빈 값)
      pay 는 1회 수업당 강사 기준 페이(정산 기준)입니다. 회차 수강료와는 별개입니다.
      availabilityTemplate 은 처음 상태의 가능 시간(요일 value 0=일, 1=월 … 6=토, 30분 간격).
 
@@ -282,7 +285,7 @@ window.TALKTALK = {
     {
       id: 't_maria',
       login: 'maria',
-      pin: '1900',
+      pin: '',
       name: { ko: '마리아', en: 'Maria' },
       type: 'ph',
       place: { ko: '필리핀 세부', en: 'Cebu, Philippines' },
@@ -300,7 +303,7 @@ window.TALKTALK = {
     {
       id: 't_david',
       login: 'david',
-      pin: '1900',
+      pin: '',
       name: { ko: '데이비드', en: 'David' },
       type: 'kr',
       place: { ko: '서울', en: 'Seoul' },
@@ -315,12 +318,14 @@ window.TALKTALK = {
       featuredOnHome: false,   // 시험용 계정 — 첫화면 Best Teacher 에는 나오지 않습니다.
       availabilityTemplate: { weekdays: [0, 1, 2, 3, 4, 5, 6], from: '10:00', to: '21:00' }
     },
-    /* 대표님(클라라) 테스트 계정 — 사이트에서 바로 로그인해 강사 화면을 확인하는 용도입니다.
-       PIN 2524 는 대표님 휴대폰 뒷자리입니다. 실제 강사로 활동할 때는 PIN 을 바꿔 주세요. */
+    /* 대표님(클라라) 계정 — 사이트에서 강사 화면을 확인하는 용도입니다.
+       PIN 은 코드에 적지 않습니다 — 구글 시트 Teachers 탭(clara 행)에만 있습니다.
+       강사 로그인은 서버(Apps Script)가 시트의 PIN 과 대조하므로, PIN 을 바꾸려면 시트와
+       강사 포털 ‘PIN 바꾸기’를 씁니다. 아래 pin 은 예전 브라우저 저장 방식용 빈 값입니다. */
     {
       id: 't_clara',
       login: 'clara',
-      pin: '2524',
+      pin: '',
       name: { ko: '클라라', en: 'Clara' },
       type: 'kr',
       place: { ko: '서울', en: 'Seoul' },

@@ -4,8 +4,8 @@ function (e) {
   /* GET(JSONP) 과 POST(text/plain 본문) 둘 다 받습니다.
      파일(base64)처럼 큰 자료는 URL 길이 제한 때문에 POST 로 보냅니다.
      중요: POST 본문은 여기서 읽어 두기만 하고, 아래 var 선언이 모두 끝난
-     맨 끝에서 처리합니다. (여기서 바로 return 하면 BOOK_CATALOG·ADMIN_PIN
-     같은 값이 아직 undefined 입니다.) */
+     맨 끝에서 처리합니다. (여기서 바로 return 하면 BOOK_CATALOG 같은 값이
+     아직 undefined 입니다.) */
   var __postBody = null;
   if (e && e.postData && e.postData.contents) {
     var __raw = String(e.postData.contents);
@@ -28,11 +28,14 @@ function (e) {
 
 var DB_NAME = '샤온잉글리쉬 실시간 운영 DB';
 var PROP_SS_ID = 'SS_ID';
+/* 비밀값은 코드(공개 저장소)에 적지 않습니다 — Apps Script 속성(ScriptProperties)에만 둡니다.
+     ADMIN_PIN   관리자 비밀번호 — 없으면 관리자 로그인이 되지 않습니다(대체값 없음).
+     INVITE_CODE 지인 강사 초대코드 — 없으면 초대 등록이 되지 않습니다(대체값 없음).
+   설정: Apps Script 편집기 > 프로젝트 설정 > 스크립트 속성에서 이름과 값을 넣습니다. */
+var PROP_ADMIN_PIN = 'ADMIN_PIN';     // 관리자 비밀번호를 담는 속성 이름
 var PROP_INVITE = 'INVITE_CODE';       // 지인 강사가 스스로 등록할 때 쓰는 초대코드
-var DEFAULT_INVITE_CODE = 'SHAON1900';
-var ADMIN_PIN = '1900';          // 관리자 비밀번호 (config.js 의 adminPin 과 같게 유지)
 var ROOM_PREFIX = 'shaon';
-var VERSION = '2026-12-14-live-17';
+var VERSION = '2026-12-14-live-18';
 /* 무료 레벨테스트 신청 알림 메일 받는 곳 — 대표님 지시(2026-12-12) */
 var LEVELTEST_NOTIFY_TO = '4tutors2@gmail.com';
 /* 새 강사 등록(승인 대기) 알림·승인 안내 메일 — 대표님 지시(2026-12-13) */
@@ -179,6 +182,7 @@ function handle_(action, p) {
     case 'warmup': return warmup_(p);
 
     /* --- 관리자 --- */
+    case 'adminCheck': return adminCheck_(p);
     case 'adminState': return adminState_(p);
     case 'adminTestNotify': return adminTestNotify_(p);
     case 'adminRegisterTeacher': return adminRegisterTeacher_(p);
@@ -2131,14 +2135,36 @@ function warmup_(p) {
   try { out.gmailSend = GmailApp.getAliases().length >= 0 ? 'ok' : 'ok'; } catch (e5) { out.gmailSend = 'ERR ' + String(e5); }
   try { out.mail = 'ok · 남은 발송 ' + MailApp.getRemainingDailyQuota() + '통'; } catch (e6) { out.mail = 'ERR ' + String(e6); }
   out.notifyTo = LEVELTEST_NOTIFY_TO;
+  /* 비밀값이 서버 속성에 들어 있는지만 알려 줍니다(값 자체는 내보내지 않음). */
+  out.adminPin = adminPin_() ? 'set' : 'MISSING — 속성 ADMIN_PIN 을 넣어 주세요';
+  out.inviteCode = inviteCode_() ? 'set' : 'MISSING — 속성 INVITE_CODE 를 넣어 주세요';
+  out.version = VERSION;
   return out;
 }
 
 /* ------------------------------------------------------------------ */
 /* 관리자                                                             */
 /* ------------------------------------------------------------------ */
+/* 관리자 비밀번호는 ScriptProperties 의 ADMIN_PIN 하나만 봅니다(코드에 기본값 없음). */
+function adminPin_() {
+  var v = '';
+  try { v = PropertiesService.getScriptProperties().getProperty(PROP_ADMIN_PIN) || ''; } catch (err) { v = ''; }
+  return String(v).trim();
+}
+
 function checkAdmin_(p) {
-  return String(p.adminPin || '') === String(ADMIN_PIN);
+  var want = adminPin_();
+  if (!want) return false;                    // 서버에 비밀번호가 없으면 아무도 관리자로 못 들어옵니다
+  return String(p.adminPin || '').trim() === want;
+}
+
+/* 관리자 로그인 확인 — 시트·메일 권한 없이 속성만 읽어 바로 답합니다.
+   사이트(app.js)는 관리자 로그인 때 이 action 으로 비밀번호가 맞는지 확인하고,
+   맞으면 그 값을 이 탭 메모리에만 두었다가 관리자 요청에 함께 보냅니다. */
+function adminCheck_(p) {
+  if (!adminPin_()) return { ok: false, error: 'admin_pin_unset', message: '서버 속성 ADMIN_PIN 이 설정되지 않았습니다.' };
+  if (!checkAdmin_(p)) return { ok: false, error: 'admin_pin' };
+  return { ok: true, version: VERSION };
 }
 
 /* ------------------------------------------------------------------ */
@@ -2150,10 +2176,12 @@ function codeKey_(s) {
   return String(s == null ? '' : s).replace(/\s+/g, '').toUpperCase();
 }
 
+/* 초대코드는 ScriptProperties 의 INVITE_CODE 만 봅니다 — 코드에 기본값(대체값)을 두지 않습니다.
+   값이 비어 있으면 초대 등록은 모두 거절됩니다(대표님이 관리자 화면에서 코드를 정한 뒤 열립니다). */
 function inviteCode_() {
   var v = '';
   try { v = PropertiesService.getScriptProperties().getProperty(PROP_INVITE) || ''; } catch (err) { v = ''; }
-  return codeKey_(v || DEFAULT_INVITE_CODE);
+  return codeKey_(v);
 }
 
 function adminSetInviteCode_(p) {
@@ -2473,10 +2501,10 @@ function setup() {
     ['LevelTests', '무료 레벨테스트 신청과 자동 매칭 결과'],
     ['매칭 규칙', 'approved=TRUE + standby=ON + 강사유형 일치 + 분야 일치 + 희망 1·2·3순위 중 가능 시간 + 그 시간에 미배정 → 배정 건수(activeCount)가 가장 적은 강사'],
     ['강사 승인', '초대코드로 등록하면 approved=FALSE(승인 대기)로 명부·관리자 화면에 바로 올라가고 대표님께 알림 메일이 갑니다. 관리자 화면 🧑‍🏫 강사 등재·대기에서 [✅ 승인]을 누르면 홈페이지·시간표 노출과 함께 수업용 교재(와우파닉스 1~5권)·파닉스 수업가이드가 일괄 개방됩니다.'],
-    ['초대코드', inviteCode_() + ' — 지인 강사가 스스로 등록할 때 쓰는 코드(관리자 화면에서 변경)'],
+    ['비밀값', '관리자 비밀번호(ADMIN_PIN)·초대코드(INVITE_CODE)는 코드·시트에 적지 않습니다. Apps Script > 프로젝트 설정 > 스크립트 속성에만 저장합니다.'],
     ['시간 기준', '모든 수업·대기 시간은 한국 시간(KST, UTC+9) 기준입니다.'],
     ['웹앱', '배포 > 웹앱 > 실행 계정: 나 / 액세스: 모든 사용자'],
-    ['관리자 비밀번호', ADMIN_PIN],
+    ['초대코드 상태', inviteCode_() ? '설정됨 — 관리자 화면(🧑‍🏫 강사 등재·대기)에서 확인·변경' : '아직 없음 — 관리자 화면에서 코드를 정해야 초대 등록이 열립니다'],
     ['버전', VERSION]
   ]);
   return 'ok: ' + ss.getUrl();

@@ -1751,6 +1751,21 @@
     else localStorage.removeItem(SESSION_KEY);
     updateHeader();
   }
+
+  /* 관리자 PIN — 사이트 코드(config.js)에 두지 않습니다.
+     · 관리자 로그인 때 입력한 값을 서버(Apps Script 속성 ADMIN_PIN)에 확인하고,
+       맞으면 이 브라우저 탭(sessionStorage)에만 기억해 관리자 요청에 함께 보냅니다.
+     · 새로고침해도 같은 탭이면 유지되고, 탭을 닫거나 로그아웃하면 사라집니다. */
+  const ADMIN_PIN_KEY = 'shaon.adminPin';
+  function adminPinNow() {
+    if (liveCache.adminPin) return liveCache.adminPin;
+    try { return sessionStorage.getItem(ADMIN_PIN_KEY) || ''; } catch (e) { return ''; }
+  }
+  function setAdminPin(v) {
+    const pin = String(v == null ? '' : v).trim();
+    liveCache.adminPin = pin;
+    try { if (pin) sessionStorage.setItem(ADMIN_PIN_KEY, pin); else sessionStorage.removeItem(ADMIN_PIN_KEY); } catch (e) { /* 저장 못 해도 이 화면에서는 씀 */ }
+  }
   function currentEnrollment() {
     if (!session || session.role !== 'student') return null;
     return state.enrollments.find(e => e.id === session.enrollmentId) || null;
@@ -2670,8 +2685,8 @@
         return;
       }
       if (tab === 'admin') {
-        el.innerHTML = `<b>${L('데모 계정', 'Demo account')}</b> — ${L('관리자 비밀번호', 'admin password')} <b>${esc(CFG.adminPin)}</b><br />
-          <button data-demo="admin">${L('관리자로 둘러보기', 'Look around as the director')}</button>`;
+        /* 관리자 비밀번호는 코드에 적지 않습니다 — 서버(Apps Script 속성 ADMIN_PIN)에만 있습니다. */
+        el.innerHTML = `<b>${L('관리자 비밀번호', 'Admin password')}</b> — ${L('서버에 설정된 비밀번호를 입력합니다(코드에 저장하지 않음).', 'Enter the password set on the server (it is not stored in the site code).')}`;
       } else {
         el.innerHTML = `<b>${L('데모 계정', 'Demo accounts')}</b> — ${L('수강생', 'student')} <b>김민준 / 6789</b>, <b>이서연 / 4321</b><br />
           <button data-demo="student">${L('김민준으로 둘러보기', 'Look around as Kim Minjun')}</button>`;
@@ -2731,6 +2746,7 @@
           ev.preventDefault();
           const id = $('#lt-login').value.trim().toLowerCase();
           const pin = $('#lt-pin').value.trim();
+          if (!id || !pin) { toast(L('강사 ID 또는 PIN이 맞지 않습니다.', 'Teacher ID or PIN is incorrect.'), 'err'); return; }
           if (liveOn()) {
             try {
               const res = await liveCall('teacherLogin', { login: id, pin });
@@ -2749,7 +2765,7 @@
               /* 아이디·PIN이 없다는 답이거나 서버 오류면, 아래 테스트 계정으로 다시 확인합니다. */
             } catch (err) { /* 백엔드에 닿지 않으면 아래 계정으로 확인 */ }
           }
-          const t = state.teachers.find(x => String(x.login).toLowerCase() === id && String(x.pin) === pin);
+          const t = state.teachers.find(x => x.pin && String(x.login).toLowerCase() === id && String(x.pin) === pin);
           if (!t) { toast(L('강사 ID 또는 PIN이 맞지 않습니다.', 'Teacher ID or PIN is incorrect.'), 'err'); return; }
           /* 이 브라우저에만 저장된 초대 강사면, 지금 실시간 명부로 올려 보고 그 계정으로 들어갑니다. */
           if (t.registeredVia === 'invite' && !t.live) {
@@ -2802,9 +2818,30 @@
             <div class="field"><label>${L('관리자 비밀번호', 'Admin password')}</label><input id="li-pin" type="password" inputmode="numeric" placeholder="${L('비밀번호', 'Password')}" /></div>
             <button class="btn btn-navy btn-block" type="submit">${L('관리자 화면 열기', 'Open the admin screen')}</button>
           </form>`;
-        $('#admin-form', el).addEventListener('submit', ev => {
+        $('#admin-form', el).addEventListener('submit', async ev => {
           ev.preventDefault();
-          if ($('#li-pin').value.trim() !== String(CFG.adminPin)) { toast(L('비밀번호가 맞지 않습니다.', 'Password is incorrect.'), 'err'); return; }
+          const pin = $('#li-pin').value.trim();
+          if (!pin) { toast(L('비밀번호를 입력해 주세요.', 'Please enter the password.'), 'err'); return; }
+          if (!liveOn()) { toast(L('실시간 서버에 연결되지 않아 관리자 화면을 열 수 없습니다. 잠시 후 다시 시도해 주세요.', 'The live server is unreachable, so the admin screen cannot be opened. Please try again shortly.'), 'err'); return; }
+          const btn = $('#admin-form button[type=submit]', el);
+          if (btn) btn.disabled = true;
+          let res = null;
+          try { res = await liveCall('adminCheck', { adminPin: pin }, { timeout: 15000 }); } catch (err) { res = null; }
+          /* 배포 직후 Apps Script 캐시가 아직 예전 api.js 를 실행 중이면(최대 5분)
+             adminCheck 가 없습니다 — 그때만 예전 방식(adminState)으로 한 번 더 확인합니다. */
+          if (res && !res.ok && /unknown action/i.test(String(res.error || ''))) {
+            try { const st = await liveCall('adminState', { adminPin: pin }, { timeout: 20000 }); if (st && st.ok) res = { ok: true, legacy: true }; } catch (e) { /* 아래 오류 안내로 */ }
+          }
+          if (btn) btn.disabled = false;
+          if (!res || !res.ok) {
+            if (res && res.error === 'admin_pin_unset') toast(L('서버에 관리자 비밀번호가 아직 설정되지 않았습니다. Apps Script 속성 ADMIN_PIN 을 먼저 넣어 주세요.', 'No admin password is set on the server yet. Add the Apps Script property ADMIN_PIN first.'), 'err');
+            else if (res && res.error === 'admin_pin') toast(L('비밀번호가 맞지 않습니다.', 'Password is incorrect.'), 'err');
+            else toast(L('서버에 연결하지 못해 비밀번호를 확인할 수 없습니다.', 'Could not reach the server to verify the password.'), 'err');
+            return;
+          }
+          setAdminPin(pin);
+          liveCache.admin = null;
+          liveCache.adminError = '';
           setSession({ role: 'admin' });
           closeModal();
           toast(L('관리자 화면으로 들어왔습니다.', 'Welcome to the admin screen.'), 'ok');
@@ -2822,10 +2859,6 @@
         setSession({ role: 'student', enrollmentId: 'en_demo1' });
         closeModal(); toast(L('김민준 님의 데모 계정입니다.', 'This is the demo account of Kim Minjun.'), 'ok');
         location.hash = '#/mypage'; if (currentRoute() === 'mypage') router();
-      } else {
-        setSession({ role: 'admin' });
-        closeModal(); toast(L('관리자 데모 화면입니다.', 'This is the admin demo screen.'), 'ok');
-        location.hash = '#/admin'; if (currentRoute() === 'admin') router();
       }
     }
     body();
@@ -2852,17 +2885,18 @@
 
   /* ------------------------------------------------------------------ */
   /* 초대코드 — 지인 강사가 사이트에서 스스로 등록                        */
-  /*   · 실시간 DB 가 응답하면 초대코드 판정도 서버가 합니다.             */
-  /*   · 서버가 권한 오류 등으로 응답하지 않으면 이 브라우저에 저장해      */
-  /*     대표님이 바로 테스트할 수 있게 합니다(config.js 의 inviteCode).   */
+  /*   · 초대코드 판정은 서버(Apps Script 속성 INVITE_CODE)가 합니다.     */
+  /*   · 코드에 대체값을 두지 않습니다 — 서버가 응답해야 등록됩니다.      */
   /* ------------------------------------------------------------------ */
-  const INVITE_FALLBACK = 'SHAON1900';
   const codeKey = s => String(s == null ? '' : s).replace(/\s+/g, '').toUpperCase();
   function inviteCodeNow() {
-    const v = (state && state.inviteCode) || (CFG && CFG.inviteCode) || INVITE_FALLBACK;
+    const v = (state && state.inviteCode) || (CFG && CFG.inviteCode) || '';
     return String(v).trim();
   }
-  function inviteMatches(input) { return codeKey(input) === codeKey(inviteCodeNow()); }
+  function inviteMatches(input) {
+    const c = codeKey(inviteCodeNow());
+    return !!c && codeKey(input) === c;      // 코드가 없을 때 빈 칸이 맞는 것으로 처리하지 않습니다
+  }
   function inviteFromUrl() {
     try { return String(new URLSearchParams(location.search).get('invite') || '').trim(); } catch (e) { return ''; }
   }
@@ -3813,7 +3847,7 @@
       save();
       if (liveOn() && t) {
         livePost('saveLessonComment', {
-          login: t.login, pin: t.pin, adminPin: (!t.login && session && session.role === 'admin') ? CFG.adminPin : '',
+          login: t.login, pin: t.pin, adminPin: (!t.login && session && session.role === 'admin') ? adminPinNow() : '',
           bookingId: b ? b.id : '', enrollmentId: e.id,
           studentName: e.student.name, studentContact: phoneKey(e.student.phone),
           date: date, line1: line1, line2: line2
@@ -7598,9 +7632,11 @@
       .filter(t => !rows.some(r => r.id === t.id)).length;
     const stateLine = connected
       ? ('실시간 운영 DB(구글 시트)의 강사 명부입니다.' + (localOnly ? ` 이 브라우저에만 등록된 강사 ${localOnly}명은 서버에 저장되지 않았습니다.` : ''))
-      : (liveCache.adminError
-        ? '실시간 DB에 연결하지 못했습니다 — 이 브라우저에 등록된 강사만 보입니다. (Apps Script 권한 승인 후 자동으로 채워집니다.)'
-        : '실시간 DB에서 강사 명부를 불러오는 중입니다…');
+      : (liveCache.adminError === 'admin_pin' || liveCache.adminError === 'admin_pin_missing'
+        ? '관리자 비밀번호를 확인하지 못해 명부를 불러오지 않았습니다 — 로그아웃 후 서버에 설정된 비밀번호로 다시 들어와 주세요.'
+        : (liveCache.adminError
+          ? '실시간 DB에 연결하지 못했습니다 — 이 브라우저에 등록된 강사만 보입니다. (Apps Script 권한 승인 후 자동으로 채워집니다.)'
+          : '실시간 DB에서 강사 명부를 불러오는 중입니다…'));
     const shortType = id => {
       const t = (CFG.teacherTypes || []).find(x => x.id === id);
       return t ? (t.short || t.name) : (id || '');
@@ -7877,7 +7913,7 @@
       const month = commentMonthNow();
       const have = new Set((state.lessonComments || []).filter(c => c.serverId).map(c => c.serverId));
       liveCache.monthBusy = true;
-      livePost('monthComments', { adminPin: CFG.adminPin, month: month }, { timeout: 20000 }).then(res => {
+      livePost('monthComments', { adminPin: adminPinNow(), month: month }, { timeout: 20000 }).then(res => {
         liveCache.monthBusy = false;
         if (!res || !res.ok || !Array.isArray(res.comments)) return;
         let added = 0;
@@ -8351,7 +8387,7 @@
     if (liveOn() && welcomeTo) {
       const wd = CFG.weekdays.find(w => String(w.value) === String(e.fixed.weekday));
       liveCall('sendStudentWelcome', {
-        adminPin: String(CFG.adminPin),
+        adminPin: String(adminPinNow()),
         studentName: e.student.name, studentEmail: welcomeTo,
         teacherName: teacherName(e),
         firstClass: e.fixed ? `${wd ? wd.label : e.fixed.weekday} ${e.fixed.time}` : ''
@@ -8492,7 +8528,7 @@
         const t = currentTeacher();
         livePost('sendLessonReview', {
           login: t ? t.login : '', pin: t ? t.pin : '',
-          adminPin: (!t && session && session.role === 'admin') ? CFG.adminPin : '',
+          adminPin: (!t && session && session.role === 'admin') ? adminPinNow() : '',
           studentName: e.student.name, studentContact: phoneKey(e.student.phone), studentEmail: fbEmail,
           teacherName: t ? teacherDisplayName(t) : '', date: b.date, stars: stars,
           summary: summary, expressions: expressions, next: nextVal, lang: isEn() ? 'en' : 'ko',
@@ -9231,6 +9267,9 @@
       case 'teacher-register': openLogin('teacher', { register: true }); break;
       case 'logout':
         setSession(null);
+        setAdminPin('');          // 관리자 PIN 은 로그아웃과 함께 메모리에서 지웁니다
+        liveCache.admin = null;
+        liveCache.adminError = '';
         toast(L('로그아웃되었습니다.', 'You are logged out.'));
         myTab = 'dashboard';
         location.hash = '#/home';
@@ -9266,6 +9305,7 @@
   const liveCache = {
     at: 0,
     admin: null,          // 관리자: { teachers, bookings, levelTests, stats, inviteCode }
+    adminPin: '',         // 관리자 로그인 때 입력한 PIN — 이 탭 메모리에만 둠(서버 ADMIN_PIN 과 대조)
     adminError: '',       // 관리자 화면 — 실시간 DB 를 못 불러온 이유
     inviteCode: '',       // 실시간 DB(ScriptProperties)에 저장된 초대코드
     me: null,             // 강사: { teacher, bookings, levelTests }
@@ -9994,14 +10034,24 @@
 
   function liveAdminTab() {
     const d = liveCache.admin;
-    const invite = inviteAdminPanel(!!d);
+    const pinProblem = liveCache.adminError === 'admin_pin' || liveCache.adminError === 'admin_pin_missing';
+    const invite = inviteAdminPanel(!!d, pinProblem);
     const local = inviteLocalRoster();
     if (!liveOn()) {
       return invite + local + `<div class="panel empty"><span class="empty-ico">🔌</span>실시간 백엔드 주소가 설정되지 않았습니다. <code>config.js</code>의 <code>live.apiUrl</code>에 Apps Script 웹앱 주소를 넣어 주세요.</div>`;
     }
     if (!d) {
       if (liveCache.adminError) {
-        return invite + local + `<div class="panel empty"><span class="empty-ico">🔌</span><b>실시간 운영 DB에 연결하지 못했습니다.</b><br /><span style="font-size:12.5px">${esc(liveCache.adminError)}</span><br /><span style="font-size:12.5px;color:#8a5a00">초대코드 등록은 위 코드로 이 브라우저에서 바로 시험할 수 있습니다(등록된 강사는 이 브라우저에 저장).</span></div>`;
+        const pinProblem = liveCache.adminError === 'admin_pin' || liveCache.adminError === 'admin_pin_missing';
+        const msg = liveCache.adminError === 'admin_pin_missing'
+          ? L('관리자 비밀번호를 이 탭에서 확인하지 못했습니다(새로고침됨).', 'The admin password is no longer held in this tab (page was reloaded).')
+          : (liveCache.adminError === 'admin_pin'
+            ? L('관리자 비밀번호가 서버(Apps Script 속성 ADMIN_PIN)와 다릅니다.', 'The admin password differs from the server (Apps Script property ADMIN_PIN).')
+            : liveCache.adminError);
+        const tip = pinProblem
+          ? `<br /><button type="button" class="btn btn-line btn-sm" data-action="admin-login" style="margin-top:10px">🔑 ${L('관리자 비밀번호 다시 입력', 'Enter the admin password again')}</button>`
+          : '<br /><span style="font-size:12.5px;color:#8a5a00">초대코드 등록은 위 코드로 이 브라우저에서 바로 시험할 수 있습니다(등록된 강사는 이 브라우저에 저장).</span>';
+        return invite + local + `<div class="panel empty"><span class="empty-ico">🔌</span><b>실시간 운영 DB에 연결하지 못했습니다.</b><br /><span style="font-size:12.5px">${esc(msg)}</span>${tip}</div>`;
       }
       return invite + local + `<div class="panel empty"><span class="empty-ico">⏳</span>실시간 운영 DB를 불러오는 중입니다…</div>`;
     }
@@ -10122,17 +10172,21 @@
   }
 
   /* 관리자 화면 — 초대코드 확인·변경 */
-  function inviteAdminPanel(serverOk) {
+  function inviteAdminPanel(serverOk, pinProblem) {
     const code = liveCache.inviteCode
       || ((serverOk && liveCache.admin && liveCache.admin.inviteCode) ? String(liveCache.admin.inviteCode) : '')
       || inviteCodeNow();
     const stateLine = liveCache.inviteCode
       ? L(`실시간 DB에 저장된 코드입니다 — 지인 휴대폰을 비롯한 모든 브라우저에 ‘${liveCache.inviteCode}’가 적용됩니다.`, `Stored in the live database — “${liveCache.inviteCode}” is the code on every browser, including a friend’s phone.`)
-      : (serverOk
-        ? L('실시간 DB에 저장된 코드입니다 — 지인 휴대폰을 비롯한 모든 브라우저에 이 코드가 적용됩니다.', 'Stored in the live database — this code works on every browser, including a friend’s phone.')
+      : (pinProblem
+        ? L('관리자 비밀번호를 다시 입력하면 서버(실시간 DB)의 초대코드를 확인합니다.', 'Enter the admin password again to check the invite code stored on the server.')
+        : (serverOk
+        ? (code
+          ? L('실시간 DB에 저장된 코드입니다 — 지인 휴대폰을 비롯한 모든 브라우저에 이 코드가 적용됩니다.', 'Stored in the live database — this code works on every browser, including a friend’s phone.')
+          : L('아직 서버에 초대코드가 없습니다 — 아래 칸에서 코드를 정하면 그때부터 초대 등록이 열립니다.', 'No invite code is set on the server yet — set one in the box below and friend registration opens.'))
         : (!liveCache.adminError && liveOn()
           ? L('실시간 DB에서 현재 코드를 확인하는 중입니다…', 'Checking the current code in the live database…')
-          : L('지금은 실시간 DB에 연결되지 않아 이 브라우저 기준 코드입니다. 지인에게는 아래 코드를 알려 주세요.', 'The live database is unreachable, so this is the code for this browser only. For now, give friends the code shown below.')));
+          : L('지금은 실시간 DB에 연결되지 않아 이 브라우저 기준 코드입니다. 지인에게는 아래 코드를 알려 주세요.', 'The live database is unreachable, so this is the code for this browser only. For now, give friends the code shown below.'))));
     return `
       <div class="panel panel-pad invite-admin" id="invite-admin">
         <div class="invite-admin-head">
@@ -10142,7 +10196,7 @@
           </div>
         </div>
         <div class="invite-admin-row">
-          <div class="invite-now"><span>${L('지금 초대코드', 'Current code')}</span><strong id="invite-now">${esc(code)}</strong></div>
+          <div class="invite-now"><span>${L('지금 초대코드', 'Current code')}</span><strong id="invite-now">${code ? esc(code) : '—'}</strong></div>
           <div class="invite-btns">
             <button type="button" class="btn btn-line btn-sm" data-invite-copy="${esc(code)}">📋 ${L('코드 복사', 'Copy code')}</button>
             <button type="button" class="btn btn-line btn-sm" data-invite-link="${esc(code)}">🔗 ${L('초대 링크 복사', 'Copy invite link')}</button>
@@ -10187,10 +10241,20 @@
     if (!liveOn() || inviteReadBusy) return;
     inviteReadBusy = true;
     try {
-      const res = await liveCall('adminGetInviteCode', { adminPin: String(CFG.adminPin) }, { timeout: 12000 });
-      if (res && res.ok && res.inviteCode) {
+      const res = await liveCall('adminGetInviteCode', { adminPin: String(adminPinNow()) }, { timeout: 12000 });
+      if (res && res.ok) {
+        const serverCode = String(res.inviteCode || '').trim();
+        if (!serverCode) {
+          /* 서버에 아직 코드가 없습니다 — 예전에 이 브라우저에 저장된 코드는 지웁니다(대체값 없음). */
+          if (liveCache.inviteCode || (state && state.inviteCode)) {
+            liveCache.inviteCode = '';
+            state.inviteCode = '';
+            save();
+            if (render) renderAdmin();
+          }
+        } else {
         const had = !!liveCache.inviteCode;
-        liveCache.inviteCode = String(res.inviteCode).trim();
+        liveCache.inviteCode = serverCode;
         let localChanged = false;
         if (codeKey(liveCache.inviteCode) !== codeKey(inviteCodeNow())) {
           state.inviteCode = liveCache.inviteCode;
@@ -10199,6 +10263,7 @@
         }
         /* 서버 코드를 처음 받았거나 이 브라우저 코드를 맞췄을 때만 다시 그립니다(반복 방지). */
         if (render && (!had || localChanged)) renderAdmin();
+        }
       }
     } catch (err) { /* 서버에 닿지 않으면 이 브라우저 코드를 그대로 보여 줍니다 */ }
     finally { inviteReadBusy = false; }
@@ -10208,6 +10273,7 @@
     const copyBtn = $('[data-invite-copy]');
     if (copyBtn) copyBtn.addEventListener('click', () => {
       const code = copyBtn.dataset.inviteCopy || inviteCodeNow();
+      if (!code) { toast(L('아직 초대코드가 없습니다. 아래 칸에서 먼저 정해 주세요.', 'There is no invite code yet — set one in the box below first.'), 'err'); return; }
       const say = () => toast(L(`초대코드 ‘${code}’를 복사했습니다. 지인에게 그대로 보내 주세요.`, `Invite code “${code}” copied — send it to your friend.`), 'ok');
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(say).catch(() => toast(code, 'ok'));
       else toast(code, 'ok');
@@ -10215,6 +10281,7 @@
     const linkBtn = $('[data-invite-link]');
     if (linkBtn) linkBtn.addEventListener('click', () => {
       const url = inviteLink(linkBtn.dataset.inviteLink || inviteCodeNow());
+      if (!String(linkBtn.dataset.inviteLink || inviteCodeNow())) { toast(L('아직 초대코드가 없습니다. 아래 칸에서 먼저 정해 주세요.', 'There is no invite code yet — set one in the box below first.'), 'err'); return; }
       const say = () => toast(L('초대 링크를 복사했습니다. 링크를 받은 지인은 코드가 채워진 등록 화면을 봅니다.', 'Invite link copied — your friend opens the register form with the code filled in.'), 'ok');
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(say).catch(() => toast(url, 'ok'));
       else toast(url, 'ok');
@@ -10229,7 +10296,7 @@
       let onServer = false, pinErr = false;
       if (liveOn()) {
         try {
-          const res = await liveCall('adminSetInviteCode', { adminPin: String(CFG.adminPin), code }, { timeout: 12000 });
+          const res = await liveCall('adminSetInviteCode', { adminPin: String(adminPinNow()), code }, { timeout: 12000 });
           onServer = !!(res && res.ok);
           pinErr = !!(res && res.error === 'admin_pin');
         } catch (err) { /* 서버에 닿지 않으면 이 브라우저에만 저장 */ }
@@ -10289,8 +10356,14 @@
 
   async function liveLoadAdmin(render) {
     if (!liveOn()) return;
+    if (!adminPinNow()) {
+      liveCache.admin = null;
+      liveCache.adminError = 'admin_pin_missing';
+      if (render) renderAdmin();
+      return;
+    }
     try {
-      const res = await liveCall('adminState', { adminPin: String(CFG.adminPin) });
+      const res = await liveCall('adminState', { adminPin: String(adminPinNow()) });
       if (res && res.ok) {
         liveCache.admin = res;
         liveCache.adminError = '';
@@ -10300,7 +10373,7 @@
         }
         if (render) renderAdmin();
       } else if (res && res.error === 'admin_pin') {
-        if (liveCache.adminError !== 'admin_pin') { liveCache.adminError = '관리자 비밀번호(adminPin)가 Apps Script ADMIN_PIN 과 다릅니다.'; toast('관리자 비밀번호가 Apps Script(ADMIN_PIN)와 다릅니다.', 'err'); if (render) renderAdmin(); }
+        if (liveCache.adminError !== 'admin_pin') { liveCache.adminError = 'admin_pin'; toast(L('관리자 비밀번호가 서버(Apps Script 속성 ADMIN_PIN)와 다릅니다. 로그아웃 후 다시 입력해 주세요.', 'The admin password differs from the server (Apps Script property ADMIN_PIN). Please log out and enter it again.'), 'err'); if (render) renderAdmin(); }
       } else if (res && res.error) {
         const msg = String(res.error).slice(0, 180);
         if (liveCache.adminError !== msg) { liveCache.adminError = msg; if (render) renderAdmin(); }
@@ -10339,7 +10412,7 @@
         if (btn) { btn.disabled = true; btn.textContent = '등재 중…'; }
         try {
           const res = await liveCall('adminRegisterTeacher', {
-            adminPin: String(CFG.adminPin),
+            adminPin: String(adminPinNow()),
             name: String(f.get('name') || '').trim(),
             login: String(f.get('login') || '').trim(),
             pin: String(f.get('pin') || '').trim(),
@@ -10367,7 +10440,7 @@
       const next = btn.dataset.standby === 'ON' ? 'OFF' : 'ON';
       btn.disabled = true;
       try {
-        const res = await liveCall('adminUpdateTeacher', { adminPin: String(CFG.adminPin), teacherId: id, standby: next });
+        const res = await liveCall('adminUpdateTeacher', { adminPin: String(adminPinNow()), teacherId: id, standby: next });
         if (res && res.ok) { toast(`대기 ${next} 로 바꿨습니다.`, 'ok'); await liveLoadAdmin(true); }
         else toast((res && res.error) || '바꾸지 못했습니다.', 'err');
       } catch (err) { toast('서버에 연결하지 못했습니다.', 'err'); }
@@ -10381,7 +10454,7 @@
       try {
         /* 승인할 때는 수업 대기(standby)도 함께 ON — 승인 후 신청서 ‘선생님 고르기’에 바로 뜨도록. */
         const res = await liveCall('adminUpdateTeacher', Object.assign(
-          { adminPin: String(CFG.adminPin), teacherId: id, approved: next },
+          { adminPin: String(adminPinNow()), teacherId: id, approved: next },
           next ? { standby: 'ON' } : null));
         if (res && res.ok) {
           toast(next
@@ -10409,7 +10482,7 @@
       btn.disabled = true;
       try {
         /* 승인 + 대기 ON + 안내 메일 */
-        const res = await liveCall('adminUpdateTeacher', { adminPin: String(CFG.adminPin), teacherId: id, approved: true, standby: 'ON', notifyEmail: true });
+        const res = await liveCall('adminUpdateTeacher', { adminPin: String(adminPinNow()), teacherId: id, approved: true, standby: 'ON', notifyEmail: true });
         if (res && res.ok) {
           const mail = res.mail || {};
           toast(mail.sent
@@ -10437,7 +10510,7 @@
       };
       btn.disabled = true;
       try {
-        const res = await liveCall('adminSetFeatured', { adminPin: String(CFG.adminPin), teacherId: id, on: next });
+        const res = await liveCall('adminSetFeatured', { adminPin: String(adminPinNow()), teacherId: id, on: next });
         if (res && res.ok) {
           apply();
           toast(next ? L('첫화면 Best Teacher에 노출합니다.', 'Shown on the home-page Best Teacher section.') : L('첫화면에서 뺐습니다.', 'Removed from the home page.'), 'ok');
@@ -10460,7 +10533,7 @@
         : { title: '강사를 삭제할까요?', message: '명부에서 지웁니다. 그 강사의 수업은 남지만 담당 강사 표시가 비워집니다.', okText: '삭제', tone: 'danger' });
       if (!ok) return;
       try {
-        const res = await liveCall('adminDelete', { adminPin: String(CFG.adminPin), kind: 'teacher', id });
+        const res = await liveCall('adminDelete', { adminPin: String(adminPinNow()), kind: 'teacher', id });
         if (res && res.ok) { toast(reject ? '등록을 거부해 명부에서 지웠습니다.' : '삭제했습니다.', 'ok'); await liveLoadAdmin(true); }
       } catch (err) { toast('서버에 연결하지 못했습니다.', 'err'); }
     }));
@@ -10478,7 +10551,7 @@
       const id = sel.dataset.liveAssign;
       const kind = sel.dataset.kind;
       try {
-        const res = await liveCall('adminAssign', { adminPin: String(CFG.adminPin), kind, id, teacherId: sel.value });
+        const res = await liveCall('adminAssign', { adminPin: String(adminPinNow()), kind, id, teacherId: sel.value });
         if (res && res.ok) { toast(sel.value ? '담당 강사를 바꿨습니다.' : '배정을 비웠습니다(매칭 대기).', 'ok'); await liveLoadAdmin(true); }
         else toast((res && res.error) || '배정하지 못했습니다.', 'err');
       } catch (err) { toast('서버에 연결하지 못했습니다.', 'err'); }
@@ -10489,7 +10562,7 @@
       const ok = await confirmDialog({ title: '신청을 삭제할까요?', message: '테스트로 넣은 신청을 지울 때 사용하세요. 구글 시트에서도 함께 지워집니다.', okText: '삭제', tone: 'danger' });
       if (!ok) return;
       try {
-        const res = await liveCall('adminDelete', { adminPin: String(CFG.adminPin), kind: 'booking', id });
+        const res = await liveCall('adminDelete', { adminPin: String(adminPinNow()), kind: 'booking', id });
         if (res && res.ok) { toast('삭제했습니다.', 'ok'); await liveLoadAdmin(true); }
       } catch (err) { toast('서버에 연결하지 못했습니다.', 'err'); }
     }));
@@ -10499,7 +10572,7 @@
       const ok = await confirmDialog({ title: '레벨테스트 신청을 삭제할까요?', message: '테스트 신청을 지웁니다.', okText: '삭제', tone: 'danger' });
       if (!ok) return;
       try {
-        const res = await liveCall('adminDelete', { adminPin: String(CFG.adminPin), kind: 'leveltest', id });
+        const res = await liveCall('adminDelete', { adminPin: String(adminPinNow()), kind: 'leveltest', id });
         if (res && res.ok) { toast('삭제했습니다.', 'ok'); await liveLoadAdmin(true); }
       } catch (err) { toast('서버에 연결하지 못했습니다.', 'err'); }
     }));
@@ -10736,7 +10809,7 @@
     clearDeepLinkQuery();
     adminLandingTab = tab;
     adminFocus = !!tab;
-    if (session && session.role === 'admin') {
+    if (session && session.role === 'admin' && adminPinNow()) {
       if (tab) adminTab = tab;
       adminLandingTab = '';
       location.hash = '#/admin';
