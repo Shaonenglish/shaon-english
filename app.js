@@ -291,13 +291,23 @@
       return !!(s && s.korean);
     });
   }
+  /* 학생에게 닫아 둔 강사 유형 — config.js studentClosedTypes (대표님 지시 2026-12-14
+     ‘화상 국내선생님 막아둬 우선 필리핀만 열자’).
+     영어 수업 화면(첫화면 요금표·수강 신청·레벨테스트)에서는 보이지 않고 신청도 막힙니다.
+     한국어 수업(korean: true 분야)은 국내 거주 강사만 맡으므로 그대로 열어 둡니다. */
+  function closedTypeIds() { return (CFG.studentClosedTypes || []).map(String); }
+  function isClosedType(typeId) { return closedTypeIds().indexOf(String(typeId)) >= 0; }
+  /* 차단한 유형이라도 그 분야가 한국어 수업이면 열어 둡니다. (분야가 없으면 영어 수업으로 봅니다) */
+  function typeClosedFor(typeId, subjectIds) { return isClosedType(typeId) && !isKoreanSubject(subjectIds); }
   function teacherTypesFor(subjectId) {
     const all = CFG.teacherTypes;
     if (isKoreanSubject(subjectId)) {
       const list = all.filter(t => t.korean);
       if (list.length) return list;
     }
-    return all;
+    /* 영어 수업은 학생에게 열어 둔 유형만 — 지금은 필리핀 현지 원어민만 남습니다. */
+    const open = all.filter(t => !isClosedType(t.id));
+    return open.length ? open : all;
   }
   function minutesOf(e) { return Number(e && e.minutes) || CFG.rules.lessonMinutes; }
   function prefsOf(e) {
@@ -760,8 +770,12 @@
   /*     막고 1:1 카카오톡 채널 안내를 바로 보여 줍니다.                */
   /*   · 명부를 아직 못 받았거나 서버에 닿지 못했을 때는 막지 않습니다.   */
   /*     강사가 등록·대기 ON 되면 자동으로 열립니다.                      */
+  /*   · 학생에게 닫아 둔 유형(config.js studentClosedTypes — 국내 거주   */
+  /*     원어민)은 강사가 있어도 영어 수업에서는 언제나 닫힘입니다.      */
   /* ------------------------------------------------------------------ */
   function trackState(typeId, subjectIds) {
+    /* 학생에게 닫아 둔 트랙(국내 거주 원어민)은 강사가 있어도 영어 수업에서는 닫힘 — 대표님 지시 2026-12-14. */
+    if (typeClosedFor(typeId, subjectIds)) return 'closed';
     if (standbyPool === null || standbyPoolBusy || standbyPoolFailed) return 'unknown';
     const ids = Array.isArray(subjectIds) ? subjectIds.filter(Boolean) : (subjectIds ? [subjectIds] : []);
     if (!ids.length) return ltCandidates(typeId, '').length ? 'open' : 'closed';
@@ -2132,16 +2146,30 @@
   function renderTeacherSwitch() {
     const el = $('#teacher-switch');
     if (!el) return;
-    el.innerHTML = CFG.teacherTypes.map(t => `
+    /* 학생에게 열어 둔 유형만 — 지금은 ‘필리핀 현지 원어민’ 하나입니다.
+       (닫아 둔 유형이 다시 열리면 탭이 둘로 늘어납니다.) */
+    const types = teacherTypesFor();
+    if (!types.some(t => t.id === homeTeacher)) homeTeacher = (types[0] || teacherOf(homeTeacher)).id;
+    const only = types.length === 1;
+    el.classList.toggle('single', only);
+    if (only) {
+      const t = types[0];
+      el.innerHTML = `<div class="tt-card on">
+          <span class="tt-name">${t.emoji} ${esc(typeName(t))}</span>
+          <span class="tt-rate">${L('회당', 'per class')} ${teacherRateLabelHTML(t)}</span>
+        </div>`;
+    } else {
+      el.innerHTML = types.map(t => `
       <button type="button" class="${homeTeacher === t.id ? 'on' : ''}" data-teacher="${t.id}" role="tab" aria-selected="${homeTeacher === t.id}">
         <span class="tt-name">${t.emoji} ${esc(typeName(t))}</span>
         <span class="tt-rate">${L('회당', 'per class')} ${teacherRateLabelHTML(t)}</span>
       </button>`).join('');
-    $$('#teacher-switch [data-teacher]').forEach(b => b.addEventListener('click', () => {
-      homeTeacher = b.dataset.teacher;
-      renderTeacherSwitch();
-      renderPlans();
-    }));
+      $$('#teacher-switch [data-teacher]').forEach(b => b.addEventListener('click', () => {
+        homeTeacher = b.dataset.teacher;
+        renderTeacherSwitch();
+        renderPlans();
+      }));
+    }
     const note = $('#teacher-note');
     if (note) {
       const t = teacherOf(homeTeacher);
@@ -8747,17 +8775,25 @@
       ? (pool.find(t => String(t.id || '') === String(teacherId) || String(t.teacherId || '') === String(teacherId))
         || (CFG.teachers || []).find(t => String(t.id) === String(teacherId)) || null)
       : null;
+    let pickedModel = picked ? bestModelFromTeacher(picked) : null;
     const focusId0 = preset.focusId || ((picked && picked.subjects && picked.subjects.length) ? picked.subjects[0] : ((CFG.subjects[0] || {}).id));
     /* 국문 화면에는 한국어 분야가 없습니다 — 영어 분야로 돌려 놓습니다. */
     const focusId = (!isEn() && isKoreanSubject(focusId0 || '')) ? (((visibleSubjects()[0] || {}).id) || focusId0) : focusId0;
     const koreanFocus = isKoreanSubject(focusId || '');
     const clara = koreanTutorModel();
+    /* 학생에게 닫아 둔 유형(국내 거주 원어민)의 영어 수업 카드로 들어온 경우엔 고정하지 않고
+       자동 배정으로 되돌립니다 — 대표님 지시 2026-12-14. */
+    let pickedTeacher = picked;
+    if (pickedModel && typeClosedFor(pickedModel.type, focusId)) { pickedTeacher = null; pickedModel = null; }
     /* 카드에서 고른 선생님·한국어 대표강사는 그 한 사람으로 고정됩니다. */
-    const fixedTarget = picked ? bestModelFromTeacher(picked) : (koreanFocus ? clara : null);
+    const fixedTarget = pickedModel || (koreanFocus ? clara : null);
     /* 레벨테스트는 30분 — 가능 창(예: 10:00~10:50)을 넘기는 시작 시간은 빼 둡니다. */
     const LT_MINUTES = 30;
     /* 희망 강사를 비워 두면(자동 배정) 승인·대기 ON 강사 전원의 가능 시간을 합쳐 보여 줍니다. */
-    let curType = String((fixedTarget && fixedTarget.type) || preset.teacherType || ((CFG.teacherTypes[0] || {}).id));
+    const ltTypes = teacherTypesFor(focusId);
+    let curType = String((fixedTarget && fixedTarget.type) || preset.teacherType || ((ltTypes[0] || CFG.teacherTypes[0] || {}).id));
+    /* 닫아 둔 유형(국내 거주 원어민)이 preset 에 남아 있으면 학생에게 열린 첫 유형으로 돌립니다. */
+    if (!fixedTarget && ltTypes.length && !ltTypes.some(t => t.id === curType)) curType = ltTypes[0].id;
     let curSubject = focusId;
     let chosenId = fixedTarget ? String(fixedTarget.id || '') : String(preset.chosenTeacherId || '');
     /* 신청서를 열 때마다 대기 강사 명부를 최신으로(30초에 한 번) — 방금 대기 ON 한 강사도 바로 보이게 */
@@ -8909,7 +8945,7 @@
            <div class="locked-teacher">👩‍🏫 <b>${esc(bestTeacherName(fixedTarget))}</b> <span>${esc(teacherTypeLabel(fixedTarget, true))}</span></div>
            <span class="hint">${isKoreanTutor(fixedTarget)
              ? L('한국어 수업은 대표강사 클라라 선생님이 맡습니다.', 'Korean classes are taught by Clara, our lead Korean teacher.')
-             : (picked ? L('카드에서 고른 선생님으로 신청합니다.', 'You are booking with the teacher you picked.')
+             : (pickedTeacher ? L('카드에서 고른 선생님으로 신청합니다.', 'You are booking with the teacher you picked.')
                : L('선택하신 분야는 이 선생님이 맡습니다.', 'This subject is taught by the teacher shown.'))}</span>
            ${teacherDetailRow(fixedTarget.id)}
          </div>`;
@@ -8918,7 +8954,7 @@
       const cands = ltCandidates(curType, curSubject);
       const rate = teacherOf(curType).rate || {};
       return `<div class="field"><label>${L('희망 강사', 'Preferred teacher')} <span class="req">*</span></label>
-            <select id="lt-type">${CFG.teacherTypes.map(t => `<option value="${t.id}" ${t.id === curType ? 'selected' : ''}>${esc(typeName(t))}</option>`).join('')}</select>
+            <select id="lt-type">${teacherTypesFor(curSubject).map(t => `<option value="${t.id}" ${t.id === curType ? 'selected' : ''}>${esc(typeName(t))}</option>`).join('')}</select>
             <span class="hint" id="lt-teacher-rate">${L('회당', 'Per class')} 30 ${L('분', 'min')} ${rateHTML(30, curType)} · 50 ${L('분', 'min')} ${rateHTML(50, curType)}</span>
           </div>
           <div class="field"><label>${L('선생님 고르기', 'Choose a teacher')}</label>
@@ -9044,6 +9080,14 @@
     const dyn = $('#lt-dyn', root);
     function paint() {
       if (!dyn || !document.body.contains(dyn)) return;
+      /* 분야를 바꿔 고른 유형이 그 수업에 없으면(예: 국내 거주 차단) 열려 있는 유형으로 돌립니다. */
+      if (!fixedTarget) {
+        const allowed = teacherTypesFor(curSubject);
+        if (allowed.length && !allowed.some(t => t.id === curType)) {
+          curType = allowed[0].id;
+          if (chosenId && !ltCandidates(curType, curSubject).some(t => t.id === chosenId)) chosenId = '';
+        }
+      }
       const prev = [1, 2].map(i => {
         const d = $(`#lt-date-${i}`, root);
         const t = $(`#lt-time-${i}`, root);
