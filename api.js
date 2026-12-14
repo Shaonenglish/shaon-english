@@ -12,7 +12,7 @@ var PROP_SS_ID='SS_ID';
 var PROP_ADMIN_PIN='ADMIN_PIN';     // 관리자 비밀번호를 담는 속성 이름
 var PROP_INVITE='INVITE_CODE';       // 지인 강사가 스스로 등록할 때 쓰는 초대코드
 var ROOM_PREFIX='shaon';
-var VERSION='2026-12-14-live-18';
+var VERSION='2026-12-14-live-19';
 var LEVELTEST_NOTIFY_TO='4tutors2@gmail.com';
 var TEACHER_NOTIFY_TO='4tutors2@gmail.com';
 var NOTIFY_CC='4tutors@kakao.com';
@@ -913,11 +913,11 @@ var REPORT_COURSES_={
 };
 var REPORT_LEVELS_={low:'초급',mid:'중급',high:'상급'};
 var REPORT_AREAS_={pron:'발음',speak:'말하기',listen:'듣기',vocab:'어휘'};
-var REPORT_48H_KO='※ 결과지 전송 후 48시간 이내 미등록 시 재신청은 유료 테스트(5,000원)로 진행됩니다.';
-var REPORT_48H_EN='※ If you do not enroll within 48 hours after receiving your level test result, re-application requires a paid test (KRW 5,000).';
+var REPORT_48H_KO='※ 결과지 전송 후 7일 이내 미등록 시 재신청은 유료 테스트(5,000원)로 진행됩니다.';
+var REPORT_48H_EN='※ If you do not enroll within 7 days after receiving your level test result, re-application requires a paid test (KRW 5,000).';
 var BANK_INFO={bank:'신한은행',account:'110-516-687712',holder:'김은영',biz:'스토어1900'};
-var PAY_NOTICE_KO='무료 레벨테스트 결과를 보내드립니다. 확인 후 48시간 이내 아래 계좌로 수강료 납부 및 수강신청을 부탁드립니다. (48시간 이후 재신청 시 유료 테스트 5,000원 부과)';
-var PAY_NOTICE_EN='Here is your free level test result. Within 48 hours, please pay the tuition to the account below and send your enrolment. (A re-application after 48 hours carries a paid test fee of KRW 5,000.)';
+var PAY_NOTICE_KO='무료 레벨테스트 결과를 보내드립니다. 확인 후 7일 이내 아래 계좌로 수강료 납부 및 수강신청을 부탁드립니다. (7일 이후 재신청 시 유료 테스트 5,000원 부과)';
+var PAY_NOTICE_EN='Here is your free level test result. Within 7 days, please pay the tuition to the account below and send your enrolment. (A re-application after 7 days carries a paid test fee of KRW 5,000.)';
 function sendLevelTestReport_(p){
 var t=teacherAuth_(p);
 var asAdmin=checkAdmin_(p);
@@ -1081,7 +1081,7 @@ var rows=[
 ['담당 강사',String((t&&t.name)||lt.matchedTeacherName||'')],
 ['진행 시간','10~15분'],
 ['결과지','테스트 직후 담당 강사가 이메일로 보내 드립니다.'],
-['안내','결과지 수령 후 48시간 이내에 등록해 주세요. 이후 재신청은 유료 테스트(5,000원)입니다.']
+['안내','결과지 수령 후 7일 이내에 등록해 주세요. 이후 재신청은 유료 테스트(5,000원)입니다.']
 ];
 var text=subject+'\n\n'+rows.map(function(r){return'· '+r[0]+': '+r[1];}).join('\n')+
 '\n\n'+REPORT_48H_KO+'\n'+REPORT_48H_EN+'\n\n'+SITE_URL;
@@ -1110,7 +1110,7 @@ var rules=[
 ['② 일정 변경은 24시간 전까지','일정을 바꾸려면 수업 24시간 전까지 카카오톡 채널로 알려 주세요. 당일 취소는 불가(환불 없음)합니다.'],
 ['③ 내장 수업방만 사용','수업은 샤온 사이트의 내장 수업방으로만 진행합니다. 외부 앱(개인 카톡·줌·구글미트 등)이나 강사 개인 연락처 교환·직거래는 금지입니다.'],
 ['④ 파닉스는 와우파닉스 종이책','파닉스 단계는 『와우파닉스』 1~5권으로 수업합니다. 종이책 준비를 권장하며, 수업 화면·자료를 무단으로 저장·공유할 수 없습니다.'],
-['⑤ 레벨테스트 결과지 후 48시간','무료 레벨테스트 결과지를 받은 뒤 48시간 이내에 등록해 주세요. 이후 재테스트는 유료(5,000원)입니다.']
+['⑤ 레벨테스트 결과지 후 7일','무료 레벨테스트 결과지를 받은 뒤 7일 이내에 등록해 주세요. 이후 재테스트는 유료(5,000원)입니다.']
 ];
 var text=subject+'\n\n'+name+' 님, 샤온잉글리쉬 수업이 시작되었습니다. 샤온 멤버로서 아래를 꼭 지켜 주세요.\n\n'+
 rules.map(function(r){return r[0]+'\n· '+r[1];}).join('\n\n')+
@@ -1144,7 +1144,7 @@ text:'[샤온잉글리쉬] '+name+' 님, 수업이 시작되었습니다. 샤온
 '② 일정 변경은 24시간 전까지 카카오톡 채널로\n'+
 '③ 샤온 내장 수업방만 사용 (외부 앱·강사 개인 연락처·직거래 금지)\n'+
 '④ 파닉스는 와우파닉스 종이책 권장, 수업 화면·자료 무단 저장·공유 금지\n'+
-'⑤ 레벨테스트 결과지 후 48시간 이내 미등록 시 재테스트 5,000원\n'+
+'⑤ 레벨테스트 결과지 후 7일 이내 미등록 시 재테스트 5,000원\n'+
 (teacher?'담당 강사: '+teacher+'\n':'')+(first?'첫 수업: '+first+' (KST)\n':'')+
 '수업방: '+SITE_URL+' → 내 강의실\n카톡 채널: '+KAKAO_CHAT_URL
 };

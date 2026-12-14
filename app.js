@@ -3469,8 +3469,8 @@
   function classroomScheduleHtml(leveltest) {
     const today = new Date();
     const q = L('무슨 요일, 어느 시간이 좋으세요?', 'Which days and times work best for you?');
-    const notice = L('테스트 결과지는 이메일로 보내드립니다. (결과지 수령 후 48시간 이내 미등록 시 재신청은 유료 테스트 5,000원)',
-      'The level test result is sent by email. (If you do not enroll within 48 hours of receiving it, re-application requires a paid test — KRW 5,000.)');
+    const notice = L('테스트 결과지는 이메일로 보내드립니다. (결과지 수령 후 7일 이내 미등록 시 재신청은 유료 테스트 5,000원)',
+      'The level test result is sent by email. (If you do not enroll within 7 days of receiving it, re-application requires a paid test — KRW 5,000.)');
     return `<div class="cal-head">
         <strong>📅 ${L('스케줄 맞추기', 'Plan the schedule together')}</strong>
         <button type="button" class="cal-x" id="room-cal-close" aria-label="${L('닫기', 'Close')}">✕</button>
@@ -5779,7 +5779,7 @@
       <ul class="tp-lt-steps">
         <li><b>1. ${L('연령별 질문지', 'Age-band questions')}</b>${L('📁 수업 자료의 ‘Free Level Test Guide & Question Bank (10–15 min)’에서 학생 나이에 맞는 질문과 체크 포인트를 열어 쓰세요. (유아 5~7 · 초등 1~3 · 4~6 · 중등 · 고등 · 성인)', 'Open “Free Level Test Guide & Question Bank (10–15 min)” in 📁 Teaching materials and use the band for the student’s age (Pre-K 5–7 · Grades 1–3 · 4–6 · Middle · High · Adult).')}</li>
         <li><b>2. ${L('마칠 때 꼭 확인', 'Before you say goodbye')}</b>${L('희망 시작일 · 주당 횟수(2·3·5회)와 수업 길이(30·50분) · 선호 요일·시간대 1·2순위(KST)를 확인하고 [✅ 시간 확정]으로 바로 잡아 주세요.', 'Agree the start date, classes per week (2/3/5) and length (30/50 min), and the first and second choice of days and times (KST), then lock it in with [✅ Confirm time].')}</li>
-        <li><b>3. ${L('통화 후 15분 안에 결과지', 'Result within 15 minutes')}</b>${L('[📝 결과지 작성 및 전송]에서 영역별 평가·추천 과정·수업시간·확정 요일·시작 시간을 골라 보내 주세요. 학생은 결과지를 받은 뒤 48시간 안에 결제합니다.', 'Send the result sheet ([📝 Write & send result]) with the areas, course, length, days and start time. The student enrols within 48 hours of receiving it.')}</li>
+        <li><b>3. ${L('통화 후 15분 안에 결과지', 'Result within 15 minutes')}</b>${L('[📝 결과지 작성 및 전송]에서 영역별 평가·추천 과정·수업시간·확정 요일·시작 시간을 골라 보내 주세요. 학생은 결과지를 받은 뒤 7일 안에 결제합니다.', 'Send the result sheet ([📝 Write & send result]) with the areas, course, length, days and start time. The student enrols within 7 days of receiving it.')}</li>
       </ul>
       <div class="tp-lt-actions">
         <button type="button" class="btn btn-primary btn-sm" data-open-teach-guide="free-level-test-guide" data-guide-lang="${isEn() ? 'en' : 'ko'}">🎓 ${L('레벨테스트 가이드 열기', 'Open the level test guide')}</button>
@@ -6735,9 +6735,9 @@
           'The test runs 10–15 minutes. At the end, open [📅 Schedule / calendar] in the classroom and go through it with the student: the start date, classes per week (2/3/5) and length (30/50 min), and the first and second choice of days and times (KST). Then lock in the first regular class on the spot wherever possible.')
       },
       {
-        t: L('3) 결과지 즉시 전송 — 48시간 내 결제 안내', '3) Send the result at once — payment within 48 hours'),
-        b: L('테스트 직후 [📝 결과지 작성 및 전송]에서 영역별 평가·추천 과정·추천 수업시간·한줄 코멘트를 골라 보내 주세요. 학생은 결과지를 받은 뒤 48시간 이내에 결제해야 하고, 그 뒤 다시 신청하면 유료 테스트(5,000원)가 붙습니다.',
-          'Right after the test, press [📝 Write & send result] and send the area scores, recommended course, class length and one-line comment. The student must enrol within 48 hours of receiving it; a later re-application carries a paid test fee (KRW 5,000).')
+        t: L('3) 결과지 즉시 전송 — 7일 내 결제 안내', '3) Send the result at once — payment within 7 days'),
+        b: L('테스트 직후 [📝 결과지 작성 및 전송]에서 영역별 평가·추천 과정·추천 수업시간·한줄 코멘트를 골라 보내 주세요. 학생은 결과지를 받은 뒤 7일 이내에 결제해야 하고, 그 뒤 다시 신청하면 유료 테스트(5,000원)가 붙습니다.',
+          'Right after the test, press [📝 Write & send result] and send the area scores, recommended course, class length and one-line comment. The student must enrol within 7 days of receiving it; a later re-application carries a paid test fee (KRW 5,000).')
       },
       {
         t: L('4) 수업 5분 전 입장 · 학생 노쇼 기준', '4) Join 5 minutes early · student no-show rule'),
@@ -6786,7 +6786,7 @@
       <ol>
         ${steps.map(s => `<li><b>${esc(s.t)}</b><p>${esc(s.b)}</p></li>`).join('')}
       </ol>
-      <p class="tp-manual-note">${L('※ 결과지 전송 후 48시간 이내 미등록 시 재신청은 유료 테스트(5,000원)로 진행됩니다.', '※ If you do not enroll within 48 hours after receiving your level test result, re-application requires a paid test (KRW 5,000).')}</p>
+      <p class="tp-manual-note">${L('※ 결과지 전송 후 7일 이내 미등록 시 재신청은 유료 테스트(5,000원)로 진행됩니다.', '※ If you do not enroll within 7 days after receiving your level test result, re-application requires a paid test (KRW 5,000).')}</p>
     </div>`;
   }
 
@@ -8278,7 +8278,7 @@
         '② 일정 변경은 24시간 전까지 카카오톡 채널로\n' +
         '③ 샤온 내장 수업방만 사용 (외부 앱·강사 개인 연락처·직거래 금지)\n' +
         '④ 파닉스는 와우파닉스 종이책 권장, 수업 화면·자료 무단 저장·공유 금지\n' +
-        '⑤ 레벨테스트 결과지 후 48시간 이내 미등록 시 재테스트 5,000원\n' +
+        '⑤ 레벨테스트 결과지 후 7일 이내 미등록 시 재테스트 5,000원\n' +
         '⑥ 수업 요일·시간은 1개월(4주) 고정 — 다음 달 시간표는 매월 마지막 주에 상의해 조정\n' +
         `담당 강사: ${teacherName(e)}\n` + first +
         '수업방: https://shaonenglish.github.io/shaon-english/ → 내 강의실\n' +
@@ -8888,7 +8888,7 @@
           </div>
         </div>
         <div class="field full" style="margin-top:14px"><label>${L('하고 싶은 말', 'Anything you would like to add')}</label><textarea id="lt-note" placeholder="${L('예) 서술형을 어려워해요. 문장 쓰는 걸 같이 봐 주세요.', 'e.g. I can read Hangul but I freeze when speaking.')}">${esc(preset.note || '')}</textarea></div>
-        <p class="lt-48h">${L('※ 결과지 전송 후 48시간 이내 미등록 시 재신청은 유료 테스트(5,000원)로 진행됩니다.', '※ If you do not enroll within 48 hours after receiving your level test result, re-application requires a paid test (KRW 5,000).')}</p>
+        <p class="lt-48h">${L('※ 결과지 전송 후 7일 이내 미등록 시 재신청은 유료 테스트(5,000원)로 진행됩니다.', '※ If you do not enroll within 7 days after receiving your level test result, re-application requires a paid test (KRW 5,000).')}</p>
         <div class="modal-foot" style="margin-top:4px">
           <button type="button" class="btn btn-line" data-close>${L('취소', 'Cancel')}</button>
           <button type="submit" class="btn btn-primary" ${(!fixedTarget && trackClosed(curType, curSubject)) ? 'disabled' : ''}>${L('신청하기', 'Send request')}</button>
@@ -9778,7 +9778,7 @@
           <div class="field full"><label>${L('강사 한줄 코멘트', 'One-line comment')}</label>
             <input data-rpt-comment type="text" maxlength="300" value="${esc(rep.comment || '')}" placeholder="${L('예) 발음이 또렷해요. 문장 끝까지 말하는 연습을 하면 좋겠습니다.', 'e.g. Clear pronunciation — let us practise finishing whole sentences.')}" /></div>
         </div>
-        <p class="lt-48h">${L('※ 결과지 전송 후 48시간 이내 미등록 시 재신청은 유료 테스트(5,000원)로 진행됩니다.', '※ If you do not enroll within 48 hours after receiving your level test result, re-application requires a paid test (KRW 5,000).')}</p>
+        <p class="lt-48h">${L('※ 결과지 전송 후 7일 이내 미등록 시 재신청은 유료 테스트(5,000원)로 진행됩니다.', '※ If you do not enroll within 7 days after receiving your level test result, re-application requires a paid test (KRW 5,000).')}</p>
         <div class="modal-foot" style="margin-top:6px">
           <button type="button" class="btn btn-line" data-close>${L('닫기', 'Close')}</button>
           <button type="submit" class="btn btn-primary">✉️ ${L('결과지 이메일 전송', 'Send the result by email')}</button>
@@ -10691,6 +10691,24 @@
         ev.preventDefault();
         const v = String(copyAny.dataset.copyText || '');
         copyText(v).then(ok => toast(ok ? L(`${v} 복사했습니다.`, `Copied ${v}.`) : v, ok ? 'ok' : 'err'));
+        return;
+      }
+      /* 수강권·요금 영역의 ‘계좌번호 복사’ — config.js 의 계좌를 그대로 복사합니다. */
+      const copyAcct = ev.target.closest('[data-copy-account]');
+      if (copyAcct) {
+        ev.preventDefault();
+        const acct = String((CFG.bank && CFG.bank.account) || '');
+        const doneMsg = L(`${CFG.bank.bank} ${acct} (예금주 ${CFG.bank.holder}) 계좌번호를 복사했습니다.`,
+          `${CFG.bank.bankEn} ${acct} (holder ${CFG.bank.holderEn}) — account number copied.`);
+        const label = $('[data-copy-label]', copyAcct);
+        const prevLabel = label ? label.textContent : '';
+        copyText(acct).then(ok => {
+          toast(ok ? doneMsg : L(`계좌번호 ${acct}`, `Account ${acct}`), ok ? 'ok' : 'err');
+          if (!ok || !label) return;
+          label.textContent = L('복사됨', 'Copied');
+          copyAcct.classList.add('is-copied');
+          setTimeout(() => { label.textContent = prevLabel; copyAcct.classList.remove('is-copied'); }, 1700);
+        });
         return;
       }
       const copyKakao = ev.target.closest('[data-copy-kakao]');
