@@ -1298,6 +1298,12 @@
     step: 1, subjectId: 'conv', subjectIds: ['conv'], subjectCustom: '', minutes: CFG.rules.lessonMinutes,
     weekly: 2, months: 1, teacherType: CFG.defaultTeacherType, prefs: emptyPrefs(), student: {}
   };
+  /* 당근 쿠폰 — 당근 동네생활에서 받은 코드를 수강 신청 화면에 넣으면 1,000원 할인 (2026-12-14 대표님 지시).
+     코드는 대소문자·띄어쓰기를 무시하고 알아봅니다(DAANGN1000 / 당근1000). 서버(api.src.js)도 같은 코드를 검증합니다. */
+  const COUPON_CODES = ['DAANGN1000', '당근1000'];
+  const COUPON_AMOUNT = 1000;
+  function couponKey(v) { return String(v || '').replace(/\s+/g, '').toUpperCase(); }
+  function isCouponCode(v) { return COUPON_CODES.indexOf(couponKey(v)) >= 0; }
   function resetApply() {
     applyState.step = 1;
     applyState.subjectIds = ['conv'];
@@ -1310,6 +1316,9 @@
     applyState.done = false;
     applyState.useCoupon = false;
     applyState.usedCouponId = '';
+    applyState.couponCode = '';
+    applyState.couponInput = '';
+    applyState.couponError = '';
   }
 
   /* 수강 신청에서 쓸 수 있는 1,000원 할인 쿠폰 (로그인한 수강생 기준) */
@@ -1319,12 +1328,93 @@
     if (!e) return [];
     return unusedCouponsOf(e).filter(c => Number(c.amount) > 0);
   }
-  function applyDiscount() {
+  /* 할인 전 정가 */
+  function applyBasePrice() {
+    return priceFor(applyState.weekly, applyState.months, applyState.minutes, applyState.teacherType);
+  }
+  /* 보유 쿠폰(강사 당일취소 보상 쿠폰) 할인 */
+  function applyOwnDiscount() {
     if (!applyState.useCoupon) return 0;
     return applyCoupons().reduce((n, c) => n + Number(c.amount || 0), 0);
   }
+  /* 쿠폰 코드(당근 1,000원) 할인 — 코드를 적용했을 때만 */
+  function applyCodeDiscount() {
+    return applyState.couponCode ? Math.min(COUPON_AMOUNT, applyBasePrice()) : 0;
+  }
+  function applyDiscount() {
+    return Math.min(applyBasePrice(), applyOwnDiscount() + applyCodeDiscount());
+  }
   function applyTotal() {
-    return Math.max(0, priceFor(applyState.weekly, applyState.months, applyState.minutes, applyState.teacherType) - applyDiscount());
+    return Math.max(0, applyBasePrice() - applyDiscount());
+  }
+  /* 쿠폰 코드 입력 칸 — 적용 전에는 입력 상자와 [적용], 적용 뒤에는 [해제]를 보여 줍니다.
+     · suffix '' : 요약 상자(데스크톱) / '-m' : 휴대폰용 3단계 입금 안내(요약 상자가 숨는 화면) */
+  function couponBoxHTML(suffix) {
+    const sfx = suffix || '';
+    const applied = applyState.couponCode;
+    const msg = applyState.couponError
+      ? `<p class="coupon-msg err">${esc(applyState.couponError)}</p>`
+      : applied
+        ? `<p class="coupon-msg ok">✓ ${L(`쿠폰이 적용되었습니다 — ${won(COUPON_AMOUNT)} 할인`, `Coupon applied — ${won(COUPON_AMOUNT)} off`)}</p>`
+        : `<p class="coupon-msg">${L('당근에서 받은 1,000원 쿠폰 코드를 넣어 주세요.', 'Enter the ₩1,000 coupon code you got on Daangn.')}</p>`;
+    return `<div class="coupon-code-box">
+      <label for="f-coupon-code${sfx}">🎟️ ${L('쿠폰 코드', 'Coupon code')}</label>
+      <div class="coupon-code-row">
+        <input id="f-coupon-code${sfx}" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="${L('예) DAANGN1000', 'e.g. DAANGN1000')}" value="${esc(applied || applyState.couponInput || '')}" />
+        ${applied
+          ? `<button type="button" class="btn btn-line btn-sm" id="coupon-clear${sfx}">${L('해제', 'Remove')}</button>`
+          : `<button type="button" class="btn btn-primary btn-sm" id="coupon-apply${sfx}">${L('적용', 'Apply')}</button>`}
+      </div>
+      ${msg}
+    </div>`;
+  }
+  /* 쿠폰 적용·해제 뒤 화면을 다시 그립니다 — 1·2단계에서 입력 중이던 값을 잃지 않게 먼저 담아 둡니다. */
+  function afterCouponChange() {
+    const custom = $('#f-subject-custom');
+    if (custom) applyState.subjectCustom = custom.value.trim();
+    if (applyState.step === 2) collectStudent();
+    renderApply();
+  }
+  function submitCouponCode(suffix) {
+    const el = $('#f-coupon-code' + (suffix || ''));
+    const raw = el ? el.value : '';
+    applyState.couponInput = raw;
+    if (!couponKey(raw)) {
+      applyState.couponCode = '';
+      applyState.couponError = L('쿠폰 코드를 입력해 주세요.', 'Please enter a coupon code.');
+      afterCouponChange();
+      return;
+    }
+    if (!isCouponCode(raw)) {
+      applyState.couponCode = '';
+      applyState.couponError = L('사용할 수 없는 쿠폰 코드입니다 — 코드를 다시 확인해 주세요.', 'That coupon code is not valid — please check it.');
+      afterCouponChange();
+      return;
+    }
+    applyState.couponCode = couponKey(raw);
+    applyState.couponInput = '';
+    applyState.couponError = '';
+    afterCouponChange();
+    toast(L(`${won(COUPON_AMOUNT)} 쿠폰이 적용되었습니다.`, `${won(COUPON_AMOUNT)} coupon applied.`), 'ok');
+  }
+  function bindCouponBox(suffix) {
+    const sfx = suffix || '';
+    const applyBtn = $('#coupon-apply' + sfx);
+    if (applyBtn) applyBtn.addEventListener('click', () => submitCouponCode(sfx));
+    const clearBtn = $('#coupon-clear' + sfx);
+    if (clearBtn) clearBtn.addEventListener('click', () => {
+      applyState.couponCode = '';
+      applyState.couponInput = '';
+      applyState.couponError = '';
+      afterCouponChange();
+      toast(L('쿠폰을 해제했습니다.', 'Coupon removed.'));
+    });
+    const input = $('#f-coupon-code' + sfx);
+    if (input) {
+      input.addEventListener('keydown', ev => {
+        if (ev.key === 'Enter') { ev.preventDefault(); submitCouponCode(sfx); }
+      });
+    }
   }
   /* 수강 신청에서 고른 분야 이름들 — 여러 개면 ‘ · ’로 이어 보여 줍니다. */
   function applySubjectText() {
@@ -2142,7 +2232,10 @@
     const types = teacherTypesFor(applyState.subjectIds);
     if (!types.some(t => t.id === applyState.teacherType)) applyState.teacherType = types[0].id;
     const subjectName = applySubjectText();
+    const basePrice = applyBasePrice();
     const total = applyTotal();
+    const codeDiscount = applyCodeDiscount();
+    const ownDiscount = applyOwnDiscount();
     const discount = applyDiscount();
     const credits = creditsFor(applyState.weekly, applyState.months);
     const coupons = applyCoupons();
@@ -2181,9 +2274,12 @@
                 <div class="sum-row"><span>${L('기간', 'Term')}</span><span>${termLabel(CFG.termOptions.find(t => t.months === applyState.months) || CFG.termOptions[0])} ${discountPct(applyState.months) ? `(${discountPct(applyState.months)}% ${L('할인', 'off')})` : ''}</span></div>
                 <div class="sum-row"><span>${L('수업권', 'Credits')}</span><span>${L('총', 'Total')} ${credits}${L('회', ' classes')}</span></div>
                 <div class="sum-row"><span>${L('희망 시간', 'Preferred times')}</span><span>${prefRows(applyState.prefs).length ? prefRows(applyState.prefs).map(p => (isEn() ? `#${p.rank} ${weekdayLabel(p.weekday)} ${fmtTime(p.time)}` : `${p.rank}순위 ${fmtTime(p.time)}`)).join(' · ') : L('2단계에서 입력', 'entered in step 2')}</span></div>
-                ${discount ? `<div class="sum-row coupon-row"><span>${L('1,000원 할인 쿠폰', '₩1,000 discount coupon')}</span><span>-${won(discount)}</span></div>` : ''}
+                ${discount ? `<div class="sum-row"><span>${L('할인 전 금액', 'Before discount')}</span><span>${won(basePrice)}</span></div>` : ''}
+                ${codeDiscount ? `<div class="sum-row coupon-row"><span>🎟️ ${L('당근 쿠폰', 'Daangn coupon')} <b>${esc(applyState.couponCode)}</b></span><span>-${won(codeDiscount)}</span></div>` : ''}
+                ${ownDiscount ? `<div class="sum-row coupon-row"><span>${L('보유 쿠폰 할인', 'My coupon')}</span><span>-${won(ownDiscount)}</span></div>` : ''}
                 <div class="sum-row total"><span>${L('결제 금액', 'Total')}</span><span>${won(total)}</span></div>
-                ${coupons.length ? `<label class="check-line coupon-check"><input type="checkbox" id="apply-coupon" ${applyState.useCoupon ? 'checked' : ''} /><span><b>${L('보유 쿠폰 사용', 'Use my coupon')}</b> — ${coupons.length}${L('장', ' coupon(s)')} · ${won(Math.min(discount || coupons[0].amount, coupons.reduce((n, c) => n + Number(c.amount || 0), 0)))} ${L('할인', 'off')}</span></label>` : ''}
+                ${couponBoxHTML('')}
+                ${coupons.length ? `<label class="check-line coupon-check"><input type="checkbox" id="apply-coupon" ${applyState.useCoupon ? 'checked' : ''} /><span><b>${L('보유 쿠폰 사용', 'Use my coupon')}</b> — ${coupons.length}${L('장', ' coupon(s)')} · ${won(coupons.reduce((n, c) => n + Number(c.amount || 0), 0))} ${L('할인', 'off')}</span></label>` : ''}
                 <p class="sum-note">${esc(isEn() ? CFG.notes.priceEn : CFG.notes.price)}<br />${esc(isEn() ? CFG.notes.paymentEn : CFG.notes.payment)}</p>
               </div>
             </aside>
@@ -2193,7 +2289,9 @@
 
     renderApplyStep();
     const cp = $('#apply-coupon');
-    if (cp) cp.addEventListener('change', () => { applyState.useCoupon = cp.checked; renderApply(); });
+    if (cp) cp.addEventListener('change', () => { applyState.useCoupon = cp.checked; afterCouponChange(); });
+    /* 쿠폰 코드 입력·적용·해제 — 화면을 다시 그려도 입력 중인 수강생 정보가 남도록 2단계는 먼저 담습니다. */
+    bindCouponBox('');
   }
 
   function stepPill(n, label) {
@@ -2453,6 +2551,9 @@
     if (applyState.step === 3) {
       const total = applyTotal();
       const discount = applyDiscount();
+      const basePrice = applyBasePrice();
+      const codeDiscount = applyCodeDiscount();
+      const ownDiscount = applyOwnDiscount();
       const s = applyState.student;
       const subjectName = applySubjectText();
       main.innerHTML = `
@@ -2460,6 +2561,7 @@
           'After paying, you can change a class up to one day before it starts: My Classroom → Book a class, check the teacher’s available times and click another day and time.'))}
         <div class="panel panel-pad">
           <h2 style="font-size:17px;margin-bottom:14px">${L('계좌이체로 입금해 주세요', 'Please pay by bank transfer')}</h2>
+          <div class="coupon-mobile-only">${couponBoxHTML('-m')}</div>
           <div class="bank-box">
             <span class="bank-name">${esc(isEn() ? CFG.bank.bankEn : CFG.bank.bank)} · ${L('입금 계좌', 'account')}</span>
             <div class="bank-acct">${esc(CFG.bank.account)} <button type="button" class="copy-btn" id="copy-acct">${L('복사', 'Copy')}</button></div>
@@ -2481,7 +2583,9 @@
             <div class="sum-row"><span>${L('강사 유형', 'Teacher')}</span><b>${esc(typeName(teacherOf(applyState.teacherType)))}</b></div>
             <div class="sum-row"><span>${L('수업', 'Class')}</span><b>${isEn() ? `${applyState.minutes} min · ${applyState.weekly}×/week · ${applyState.months} mo` : `${applyState.minutes}분 · 주 ${applyState.weekly}회 · ${applyState.months}개월`}</b></div>
             ${prefRows(applyState.prefs).map(p => `<div class="sum-row"><span>${L('희망', 'Choice')} ${p.rank}${L('순위', '')}</span><b>${prefLabel(p)}</b></div>`).join('')}
-            ${discount ? `<div class="sum-row"><span>${L('1,000원 할인 쿠폰', '₩1,000 discount coupon')}</span><b style="color:var(--mint)">-${won(discount)}</b></div>` : ''}
+            ${discount ? `<div class="sum-row"><span>${L('할인 전 금액', 'Before discount')}</span><b>${won(basePrice)}</b></div>` : ''}
+            ${codeDiscount ? `<div class="sum-row"><span>🎟️ ${L('당근 쿠폰', 'Daangn coupon')} ${esc(applyState.couponCode)}</span><b style="color:var(--mint)">-${won(codeDiscount)}</b></div>` : ''}
+            ${ownDiscount ? `<div class="sum-row"><span>${L('보유 쿠폰 할인', 'My coupon')}</span><b style="color:var(--mint)">-${won(ownDiscount)}</b></div>` : ''}
             <div class="sum-row"><span>${L('입금 금액', 'Amount')}</span><b style="color:var(--brand-d)">${won(total)}</b></div>
           </div>
           <p class="note-line">${L('입금 후 신청을 완료해 주세요. 신청만 하고 입금하지 않은 경우 3일 뒤 자동으로 정리됩니다.',
@@ -2500,6 +2604,8 @@
         setTimeout(() => { copyBtn.textContent = L('복사', 'Copy'); }, 1800);
       });
       $('#apply-submit').addEventListener('click', submitApplication);
+      /* 휴대폰에서는 요약 상자(데스크톱 aside)가 숨겨지므로 위 입금 안내에 둔 쿠폰 칸을 씁니다. */
+      bindCouponBox('-m');
     }
   }
 
@@ -2572,6 +2678,10 @@
     const subjectId = subjectIds[0] || 'conv';
     const usableCoupons = applyState.useCoupon ? applyCoupons() : [];
     const couponDiscount = usableCoupons.reduce((n, c) => n + Number(c.amount || 0), 0);
+    /* 쿠폰 코드(당근 1,000원) — 적용된 경우에만 금액과 코드를 함께 남깁니다. */
+    const priceBase = applyBasePrice();
+    const couponCode = applyState.couponCode || '';
+    const codeDiscount = couponCode ? Math.min(COUPON_AMOUNT, priceBase) : 0;
     const assignedTeacher = teacherPicker(applyState.teacherType);
     const e = {
       id: uid('en'),
@@ -2589,7 +2699,10 @@
       prefs: prefRows(applyState.prefs).map(p => ({ weekday: Number(p.weekday), time: p.time })),
       student: { ...s },
       fixed: null,
-      totalPrice: Math.max(0, priceFor(applyState.weekly, applyState.months, applyState.minutes, applyState.teacherType) - couponDiscount),
+      priceBase,
+      totalPrice: Math.max(0, priceBase - couponDiscount - codeDiscount),
+      couponCode,
+      codeDiscount,
       couponDiscount,
       couponsUsed: usableCoupons.map(c => c.id),
       status: 'pending',
@@ -2603,7 +2716,7 @@
     };
     usableCoupons.forEach(c => { c.usedAt = new Date().toISOString(); c.usedOn = e.code; c.usedAmount = Number(c.amount || 0); });
     state.enrollments.push(e);
-    log(`${s.name} 님 수강 신청 접수 (입금 대기 · ${e.code} · ${subjectName} ${e.minutes}분 · ${e.teacherTypeName})${couponDiscount ? ` · 1,000원 쿠폰 ${usableCoupons.length}장 사용(-${couponDiscount}원)` : ''}`);
+    log(`${s.name} 님 수강 신청 접수 (입금 대기 · ${e.code} · ${subjectName} ${e.minutes}분 · ${e.teacherTypeName})${couponDiscount ? ` · 1,000원 쿠폰 ${usableCoupons.length}장 사용(-${couponDiscount}원)` : ''}${codeDiscount ? ` · ${couponCode} 쿠폰(-${codeDiscount}원)` : ''}`);
     save();
     lastApply = e;
     applyState.done = true;
@@ -2631,7 +2744,9 @@
               <div class="sum-row"><span>${L('수업', 'Class')}</span><b>${esc(subjectText(e))} · ${isEn() ? `${minutesOf(e)} min · ${e.weekly}×/week · ${e.months} mo` : `${minutesOf(e)}분 · 주 ${e.weekly}회 · ${e.months}개월`}</b></div>
               <div class="sum-row"><span>${L('강사 유형', 'Teacher')}</span><b>${esc(teacherName(e))}</b></div>
               ${prefRows(e.prefs).map(p => `<div class="sum-row"><span>${L('희망', 'Choice')} ${p.rank}${L('순위', '')}</span><b>${prefLabel(p)}</b></div>`).join('')}
-              ${e.couponDiscount ? `<div class="sum-row"><span>${L('1,000원 할인 쿠폰', '₩1,000 discount coupon')}</span><b style="color:var(--mint)">-${won(e.couponDiscount)}</b></div>` : ''}
+              ${(e.codeDiscount || e.couponDiscount) ? `<div class="sum-row"><span>${L('할인 전 금액', 'Before discount')}</span><b>${won(e.priceBase || (e.totalPrice + (e.codeDiscount || 0) + (e.couponDiscount || 0)))}</b></div>` : ''}
+              ${e.codeDiscount ? `<div class="sum-row"><span>🎟️ ${L('당근 쿠폰', 'Daangn coupon')} ${esc(e.couponCode || '')}</span><b style="color:var(--mint)">-${won(e.codeDiscount)}</b></div>` : ''}
+              ${e.couponDiscount ? `<div class="sum-row"><span>${L('보유 쿠폰 할인', 'My coupon')}</span><b style="color:var(--mint)">-${won(e.couponDiscount)}</b></div>` : ''}
               <div class="sum-row"><span>${L('입금 금액', 'Amount')}</span><b style="color:var(--brand-d)">${won(e.totalPrice)}</b></div>
               <div class="sum-row"><span>${L('계좌', 'Account')}</span><b>${esc(isEn() ? CFG.bank.bankEn : CFG.bank.bank)} ${esc(CFG.bank.account)}</b></div>
               <div class="sum-row"><span>${L('상태', 'Status')}</span><b><span class="badge badge-yellow">${L('입금 대기', 'Awaiting payment')}</span></b></div>
@@ -9523,6 +9638,10 @@
       weekly: e.weekly,
       months: e.months,
       price: e.totalPrice,
+      priceBase: e.priceBase || '',
+      couponCode: e.couponCode || '',
+      couponDiscount: e.codeDiscount || 0,
+      ownCouponDiscount: e.couponDiscount || 0,
       note: e.student.note || ''
     };
     try {
@@ -10130,6 +10249,7 @@
               <div>
                 <b>${esc(b.studentName)}</b> <span class="sub">${esc(b.studentContact)} · ${esc(b.subject || b.program)} · ${b.duration}분 · ${esc(tt)}</span>
                 <span class="sub" style="display:block">희망 ${(b.prefs || []).map(p => `${CFG.weekdays.find(w => w.value === Number(p.weekday)) ? CFG.weekdays.find(w => w.value === Number(p.weekday)).label : p.weekday} ${p.time}`).join(' / ')} (KST)</span>
+                ${b.price ? `<span class="sub" style="display:block">💳 ${won(b.price)}${b.couponCode ? ` · 🎟️ ${esc(b.couponCode)} (-${won(b.couponDiscount || 0)})` : ''}${b.ownCouponDiscount ? ` · ${L('보유 쿠폰', 'my coupon')} (-${won(b.ownCouponDiscount)})` : ''}</span>` : ''}
               </div>
               <div>${b.status === 'waiting' ? '<span class="badge badge-yellow">매칭 대기</span>' : `<span class="badge badge-mint">${esc(b.matchedTeacherName)}</span>`}<span class="sub" style="display:block">${esc(b.days || '')} ${esc(b.time || '')}</span></div>
               <div class="sub">${esc(b.roomName || '-')}</div>

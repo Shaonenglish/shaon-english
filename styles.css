@@ -936,6 +936,21 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px;min-width:720px}
 /* 수강 신청 — 쿠폰 사용 */
 .coupon-check{margin-top:10px;border:1.5px dashed #ffcdbf;background:#fff8f5;border-radius:10px;padding:10px 12px;font-size:12.5px}
 .sum-row.coupon-row span:last-child{color:var(--mint);font-weight:800}
+.sum-row.coupon-row b{font-weight:800;letter-spacing:.02em}
+
+/* 수강 신청 — 쿠폰 코드 입력 */
+.coupon-code-box{margin-top:12px;border:1.5px dashed #cfe0f5;background:#f4f8fe;border-radius:10px;padding:10px 12px}
+.coupon-code-box label{display:block;font-size:12.5px;font-weight:800;color:#1d4f91;margin-bottom:6px}
+.coupon-code-row{display:flex;gap:6px;align-items:center}
+.coupon-code-row input{flex:1;min-width:0;padding:8px 10px;border:1px solid #c9d7ea;border-radius:8px;font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;background:#fff;color:var(--ink)}
+.coupon-code-row input::placeholder{text-transform:none;color:#9aa8bd;font-weight:600;letter-spacing:0}
+.coupon-code-row .btn{flex-shrink:0;white-space:nowrap}
+.coupon-msg{margin:6px 0 0;font-size:11.5px;color:var(--muted);line-height:1.45}
+.coupon-msg.ok{color:#0a8d78;font-weight:800}
+.coupon-msg.err{color:#cf3b3b;font-weight:800}
+/* 휴대폰(≤720px)에서는 요약 상자를 숨기므로 입금 안내 안에 같은 쿠폰 칸을 보여 줍니다. */
+.coupon-mobile-only{display:none}
+@media (max-width:720px){ .coupon-mobile-only{display:block;margin-bottom:14px} }
 
 /* 수강 신청 — 강사 가능 시간 표시 */
 .pref-avail{font-size:11.5px;font-weight:800;white-space:nowrap;color:var(--muted)}

@@ -35,7 +35,25 @@ var PROP_SS_ID = 'SS_ID';
 var PROP_ADMIN_PIN = 'ADMIN_PIN';     // 관리자 비밀번호를 담는 속성 이름
 var PROP_INVITE = 'INVITE_CODE';       // 지인 강사가 스스로 등록할 때 쓰는 초대코드
 var ROOM_PREFIX = 'shaon';
-var VERSION = '2026-12-14-live-19';
+var VERSION = '2026-12-14-live-20';
+/* 수강료 표 — config.js 의 teacherTypes.rate · termOptions · rules.monthlyWeeks 와 같은 값입니다.
+   서버에서도 같은 금액을 계산해 쿠폰 할인을 검증합니다(클라이언트가 보낸 금액을 그대로 믿지 않음).
+   config.js 의 단가·기간 할인을 고치면 이 표도 함께 고쳐 주세요. */
+var RATE_TABLE_ = { ph: { 30: 8000, 50: 12000 }, kr: { 30: 13000, 50: 25000 } };
+var TERM_DISCOUNT_ = { 1: 0, 3: 0.05, 6: 0.1 };
+var MONTHLY_WEEKS_ = 4;
+/* 당근 쿠폰(2026-12-14 대표님 지시) — 수강 신청 화면의 쿠폰 코드 입력 칸과 같은 코드입니다.
+   대소문자·띄어쓰기를 무시하고 DAANGN1000 / 당근1000 을 1,000원 할인으로 인정합니다. */
+var COUPON_CODES_ = ['DAANGN1000', '당근1000'];
+var COUPON_AMOUNT_ = 1000;
+function couponKey_(v) { return String(v == null ? '' : v).replace(/\s+/g, '').toUpperCase(); }
+function couponOf_(v) { var k = couponKey_(v); return COUPON_CODES_.indexOf(k) >= 0 ? k : ''; }
+function priceOf_(weekly, months, minutes, teacherType) {
+  var rate = ((RATE_TABLE_[String(teacherType || '')] || {})[Number(minutes)]) || 0;
+  var w = Number(weekly) || 0, m = Number(months) || 0;
+  if (!rate || !w || !m) return 0;
+  return Math.round(rate * w * MONTHLY_WEEKS_ * m * (1 - (TERM_DISCOUNT_[m] || 0)) / 100) * 100;
+}
 /* 무료 레벨테스트 신청 알림 메일 받는 곳 — 대표님 지시(2026-12-12) */
 var LEVELTEST_NOTIFY_TO = '4tutors2@gmail.com';
 /* 새 강사 등록(승인 대기) 알림·승인 안내 메일 — 대표님 지시(2026-12-13) */
@@ -82,7 +100,10 @@ var SHEETS = {
   Bookings: [
     'bookingId', 'studentName', 'studentContact', 'studentPin', 'program', 'duration', 'days', 'time',
     'teacherType', 'matchedTeacherId', 'matchedTeacherName', 'roomName', 'roomSecret', 'status', 'createdAt',
-    'subject', 'studentAge', 'prefs', 'weekly', 'months', 'price', 'matchedAt', 'note', 'updatedAt'
+    'subject', 'studentAge', 'prefs', 'weekly', 'months', 'price', 'matchedAt', 'note', 'updatedAt',
+    /* 쿠폰 — priceBase 할인 전 정가 / couponCode 사용한 쿠폰 코드(당근 1,000원)
+       couponDiscount 코드 할인액 / ownCouponDiscount 보유 쿠폰(강사 당일취소 보상) 할인액 */
+    'priceBase', 'couponCode', 'couponDiscount', 'ownCouponDiscount'
   ],
   LevelTests: [
     'testId', 'name', 'contact', 'preferredTime', 'program', 'matchedTeacherId', 'matchedTeacherName',
@@ -689,6 +710,11 @@ function publicBooking_(b) {
     status: b.status,
     createdAt: b.createdAt,
     prefs: parsePrefs_(b.prefs),
+    price: b.price === '' || b.price == null ? '' : Number(b.price),
+    priceBase: b.priceBase ? Number(b.priceBase) : '',
+    couponCode: b.couponCode || '',
+    couponDiscount: Number(b.couponDiscount) || 0,
+    ownCouponDiscount: Number(b.ownCouponDiscount) || 0,
     note: b.note || ''
   };
 }
@@ -747,6 +773,16 @@ function submitBooking_(p) {
     var teacher = match ? match.teacher : null;
     var pref = match ? match.pref : (prefs[0] || {});
 
+    /* 금액·쿠폰은 서버에서 다시 계산합니다 — 코드가 맞을 때만 1,000원을 빼고, 최소 0원 밑으로
+       내려가지 않게 합니다. 화면이 보낸 price 는 참고용으로만 쓰고 저장은 서버 계산값으로 합니다. */
+    var basePrice = priceOf_(p.weekly, p.months, minutes, p.teacherType);
+    if (!basePrice) basePrice = Number(p.priceBase) > 0 ? Number(p.priceBase) : (Number(p.price) || 0);
+    var couponCode = couponOf_(p.couponCode);
+    var codeDiscount = couponCode ? Math.min(COUPON_AMOUNT_, basePrice) : 0;
+    var ownDiscount = Math.max(0, Number(p.ownCouponDiscount) || 0);
+    if (ownDiscount > basePrice - codeDiscount) ownDiscount = Math.max(0, basePrice - codeDiscount);
+    var payPrice = Math.max(0, basePrice - codeDiscount - ownDiscount);
+
     var row = {
       bookingId: bookingId,
       studentName: name,
@@ -768,7 +804,11 @@ function submitBooking_(p) {
       prefs: JSON.stringify(prefs),
       weekly: p.weekly || '',
       months: p.months || '',
-      price: p.price || '',
+      price: payPrice,
+      priceBase: basePrice,
+      couponCode: couponCode,
+      couponDiscount: codeDiscount,
+      ownCouponDiscount: ownDiscount,
       matchedAt: teacher ? nowIso_() : '',
       note: String(p.note || '').slice(0, 500),
       updatedAt: nowIso_()
@@ -2275,6 +2315,10 @@ function adminState_(p) {
     o.studentPin = b.studentPin;
     o.prefs = parsePrefs_(b.prefs);
     o.weekly = b.weekly; o.months = b.months; o.price = b.price;
+    o.priceBase = b.priceBase || '';
+    o.couponCode = b.couponCode || '';
+    o.couponDiscount = Number(b.couponDiscount) || 0;
+    o.ownCouponDiscount = Number(b.ownCouponDiscount) || 0;
     o.matchedAt = b.matchedAt || '';
     return o;
   }).sort(function (a, b) { return String(b.createdAt) < String(a.createdAt) ? -1 : 1; });
