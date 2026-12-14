@@ -32,7 +32,7 @@ var PROP_INVITE = 'INVITE_CODE';       // 지인 강사가 스스로 등록할 �
 var DEFAULT_INVITE_CODE = 'SHAON1900';
 var ADMIN_PIN = '1900';          // 관리자 비밀번호 (config.js 의 adminPin 과 같게 유지)
 var ROOM_PREFIX = 'shaon';
-var VERSION = '2026-12-14-live-15';
+var VERSION = '2026-12-14-live-16';
 /* 무료 레벨테스트 신청 알림 메일 받는 곳 — 대표님 지시(2026-12-12) */
 var LEVELTEST_NOTIFY_TO = '4tutors2@gmail.com';
 /* 새 강사 등록(승인 대기) 알림·승인 안내 메일 — 대표님 지시(2026-12-13) */
@@ -104,6 +104,8 @@ var SHEETS = {
 
 var ACTIVE_STATUS = { matched: 1, confirmed: 1, active: 1 };
 var DAY_LABEL = { 1: '월', 2: '화', 3: '수', 4: '목', 5: '금', 6: '토', 0: '일' };
+/* 강사에게 가는 영문 메일에 쓰는 요일 이름 */
+var DAY_LABEL_EN = { 1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri', 6: 'Sat', 0: 'Sun' };
 /* 요일 값이 실제로 골라졌는지 — 일요일은 0이라 거짓으로 판정되므로 따로 봅니다. */
 function hasDay_(v) { return v !== '' && v !== null && v !== undefined && !isNaN(Number(v)); }
 function dayLabel_(v) { return hasDay_(v) ? (DAY_LABEL[Number(v)] || '') : ''; }
@@ -881,6 +883,66 @@ function levelTestMail_(row, prefs, opt) {
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* 강사에게 가는 레벨테스트 신청 알림 메일 (영문)                      */
+/*   · 학생이 신청해 강사가 배정되면 그 강사에게 즉시 영문으로 알립니다. */
+/*   · 개인정보 보호: 학생 연락처·이메일은 넣지 않습니다.              */
+/*     (학생 이름 · 희망 분야 · 희망 시간(KST) · 메모만)               */
+/*   · 이 함수는 절대 throw 하지 않습니다(신청 저장을 막지 않기 위해).  */
+/* ------------------------------------------------------------------ */
+var PROGRAM_NAMES_EN_ = {
+  'conv': 'Daily conversation', 'reading': 'Reading', 'grammar': 'Grammar', 'phonics': 'Phonics',
+  'ko-hangul': 'Korean – Hangul basics', 'ko-conv': 'Korean – Conversation',
+  'ko-grammar': 'Korean – Grammar & reading', 'etc': 'Other'
+};
+
+function teacherLevelTestNotifyMail_(row, prefs, teacher) {
+  try {
+    var to = emailOk_(teacher && teacher.email);
+    if (!to) return { sent: false, reason: 'no_email' };
+    var teacherName = String((teacher && teacher.name) || '').trim();
+    var studentName = String(row.name || '').trim() || 'A student';
+    var programName = PROGRAM_NAMES_EN_[String(row.program || '')] || String(row.program || '').trim() || 'Not specified';
+    /* 1·2·3순위 — 요일·시간만 English 로 적고 한국 시간임을 분명히 합니다. */
+    var slots = (prefs || []).map(function (p) {
+      if (!p || !hasDay_(p.weekday) || !p.time) return '';
+      return (DAY_LABEL_EN[Number(p.weekday)] || '') + ' ' + String(p.time) + ' (KST)';
+    }).filter(function (x) { return !!x; });
+    var note = String(row.note || '').trim().slice(0, 500);
+    var subject = '[ShaOn English] New Free Level Test Request — Please confirm within 6 hours';
+    var ask = 'Please log in to the Teacher Portal and confirm the time in [Standby & matches] within 6 hours.';
+    var portalUrl = SITE_URL + '#/teacher';
+
+    var rows = [['Student', studentName], ['Subject', programName]];
+    if (slots.length) {
+      slots.forEach(function (s, i) { rows.push(['Preferred time ' + (i + 1), s]); });
+    } else {
+      rows.push(['Preferred time', 'To be arranged with the student']);
+    }
+    rows.push(['Note', note || '(none)']);
+
+    var text = subject + '\n\n' +
+      (teacherName ? ('Hello, ' + teacherName + '.') : 'Hello.') + '\n\n' +
+      'A student has booked a free level test with you.\n\n' +
+      rows.map(function (r) { return '· ' + r[0] + ': ' + r[1]; }).join('\n') +
+      '\n\n' + ask + '\nTeacher Portal: ' + portalUrl + '\n\n' + BRAND.en + ' · ' + BRAND.ko;
+
+    var bodyHtml = '<p style="margin:0 0 10px">' + (teacherName ? ('Hello, <b>' + esc_(teacherName) + '</b>.') : 'Hello.') + '</p>' +
+      '<p style="margin:0 0 14px;color:#41506b">A student has booked a <b>free level test</b> with you.</p>' +
+      '<table style="width:100%;border-collapse:collapse;font-size:14px">' +
+      rows.map(function (r) {
+        return '<tr><th style="' + TH + ';vertical-align:top;border-bottom:1px solid #eef2f8">' +
+          esc_(r[0]) + '</th><td style="padding:7px 0;color:#1c2740;border-bottom:1px solid #eef2f8">' +
+          esc_(r[1]).split('\n').join('<br />') + '</td></tr>';
+      }).join('') + '</table>' +
+      '<div style="margin:16px 0 0;background:#fff8e8;border:1px solid #f0dfb6;border-radius:12px;padding:13px 15px;color:#8a6410;line-height:1.6">' +
+      esc_(ask) + '</div>';
+    return sendNoticeMail_(to, subject, text, bodyHtml, 'Open Teacher Portal', '', portalUrl);
+  } catch (err) {
+    return { sent: false, reason: 'mail', error: String((err && err.message) || err) };
+  }
+}
+
 /* 관리자 — 알림 메일이 실제로 나가는지 시험 발송합니다. */
 function adminTestNotify_(p) {
   if (!checkAdmin_(p)) return { ok: false, error: 'admin_pin' };
@@ -1370,6 +1432,17 @@ function submitLevelTest_(p) {
     } catch (err) {
       notify = { sent: false, reason: 'error', error: String((err && err.message) || err) };
     }
+    /* 배정된 강사에게도 즉시 영문 알림 — 6시간 안에 [대기·매칭]에서 시간을 확정하도록.
+       학생 연락처·이메일은 넣지 않고 이름·분야·희망 시간(KST)·메모만 보냅니다.
+       메일 실패는 신청 저장에 영향을 주지 않습니다. */
+    var notifyTeacher = null;
+    if (teacher) {
+      try {
+        notifyTeacher = teacherLevelTestNotifyMail_(row, prefs, teacher);
+      } catch (err2) {
+        notifyTeacher = { sent: false, reason: 'error', error: String((err2 && err2.message) || err2) };
+      }
+    }
     refreshCounts_();
 
     var saved = publicTest_(row);
@@ -1380,6 +1453,7 @@ function submitLevelTest_(p) {
       levelTest: saved,
       matched: !!teacher,
       notify: notify,
+      notifyTeacher: notifyTeacher,
       message: teacher
         ? teacher.name + ' 강사님이 배정되었습니다.'
         : '조건에 맞는 대기 강사가 없어 매칭 대기로 접수되었습니다.'

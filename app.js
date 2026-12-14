@@ -5720,8 +5720,8 @@
       <span class="tp-principle-ico" aria-hidden="true">✓</span>
       <div>
         <strong>${L('학생들과의 약속이 수업의 기본원칙입니다.', 'Keeping your promise with students is the basic principle of every lesson.')}</strong>
-        <span>${L('수업 시간 엄수 · 하루 전까지 변경 안내 · 수업 후 2줄 코멘트 남기기', 'Be on time · give a day’s notice for changes · leave a two-line note after class')}</span>
-        <span class="tp-principle-rules">${L('· 정산: 매월 1일~말일 완료 수업 → 다음 달 5일 송금', '· Pay: classes completed 1st–last day → paid on the 5th of the next month')}<br />${L('· 수업이 잡힌 시간은 임의로 중지할 수 없고, 변경은 2주 전 원장님께 알리고 인수인계', '· A booked class cannot be stopped at will; give the director 2 weeks’ notice for a handover')}</span>
+        <span>${L('수업 시간 엄수 · 하루 전까지 변경 안내 · 수업 후 2줄 코멘트 남기기 · 레벨테스트 신청 시 6시간 이내 확정', 'Be on time · give a day’s notice for changes · leave a two-line note after class · confirm student level test requests within 6 hours')}</span>
+        <span class="tp-principle-rules">${L('· 배정 확정: 레벨테스트 신청 알림을 받으면 6시간 이내에 [대기·매칭] 화면에서 [✅ 시간 확정] 필수', '· Class assignment: confirm level test requests within 6 hours in [Standby & matches]')}<br />${L('· 정산: 매월 1일~말일 완료 수업 → 다음 달 5일 송금', '· Pay: classes completed 1st–last day → paid on the 5th of the next month')}<br />${L('· 수업이 잡힌 시간은 임의로 중지할 수 없고, 변경은 2주 전 원장님께 알리고 인수인계', '· A booked class cannot be stopped at will; give the director 2 weeks’ notice for a handover')}</span>
       </div>
     </div>`;
   }

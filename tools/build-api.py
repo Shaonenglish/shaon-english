@@ -5,6 +5,14 @@
 주석·들여쓰기를 뺀 압축본을 api.js 로 내보냅니다(2026-12-13, api.js 122KB 초과로
 'Argument too large: value' 오류가 났던 것을 고침).
 
+2026-12-14: 102KB → 94KB. 강사 알림 메일을 넣자 한도(102,400바이트)에 닿아서,
+같은 줄 안의 불필요한 공백까지 지우는 단계를 더했습니다.
+  · 토큰 단위(esprima)로 판단하므로 문자열·정규식·주석 안의 공백은 건드리지 않습니다.
+  · 줄바꿈은 그대로 둡니다 — 자동 세미콜론 삽입(ASI)이 바뀌지 않게 하기 위해서입니다.
+  · 압축 뒤 토큰 목록이 원본과 완전히 같은지 확인하고, 다르면 빌드를 멈춥니다.
+  · esprima 가 없으면 예전 방식(주석·들여쓰기만 제거)으로 빌드하고 경고합니다.
+    `pip install esprima` 를 하면 공백 압축까지 됩니다.
+
 사용법:  python3 tools/build-api.py
   · 소스는 api.src.js 입니다. api.js 는 손으로 고치지 마세요(다음 빌드에서 덮어씁니다).
 """
@@ -21,14 +29,75 @@ BANNER = (
 )
 
 
-def build(src_text: str) -> str:
+def strip_comments(text: str) -> str:
     # 주석(/* ... */) 제거 — 문자열 안에 '/*' 가 들어간 곳은 없음을 확인했습니다.
-    body = re.sub(r"/\*[\s\S]*?\*/", "", src_text)
+    body = re.sub(r"/\*[\s\S]*?\*/", "", text)
     body = re.sub(r"(?m)[ \t]+$", "", body)
     body = re.sub(r"\n{2,}", "\n", body)   # 빈 줄 제거 — 줄바꿈 자체는 문장 구분에 필요하므로 하나는 남깁니다
     # 줄 앞 들여쓰기 제거(문자열 안 줄바꿈은 없으므로 안전)
     body = re.sub(r"(?m)^[ \t]+", "", body)
-    body = body.strip() + "\n"
+    return body.strip() + "\n"
+
+
+def _ident_char(ch: str) -> bool:
+    return ch.isalnum() or ch in "_$"
+
+
+def _needs_space(prev_value: str, next_value: str) -> bool:
+    """두 토큰을 붙여 썼을 때 하나의 토큰으로 합쳐지는 경우만 True."""
+    a = prev_value[-1:]
+    b = next_value[:1]
+    if not a or not b:
+        return False
+    if _ident_char(a) and _ident_char(b):
+        return True          # var x / 1 in / typeof x 처럼 붙으면 안 되는 자리
+    if a in "+-" and b in "+-":
+        return True          # a + +b 가 a++b 로 보이지 않게
+    if a == "/" and b in "/*":
+        return True          # 나눗셈 뒤가 주석 시작으로 보이지 않게
+    return False
+
+
+def compress_spaces(text: str) -> str:
+    """같은 줄 안의 불필요한 공백만 지웁니다(줄바꿈은 그대로)."""
+    import esprima
+
+    tokens = esprima.tokenize(text, {"range": True, "comment": True})
+    out = []
+    prev = None
+    prev_end = 0
+    for tok in tokens:
+        gap = text[prev_end:tok.range[0]]
+        keep_gap = (
+            prev is None
+            or "\n" in gap
+            or prev.type in ("LineComment", "BlockComment")
+            or tok.type in ("LineComment", "BlockComment")
+        )
+        if keep_gap:
+            out.append(gap)
+        elif _needs_space(prev.value, tok.value):
+            out.append(" ")
+        out.append(text[tok.range[0]:tok.range[1]])
+        prev_end = tok.range[1]
+        prev = tok
+    out.append(text[prev_end:])
+    packed = "".join(out)
+
+    # 압축이 코드를 바꾸지 않았는지 토큰 목록으로 확인합니다.
+    before = [(t.type, t.value) for t in tokens]
+    after = [(t.type, t.value) for t in esprima.tokenize(packed, {"comment": True})]
+    if before != after:
+        raise SystemExit("FAIL: 공백 압축이 토큰을 바꿨습니다 — 빌드를 멈춥니다.")
+    return packed
+
+
+def build(src_text: str) -> str:
+    body = strip_comments(src_text)
+    try:
+        body = compress_spaces(body)
+    except ImportError:
+        print("경고: esprima 가 없어 공백 압축을 건너뜁니다(pip install esprima).")
     return BANNER + body
 
 
