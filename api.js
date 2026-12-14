@@ -906,6 +906,7 @@ var REPORT_COURSES_={
 'phonics4':{ko:'와우파닉스 4권',en:'Wow! Phonics Book 4',phonics:4},
 'phonics5':{ko:'와우파닉스 5권',en:'Wow! Phonics Book 5',phonics:5},
 'conv-basic':{ko:'기초회화',en:'Basic conversation'},
+'reading':{ko:'독해',en:'Reading'},
 'grammar-reading':{ko:'문법·독해',en:'Grammar & reading'},
 'freetalk':{ko:'프리토킹',en:'Free talking'},
 'korean':{ko:'한국어',en:'Korean'}

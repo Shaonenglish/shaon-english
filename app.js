@@ -43,7 +43,11 @@
     router();
   }
   /* 국문 화면은 영어 수업 전용(대표님 지시 2026-12-12 #51518) — 한국어 분야·클라라는 영문 화면에서만. */
-  function subjectVisible(s) { return isEn() || !(s && s.korean); }
+  /* hidden: true 분야(‘문법’ — 대표님 지시 2026-12-14 ‘샤온홈피에 문법은 일단 빼’)는
+     신청서·커리큘럼·강사 등록/프로필 선택지에서 뺍니다. config.js 의 분야 목록에는 남겨 두어
+     예전에 저장된 신청·시트 데이터는 분야 이름(문법)이 그대로 보입니다. */
+  function selectableSubjects() { return (CFG.subjects || []).filter(s => s && !s.hidden); }
+  function subjectVisible(s) { if (!s || s.hidden) return false; return isEn() || !s.korean; }
   function visibleSubjects() { return (CFG.subjects || []).filter(subjectVisible); }
   function koreanOnlySubjects(subs) {
     const list = (subs || []).filter(Boolean);
@@ -1574,14 +1578,14 @@
       bookings,
       levelTests: [
         {
-          id: 'lt_1', name: '한지우', phone: '010-5566-7788', age: '초등 5학년', focus: '문법',
+          id: 'lt_1', name: '한지우', phone: '010-5566-7788', age: '초등 5학년', focus: '독해',
           teacherType: 'ph', teacherTypeName: '필리핀 현지 원어민',
           prefs: [
             { date: nextWeekdayISO(6, 0), time: '11:00' },
             { date: nextWeekdayISO(6, 1), time: '11:00' },
             { date: iso(addDays(new Date(), 3)), time: '19:00' }
           ],
-          note: '서술형 문제를 어려워해요. 문장 쓰는 걸 같이 봐 주세요.',
+          note: '짧은 글을 읽고 뜻을 정리하는 걸 어려워해요. 같이 읽어 주세요.',
           status: 'new', confirmed: null, adminNote: '', createdAt: addDays(new Date(), -1).toISOString()
         },
         {
@@ -2074,7 +2078,7 @@
         <h3>${esc(lengthLabel(Ln))} ${L('수업', 'class')}</h3>
         <div class="p-target">${esc(bi(Ln, 'note'))}</div>
         <div class="p-rate">${L('회당', 'per class')} ${rateHTML(Ln.minutes, TT.id)} <small>· ${esc(bi(TT, 'short'))}</small></div>
-        <p class="p-sum">${L('수업 분야는 일상회화 · 독해 · 문법 · 파닉스 · 기타 중에서 고르시면 됩니다.', 'Choose your subject: daily conversation, reading, grammar, phonics, Korean, or something else.')}</p>
+        <p class="p-sum">${L('수업 분야는 일상회화 · 독해 · 파닉스 · 기타 중에서 고르시면 됩니다.', 'Choose your subject: daily conversation, reading, phonics, or something else.')}</p>
         <div class="p-price-list">
           ${CFG.weeklyOptions.map(w => {
             const total = priceFor(w, homeTerm, Ln.minutes, TT.id);
@@ -2867,7 +2871,7 @@
     const base = location.origin + location.pathname;
     return `${base}?invite=${encodeURIComponent(code)}${isEn() ? '&lang=en' : ''}#/teacher`;
   }
-  function inviteSubjects() { return CFG.subjects.filter(s => !s.custom).map(s => s.id); }
+  function inviteSubjects() { return selectableSubjects().filter(s => !s.custom).map(s => s.id); }
 
   /* 사진을 브라우저에서 줄여 data URL 로 — 시트 한 칸(50,000자)에 들어가게. */
   function shrinkImage(file) {
@@ -9617,7 +9621,7 @@
         <h2 style="font-size:16px;margin-bottom:4px">${L('담당 분야', 'Subjects I teach')}</h2>
         <p style="font-size:13px;color:var(--muted);margin-bottom:10px">${L('켜 둔 분야의 학생만 나에게 배정됩니다.', 'Only students of the subjects you switch on are matched to you.')}</p>
         <div class="live-chips" id="live-subject-chips">
-          ${CFG.subjects.filter(s => !s.custom).map(s => `<button type="button" class="live-chip ${subs.indexOf(s.id) >= 0 ? 'on' : ''}" data-live-subject="${esc(s.id)}">${esc(bi(s, 'name'))}</button>`).join('')}
+          ${selectableSubjects().filter(s => !s.custom).map(s => `<button type="button" class="live-chip ${subs.indexOf(s.id) >= 0 ? 'on' : ''}" data-live-subject="${esc(s.id)}">${esc(bi(s, 'name'))}</button>`).join('')}
         </div>
         <p class="note-line" style="margin-top:10px">${L('가능한 요일·시간은 ‘가능 시간’ 탭에서 30분 단위로 켜고 끌 수 있습니다.', 'Day and time availability is set in the Availability tab in 30-minute slots.')} <button type="button" class="linklike" data-ttab-go="avail" style="color:var(--brand);text-decoration:underline;font-weight:800">${L('가능 시간 열기', 'Open availability')}</button></p>
       </div>
@@ -9669,7 +9673,7 @@
     { id: 'phonics4', ko: '와우파닉스 4권', en: 'Wow! Phonics 4' },
     { id: 'phonics5', ko: '와우파닉스 5권', en: 'Wow! Phonics 5' },
     { id: 'conv-basic', ko: '기초회화', en: 'Basic conversation' },
-    { id: 'grammar-reading', ko: '문법·독해', en: 'Grammar & reading' },
+    { id: 'reading', ko: '독해', en: 'Reading' },
     { id: 'freetalk', ko: '프리토킹', en: 'Free talking' },
     { id: 'korean', ko: '한국어', en: 'Korean' }
   ];
@@ -10049,7 +10053,7 @@
             <div class="field"><label>거주지</label><input name="place" type="text" placeholder="예) 필리핀 세부 / 서울" /></div>
             <div class="field"><label>카카오톡 ID / LINE ID</label><input name="kakaoId" type="text" placeholder="예) Kakao: myid / LINE: myline" /></div>
             <div class="field full" style="grid-column:1/-1"><label>담당 분야</label>
-              <div class="live-chips" id="live-new-subjects">${CFG.subjects.filter(s => !s.custom).map(s => `<button type="button" class="live-chip ${['conv'].indexOf(s.id) >= 0 ? 'on' : ''}" data-new-subject="${esc(s.id)}">${esc(s.name)}</button>`).join('')}</div>
+              <div class="live-chips" id="live-new-subjects">${selectableSubjects().filter(s => !s.custom).map(s => `<button type="button" class="live-chip ${['conv'].indexOf(s.id) >= 0 ? 'on' : ''}" data-new-subject="${esc(s.id)}">${esc(s.name)}</button>`).join('')}</div>
             </div>
             <div class="field full" style="grid-column:1/-1"><label>가능 요일 (한국 시간 KST)</label>
               <div class="live-chips" id="live-new-days">${CFG.weekdays.map(d => `<button type="button" class="live-chip on" data-new-day="${d.value}">${d.label}</button>`).join('')}</div>

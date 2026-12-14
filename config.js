@@ -365,7 +365,9 @@ window.TALKTALK = {
 
   /* 수업 분야 — 신청서·레벨테스트·메인 커리큘럼에서 같은 목록을 씁니다.
      custom: true 인 분야를 고르면 신청자가 분야를 직접 적습니다.
-     korean: true 는 한국어 수업(외국 학생용)이며, 국내 거주 유형(korean: true 인 강사 유형)으로만 신청됩니다. */
+     korean: true 는 한국어 수업(외국 학생용)이며, 국내 거주 유형(korean: true 인 강사 유형)으로만 신청됩니다.
+     hidden: true 인 분야는 신청서·커리큘럼·강사 등록/프로필 선택지·필터에서 빠집니다.
+     (예전에 저장된 신청·시트 데이터의 분야 이름 표시는 이 목록에 남아 있어 그대로 보입니다.) */
   subjects: [
     {
       id: 'conv',
@@ -392,6 +394,9 @@ window.TALKTALK = {
       pointsEn: ['Reading sentence by sentence', 'Guessing the meaning of new words', 'Summarising what you read out loud']
     },
     {
+      /* 대표님 지시(2026-12-14) — ‘문법’ 과목은 일단 목록에서 뺍니다.
+         hidden: true 만 지우면 다시 선택지에 나타납니다(과목 내용·순서는 그대로). */
+      hidden: true,
       id: 'grammar',
       name: '문법',
       nameEn: 'Grammar',

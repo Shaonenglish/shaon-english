@@ -795,6 +795,9 @@ function submitBooking_(p) {
 /*     한 번 실행해 메일 권한을 승인하면 그때부터 실제로 나갑니다.      */
 /*   · 이 함수는 절대 throw 하지 않습니다(신청 저장을 막지 않기 위해). */
 /* ------------------------------------------------------------------ */
+/* 분야 이름 표 — 신규 선택지가 아니라 저장된 값의 이름을 적는 표입니다.
+   'grammar'(문법)는 2026-12-14 대표님 지시로 신청 선택지에서 뺐지만, 그 전에 저장된
+   레벨테스트·수강 신청이 이름 없이 나오지 않도록 표에는 남겨 둡니다. */
 var PROGRAM_NAMES_ = {
   'conv': '일상회화', 'reading': '독해', 'grammar': '문법', 'phonics': '파닉스',
   'ko-hangul': '한국어 · 한글 기초', 'ko-conv': '한국어 · 회화', 'ko-grammar': '한국어 · 문법·읽기', 'etc': '기타'
@@ -1106,6 +1109,9 @@ var REPORT_COURSES_ = {
   'phonics4': { ko: '와우파닉스 4권', en: 'Wow! Phonics Book 4', phonics: 4 },
   'phonics5': { ko: '와우파닉스 5권', en: 'Wow! Phonics Book 5', phonics: 5 },
   'conv-basic': { ko: '기초회화', en: 'Basic conversation' },
+  'reading': { ko: '독해', en: 'Reading' },
+  /* 'grammar-reading'(문법·독해)은 2026-12-14 선택지에서 뺐습니다(대표님 지시).
+     그 전에 보낸 결과지의 과정 이름이 사라지지 않게 표에는 남겨 둡니다. */
   'grammar-reading': { ko: '문법·독해', en: 'Grammar & reading' },
   'freetalk': { ko: '프리토킹', en: 'Free talking' },
   'korean': { ko: '한국어', en: 'Korean' }
