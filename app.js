@@ -9943,12 +9943,17 @@
           </div>
           <span class="live-pill ${liveOn() && me ? '' : 'off'}"><span class="dot"></span>${liveOn() && me ? L('실시간 연결됨', 'Live') : L('서버 미연결 · 이 브라우저에 저장', 'Offline — saved in this browser')}</span>
         </div>
+        ${(myB.length || groups.length) ? `<p class="kind-legend">
+          <span class="badge badge-teal">📘 ${L('정규 수업', 'Regular class')} ${myB.length}</span>
+          <span class="badge badge-yellow">🎫 ${L('무료 레벨테스트', 'Free level test')} ${groups.length}</span>
+          <span>${L('이름 옆 배지로 구분됩니다 — 정규 수업은 등록한 수업, 무료 레벨테스트는 10~15분 테스트입니다.', 'The badge next to each name shows which is which — Regular class is a course you teach, Free level test is a 10–15 minute test.')}</span>
+        </p>` : ''}
         <div class="live-grid" id="live-my-classes">
           ${(testHidden || dupTests) ? `<p class="note-line" style="margin:0 0 2px">${[testHidden ? `Test requests (${testHidden}) are hidden.` : '', dupTests ? `${dupTests} duplicate request${dupTests > 1 ? 's are' : ' is'} hidden — one card per request is shown. (Delete the extras in the admin screen.)` : ''].filter(Boolean).join(' ')}</p>` : ''}
           ${myB.length || groups.length ? [].concat(
             myB.map(b => `<div class="live-class-card">
               <div>
-                <strong style="font-size:14.5px">${esc(b.studentName)}</strong>
+                <strong style="font-size:14.5px">${esc(b.studentName)} <span class="badge badge-teal kind-badge" style="margin-left:6px">📘 ${L('정규 수업', 'Regular class')}</span></strong>
                 <span class="sub" style="display:block;font-size:12px;color:var(--muted);margin-top:3px">${esc(b.subject || b.program || '')} · ${Number(b.duration) || 30}${L('분', ' min')} · ${esc(b.days || '')} ${esc(b.time || '')} <b>(KST)</b> · ${esc(b.studentContact || '')}</span>
               </div>
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
@@ -10035,7 +10040,7 @@
         : `<span class="sub" style="display:block;font-size:12px;color:#8a6410;margin-top:5px">No preferred time was recorded — please check with the student.</span>`;
       return `<div class="live-class-card lt-card${confirmed ? ' done' : ''}">
       <div style="flex:1 1 260px;min-width:0">
-        <strong style="font-size:14.5px">${esc(l.name)} <span class="badge badge-yellow" style="margin-left:6px">Free level test</span>${dupRest ? ` <span class="badge badge-gray">${dupRest + 1} duplicate requests merged</span>` : ''}</strong>
+        <strong style="font-size:14.5px">${esc(l.name)} <span class="badge badge-yellow kind-badge" style="margin-left:6px">🎫 Free level test</span>${dupRest ? ` <span class="badge badge-gray">${dupRest + 1} duplicate requests merged</span>` : ''}</strong>
         <span class="sub" style="display:block;font-size:12px;color:var(--muted);margin-top:3px">${esc(l.program || '')} · ${l.hasEmail ? '✉️ Result email on file' : '✉️ No student email'}</span>
         ${confirmed ? `<span class="lt-confirmed">✅ Confirmed: <b>${esc(confirmedWhen)} KST</b>${pickRank ? `<span class="lt-confirmed-rank">${esc(ltRankChip(pickRank - 1))}</span>` : ''}</span>` : ''}
         ${choices}
@@ -10076,11 +10081,17 @@
     { id: 'high', ko: '상급', en: 'Advanced' }
   ];
 
-  /* 확정 시작 시간 — 09:00~23:30, 30분 간격 */
+  /* 확정 시작 시간 — 09:00~23:30, 30분 간격 + 맨 앞 ‘아직 미정’(빈 값)
+     2026-12-17 긴급 수정: 수업 날짜·시간이 미정인 학생이 많습니다. 예전에는 미정 옵션이
+     없어 select 가 기본으로 09:00 을 골라 버렸고, 요일을 비운 채 전송하면
+     ‘요일과 시작 시간을 함께’ 오류로 결과지가 막혔습니다. 이제 빈 값 옵션이 기본입니다. */
   function rptTimeOptions(cur) {
-    const out = [];
+    const curVal = String(cur || '').trim();
+    const out = [''];
     for (let h = 9; h <= 23; h++) { out.push(String(h).padStart(2, '0') + ':00'); out.push(String(h).padStart(2, '0') + ':30'); }
-    return out.map(t => `<option value="${t}" ${t === cur ? 'selected' : ''}>${fmtTime(t)}</option>`).join('');
+    /* 예전에 저장된 값이 목록 밖(예: 08:00)이면 그 값을 그대로 남겨 둡니다 — 조용히 바뀌지 않도록. */
+    if (curVal && out.indexOf(curVal) < 0) out.push(curVal);
+    return out.map(t => `<option value="${t}" ${t === curVal ? 'selected' : ''}>${t ? fmtTime(t) : L('아직 미정 (비워 두기)', 'Not decided yet (leave blank)')}</option>`).join('');
   }
 
   /* 결과지 작성 모달 — 객관식(영역별 평가·추천 과정·수업시간·확정 요일·시간) + 한줄 코멘트 → 학생·대표님께 메일 */

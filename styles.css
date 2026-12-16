@@ -424,6 +424,10 @@ html[lang="en"] .ko-en-badge{display:none}
 .badge-mint{background:var(--mint-soft);color:#0a8d78}
 .badge-blue{background:var(--blue-soft);color:#3550b3}
 .badge-yellow{background:#fff6e0;color:#a5730a}
+.badge-teal{background:#e3f5f3;color:#0b6f68;box-shadow:inset 0 0 0 1px #a9ded8}
+/* 강사룸 ‘정규 수업 / 무료 레벨테스트’ 구분 배지 — 이름 옆에서 한눈에 보이도록 조금 크게 */
+.kind-badge{font-size:12.5px;letter-spacing:.01em;padding:4px 10px}
+.kind-legend{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px;padding:9px 12px;border:1px solid #e6e8ee;border-radius:12px;background:#fbfcfe;font-size:12.5px;color:#5c6a83}
 .badge-red{background:#fff0f0;color:#cf3b3b}
 .tag-row{display:flex;gap:6px;flex-wrap:wrap}
 
