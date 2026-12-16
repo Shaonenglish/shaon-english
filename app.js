@@ -10000,16 +10000,16 @@
         ? (String(l.confirmedSlot || '') || (pickIdx >= 0 ? ltSlotText(prefs[pickIdx], l.createdAt) : '') || preferredTimeLang(l))
         : '';
       /* 희망 정규 시간 — ‘Preferred regular: Tue · Thu 19:00 (KST) · Start Dec 22 (Tue)’ */
-      const daysEn = (l.prefDays || []).map(d => {
+      const daysEnOf = list => (list || []).map(d => {
         const w = CFG.weekdays.find(x => Number(x.value) === Number(d));
         return w ? (w.labelEn || '') : '';
       }).filter(Boolean).join(' · ');
-      const regularWanted = [daysEn, String(l.prefTime || '')].filter(Boolean).join(' ');
+      const regularWanted = [daysEnOf(l.prefDays), String(l.prefTime || '')].filter(Boolean).join(' ');
       const regularLine = ((l.prefDays || []).length || l.prefTime || l.prefStart || (l.confirmedDays || []).length || l.confirmedTime)
         ? `<span class="sub" style="display:block;font-size:11.5px;color:#41506b;margin-top:5px">${[
           regularWanted ? `Preferred regular: ${esc(regularWanted)}${l.prefTime ? ' (KST)' : ''}` : '',
           l.prefStart ? `Start ${esc(ltDateEnShort(l.prefStart))}` : '',
-          ((l.confirmedDays || []).length || l.confirmedTime) ? `✅ confirmed ${esc(regularWhen(l.confirmedDays, l.confirmedTime))}` : ''
+          ((l.confirmedDays || []).length || l.confirmedTime) ? `✅ confirmed ${esc([daysEnOf(l.confirmedDays), String(l.confirmedTime || '')].filter(Boolean).join(' '))}${l.confirmedTime ? ' (KST)' : ''}` : ''
         ].filter(Boolean).join(' · ')}</span>`
         : '';
       const reportLine = l.reportSentAt
