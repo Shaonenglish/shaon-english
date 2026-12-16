@@ -10161,6 +10161,7 @@
           ? L('문의를 접수했습니다. 답변이 달리면 이 화면에서 볼 수 있습니다.', 'Your inquiry was sent. The answer appears here.')
           : L('문의를 접수했습니다. 비밀번호로 이 목록에서 확인하실 수 있습니다.', 'Your inquiry was sent — read it here with your password.');
         qnaState.at = 0;
+        qnaState.busy = false;          /* 목록 다시 받기 전에 풀어 둡니다(안 그러면 새 글을 못 받아 옵니다) */
         await liveLoadInquiries();
       } else {
         qnaState.error = qnaErrText((res && res.error) || 'network');
