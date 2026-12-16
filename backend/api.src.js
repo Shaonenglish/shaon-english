@@ -35,7 +35,7 @@ var PROP_SS_ID = 'SS_ID';
 var PROP_ADMIN_PIN = 'ADMIN_PIN';     // 관리자 비밀번호를 담는 속성 이름
 var PROP_INVITE = 'INVITE_CODE';       // 지인 강사가 스스로 등록할 때 쓰는 초대코드
 var ROOM_PREFIX = 'shaon';
-var VERSION = '2026-12-14-live-20';
+var VERSION = '2026-12-16-live-21';
 /* 수강료 표 — config.js 의 teacherTypes.rate · termOptions · rules.monthlyWeeks 와 같은 값입니다.
    서버에서도 같은 금액을 계산해 쿠폰 할인을 검증합니다(클라이언트가 보낸 금액을 그대로 믿지 않음).
    config.js 의 단가·기간 할인을 고치면 이 표도 함께 고쳐 주세요. */
@@ -114,7 +114,9 @@ var SHEETS = {
     /* 결과지 — 학생 이메일(결과지 받을 주소) / 강사가 쓴 결과지 / 발송 시각 */
     'email', 'reportJson', 'reportSentAt', 'reportTo',
     /* 신청 때 고른 희망 수업 시작일·정규 요일·시간 / 결과지에서 강사가 학생과 정한 확정 요일·시간 */
-    'prefStart', 'prefDays', 'prefTime', 'confirmedDays', 'confirmedTime'
+    'prefStart', 'prefDays', 'prefTime', 'confirmedDays', 'confirmedTime',
+    /* 강사가 확정한 레벨테스트 시간 — 몇 지망(1·2·3) · ‘12/22 (화) 12:30’ 처럼 날짜까지 적은 값 */
+    'confirmedRank', 'confirmedSlot'
   ],
   Files: [
     'fileId', 'studentContact', 'enrollmentId', 'name', 'mime', 'size', 'url', 'note', 'uploadedBy', 'createdAt', 'driveId',
@@ -736,7 +738,9 @@ function publicTest_(l) {
     prefDays: list_(l.prefDays).map(Number),
     prefTime: l.prefTime || '',
     confirmedDays: list_(l.confirmedDays).map(Number),
-    confirmedTime: l.confirmedTime || ''
+    confirmedTime: l.confirmedTime || '',
+    confirmedRank: Number(l.confirmedRank) || 0,
+    confirmedSlot: String(l.confirmedSlot || '')
   };
 }
 
@@ -1322,11 +1326,23 @@ function teacherConfirmTest_(p) {
   if (String(lt.matchedTeacherId) !== String(t.teacherId)) {
     return { ok: false, error: 'not_your_test', message: '내게 배정된 레벨테스트가 아닙니다.' };
   }
-  var saved = updateById_('LevelTests', 'testId', testId, {
+  /* 이미 확정된 신청이면 메일을 다시 보내지 않고 그대로 알려 줍니다
+     (2026-12-16: 확정 버튼 연타로 확정 메일이 5통 나갔습니다). */
+  if (String(lt.status) === 'confirmed') {
+    return { ok: true, already: true, levelTest: publicTest_(lt), mail: { sent: false, reason: 'already' }, message: '이미 확정된 레벨테스트입니다.' };
+  }
+  /* 강사가 고른 지망 — rank(1~3) 와 화면에 보이던 시간 글자(slot)를 함께 적어 둡니다.
+     확정 안내 메일은 이 값으로 나가므로 학생이 보는 시간과 강사가 누른 지망이 같아집니다. */
+  var patch = {
     status: 'confirmed',
     matchedAt: String(lt.matchedAt || '') || nowIso_(),
     updatedAt: nowIso_()
-  }) || lt;
+  };
+  var rank = Number(p.rank) || 0;
+  var slot = String(p.slot || '').slice(0, 40);
+  if (rank >= 1 && rank <= 3) patch.confirmedRank = rank;
+  if (slot) patch.confirmedSlot = slot;
+  var saved = updateById_('LevelTests', 'testId', testId, patch) || lt;
   var mail = null;
   var to = emailOk_(lt.email);
   if (to) mail = levelTestConfirmMail_(saved, t, to);
@@ -1337,7 +1353,7 @@ function teacherConfirmTest_(p) {
 function levelTestConfirmMail_(lt, t, to) {
   try {
     var name = String(lt.name || '');
-    var when = String(lt.preferredTime || '');
+    var when = String(lt.confirmedSlot || lt.preferredTime || '');
     var subject = MAIL_TAG.lt + ' ' + name + ' 님 레벨테스트 시간이 확정되었습니다 — ' + when + ' (KST)';
     var rows = [
       ['이름', name],
@@ -1467,6 +1483,29 @@ function submitLevelTest_(p) {
       prefDays: list_(p.prefDays).join(','),
       prefTime: String(p.prefTime || '').slice(0, 5)
     };
+    /* 중복 접수 방지 — 같은 이름·연락처·희망 시간으로 12시간 안에 여러 번 눌렸으면
+       (2026-12-16 23:01~23:07 이어인 3건 · 확정 메일 5통) 새로 넣지 않고 이미 접수된 건을 돌려줍니다.
+       대표님 알림 메일도 다시 보내지 않습니다. */
+    var dupKey = JSON.stringify(prefs);
+    var dup = null;
+    var nowAt = Date.parse(nowIso_().replace(' ', 'T'));
+    readRows_('LevelTests').forEach(function (l) {
+      if (dup) return;
+      if (String(l.name) === name && digits_(l.contact) === digits_(contact) && String(l.prefs || '') === dupKey) {
+        var at = Date.parse(String(l.createdAt || '').replace(' ', 'T'));
+        if (!isNaN(at) && !isNaN(nowAt) && Math.abs(nowAt - at) < 12 * 3600 * 1000) dup = l;
+      }
+    });
+    if (dup) {
+      var again = publicTest_(dup);
+      again.prefRank = pref.rank || '';
+      again.waiting = !dup.matchedTeacherId;
+      return {
+        ok: true, duplicate: true, levelTest: again, matched: !!dup.matchedTeacherId,
+        notify: { sent: false, reason: 'duplicate' },
+        message: '이미 접수된 신청입니다. 담당 강사가 시간을 확정하면 안내드립니다.'
+      };
+    }
     append_('LevelTests', row);
 
     /* 새 레벨테스트 신청 → 대표님 메일로 즉시 알림.
