@@ -880,7 +880,8 @@ var S8_='margin:0;padding-left:18px';
 function NF_(e){return{ok:false,error:e};}
 function NFM_(e,m){var o=NF_(e);o.message=m;return o;}
 function plainOf_(html){
-return String(html).replace(/<br\s*\/?>/g,'\n').replace(/<\/(p|div|tr|li|h[1-6])>/g,'\n')
+return String(html).replace(/<br\s*\/?>/g,'\n').replace(/<\/th>/g,' ').replace(/<\/td>/g,'\n')
+.replace(/<\/(p|div|tr|li|h[1-6])>/g,'\n')
 .replace(/<[^>]*>/g,'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"')
 .replace(/\n{3,}/g,'\n\n').replace(/[ \t]+\n/g,'\n').trim();
 }
