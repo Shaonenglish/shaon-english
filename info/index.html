@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>샤온잉글리쉬 브로셔·홍보영상 | ShaOn English</title>
+  <meta name="description" content="샤온잉글리쉬 원어민 1:1 화상영어 — 홍보영상과 안내 브로셔를 한눈에 보고, 무료 10분 레벨테스트를 신청해 보세요. 당근 보고 오신 분께는 쿠폰 코드 '당근1000' (1,000원 할인)을 드려요." />
+  <meta property="og:title" content="샤온잉글리쉬 브로셔·홍보영상" />
+  <meta property="og:description" content="원어민 1:1 화상영어 30분 8,000원부터 · 무료 레벨테스트 1회 체험. 당근 보고 오신 분 쿠폰 코드 '당근1000' (1,000원 할인)." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://shaonenglish.github.io/shaon-english/info/" />
+  <meta property="og:site_name" content="샤온잉글리쉬" />
+  <meta property="og:locale" content="ko_KR" />
+  <meta property="og:image" content="https://shaonenglish.github.io/shaon-english/assets/promo/shaon-brochure.jpg" />
+  <meta property="og:image:width" content="1448" />
+  <meta property="og:image:height" content="2048" />
+  <meta property="og:image:alt" content="샤온잉글리쉬 원어민 1:1 화상영어 안내 브로셔" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="샤온잉글리쉬 브로셔·홍보영상" />
+  <meta name="twitter:description" content="원어민 1:1 화상영어 30분 8,000원부터 · 무료 레벨테스트 1회 체험 · 당근 쿠폰 '당근1000' (1,000원 할인)." />
+  <meta name="twitter:image" content="https://shaonenglish.github.io/shaon-english/assets/promo/shaon-brochure.jpg" />
+  <meta name="theme-color" content="#0d1730" />
+  <link rel="icon" href="../assets/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="../assets/icons/apple-touch-icon.png" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+  <style>
+    :root{
+      --ink:#0f1b33;
+      --ink2:#31405c;
+      --muted:#6b7891;
+      --line:#e6e9f2;
+      --bg:#fff7f1;
+      --card:#ffffff;
+      --brand:#ff6a4d;
+      --brand-d:#ef4f31;
+      --brand-soft:#fff0ec;
+      --navy:#0d1730;
+      --gold:#c48a42;
+      --gold-soft:#f7f0e6;
+      --r:18px;
+      --shadow:0 22px 44px -28px rgba(15,27,51,.45);
+      --font:'Pretendard Variable',Pretendard,-apple-system,BlinkMacSystemFont,'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',sans-serif;
+    }
+    *{box-sizing:border-box}
+    html{scroll-behavior:smooth}
+    body{
+      margin:0;
+      font-family:var(--font);
+      color:var(--ink);
+      background:linear-gradient(180deg,#fff7f1 0%,#ffffff 46%,#f6f8fc 100%);
+      font-size:16px;
+      line-height:1.65;
+      -webkit-font-smoothing:antialiased;
+      word-break:keep-all;
+    }
+    img,video{display:block;max-width:100%}
+    a{color:inherit}
+    .wrap{width:min(760px,calc(100% - 32px));margin:0 auto;padding:22px 0 44px}
+
+    /* ---------- 헤더 ---------- */
+    .top{
+      display:flex;align-items:center;justify-content:space-between;gap:12px;
+      margin-bottom:20px;
+    }
+    .brand{display:flex;align-items:center;gap:11px;text-decoration:none}
+    .brand img{width:42px;height:42px;object-fit:contain}
+    .brand b{display:block;font-size:20px;font-weight:800;letter-spacing:-.02em;color:var(--navy);line-height:1.2}
+    .brand small{display:block;font-size:12px;color:var(--muted);letter-spacing:.01em}
+    .home-link{
+      flex:none;font-size:13px;font-weight:700;color:var(--navy);
+      padding:8px 14px;border:1px solid var(--line);border-radius:999px;background:#fff;
+      text-decoration:none;white-space:nowrap;
+    }
+    .home-link:hover{border-color:var(--brand);color:var(--brand-d)}
+
+    /* ---------- 섹션 공통 ---------- */
+    section{margin-top:34px}
+    .sec-head{text-align:center;margin-bottom:16px}
+    .sec-tag{
+      display:inline-block;padding:5px 13px;border-radius:999px;
+      background:var(--brand-soft);color:var(--brand-d);
+      font-size:12.5px;font-weight:700;letter-spacing:.02em;margin-bottom:10px;
+    }
+    h1,h2{margin:0;font-weight:800;letter-spacing:-.025em;color:var(--navy);line-height:1.3}
+    h1{font-size:clamp(24px,4.4vw,32px)}
+    h2{font-size:clamp(19px,3.4vw,24px)}
+    .sec-head p{margin:8px auto 0;max-width:520px;font-size:14.5px;color:var(--muted)}
+
+    /* ---------- 영상 ---------- */
+    .video-shell{
+      width:min(400px,100%);margin:0 auto;
+      background:#0b1224;border-radius:22px;overflow:hidden;
+      box-shadow:var(--shadow);
+      aspect-ratio:9 / 16;
+    }
+    .video-shell video{width:100%;height:100%;object-fit:contain;background:#0b1224}
+
+    /* ---------- 브로셔 ---------- */
+    .brochure{
+      background:var(--card);border:1px solid var(--line);border-radius:var(--r);
+      padding:10px;box-shadow:var(--shadow);
+    }
+    .brochure a{display:block;border-radius:12px;overflow:hidden}
+    .brochure img{width:100%;height:auto}
+    .brochure-note{
+      margin:12px 2px 0;text-align:center;font-size:13px;color:var(--muted);
+    }
+    .brochure-note b{color:var(--ink2);font-weight:700}
+
+    /* ---------- CTA / 쿠폰 ---------- */
+    .cta-card{
+      margin-top:22px;background:var(--navy);color:#fff;
+      border-radius:24px;padding:28px 22px 26px;text-align:center;
+      box-shadow:var(--shadow);
+    }
+    .cta-card .kicker{font-size:13px;color:#ffc857;font-weight:700;letter-spacing:.02em;margin-bottom:6px}
+    .cta-card h2{color:#fff;font-size:clamp(20px,3.6vw,25px)}
+    .cta-card p{margin:8px auto 0;max-width:480px;font-size:14px;color:#c6d0e2}
+
+    .coupon{
+      margin:20px auto 18px;max-width:460px;
+      background:#fff;color:var(--ink);border-radius:16px;padding:16px 16px 15px;
+      display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;
+    }
+    .coupon-label{font-size:13px;font-weight:700;color:var(--ink2);text-align:left;line-height:1.4}
+    .coupon-label span{display:block;font-weight:600;color:var(--muted);font-size:12px}
+    .coupon-code{
+      font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+      font-size:21px;font-weight:800;letter-spacing:.04em;color:var(--brand-d);
+      background:var(--brand-soft);border:1.5px dashed var(--brand);border-radius:10px;
+      padding:5px 14px;line-height:1.35;
+    }
+    .copy-btn{
+      font-family:inherit;font-size:12.5px;font-weight:700;cursor:pointer;
+      color:#fff;background:var(--navy);border:0;border-radius:999px;padding:8px 13px;
+      transition:background .15s ease,transform .12s ease;
+    }
+    .copy-btn:hover{background:#1c2a4d}
+    .copy-btn:active{transform:scale(.97)}
+    .copy-btn.done{background:#0fbfa0}
+
+    .cta-btn{
+      display:flex;align-items:center;justify-content:center;gap:8px;
+      width:100%;max-width:460px;margin:0 auto;
+      padding:17px 22px;border-radius:16px;
+      background:var(--brand);color:#fff;text-decoration:none;
+      font-size:17px;font-weight:800;letter-spacing:-.01em;
+      box-shadow:0 14px 26px -14px rgba(255,106,77,.9);
+      transition:background .15s ease,transform .12s ease;
+    }
+    .cta-btn:hover{background:var(--brand-d)}
+    .cta-btn:active{transform:translateY(1px)}
+    .cta-sub{
+      display:inline-block;margin-top:14px;font-size:13.5px;color:#c6d0e2;
+      text-decoration:underline;text-underline-offset:3px;
+    }
+    .cta-sub:hover{color:#fff}
+
+    /* ---------- 푸터 ---------- */
+    footer{
+      margin-top:34px;text-align:center;font-size:12.5px;color:var(--muted);line-height:1.8;
+    }
+    footer b{color:var(--ink2);font-weight:700}
+    footer a{color:var(--ink2);text-decoration:none;font-weight:600}
+    footer a:hover{color:var(--brand-d)}
+
+    @media (max-width:420px){
+      .wrap{padding-top:16px}
+      .brand img{width:36px;height:36px}
+      .brand b{font-size:18px}
+      .home-link{padding:7px 11px;font-size:12.5px}
+      .cta-card{padding:24px 16px 22px;border-radius:20px}
+      .coupon{gap:8px;padding:14px 12px}
+      .coupon-code{font-size:19px}
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+
+    <header class="top">
+      <a class="brand" href="https://shaonenglish.github.io/shaon-english/">
+        <img src="../assets/logo-shaon-mark.png" alt="샤온잉글리쉬 로고" />
+        <span>
+          <b>샤온잉글리쉬</b>
+          <small>ShaOn English · 원어민 1:1 화상영어</small>
+        </span>
+      </a>
+      <a class="home-link" href="https://shaonenglish.github.io/shaon-english/">홈페이지 →</a>
+    </header>
+
+    <main>
+      <!-- ===================== 홍보영상 v5 ===================== -->
+      <section id="video" aria-labelledby="video-title">
+        <div class="sec-head">
+          <span class="sec-tag">홍보영상</span>
+          <h1 id="video-title">샤온잉글리쉬를 영상으로 먼저 만나 보세요</h1>
+          <p>영어울렁증? 집에서 1:1로 편하게 말 트는 원어민 화상영어.</p>
+        </div>
+        <div class="video-shell">
+          <video controls playsinline preload="metadata"
+                 poster="../assets/promo/shaon-promo-v5-poster.jpg"
+                 aria-label="샤온잉글리쉬 홍보영상 v5">
+            <source src="../assets/promo/shaon-promo-v5.mp4" type="video/mp4" />
+            브라우저가 영상을 지원하지 않습니다.
+            <a href="../assets/promo/shaon-promo-v5.mp4">홍보영상 내려받기</a>
+          </video>
+        </div>
+      </section>
+
+      <!-- ===================== 브로셔 ===================== -->
+      <section id="brochure" aria-labelledby="brochure-title">
+        <div class="sec-head">
+          <span class="sec-tag">안내 브로셔</span>
+          <h2 id="brochure-title">수강료·수업 안내 한 장 요약</h2>
+          <p>원어민 1:1 화상영어 30분 8,000원부터 · 무료 레벨테스트 1회 체험</p>
+        </div>
+        <div class="brochure">
+          <a href="../assets/promo/shaon-brochure.jpg" target="_blank" rel="noopener" aria-label="샤온잉글리쉬 안내 브로셔 크게 보기">
+            <img src="../assets/promo/shaon-brochure.jpg" width="1448" height="2048"
+                 alt="샤온잉글리쉬 안내 브로셔 — 원어민 1:1 화상영어 30분 8,000원, 무료 레벨테스트 1회 체험, 최당 수강료, 홈페이지·무료 레벨테스트·카카오톡 채널 QR코드" />
+          </a>
+        </div>
+        <p class="brochure-note"><b>브로셔 이미지를 누르면</b> 원본 크기로 크게 볼 수 있어요.</p>
+      </section>
+
+      <!-- ===================== CTA ===================== -->
+      <section id="apply" aria-labelledby="apply-title">
+        <div class="cta-card">
+          <div class="kicker">당근 보고 오신 분들께</div>
+          <h2 id="apply-title">무료 10분 레벨테스트 신청하기</h2>
+          <p>부담 없이 체험해 보시고 결정하셔도 좋아요. 정식 수강 신청 시 아래 쿠폰 코드를 입력해 주세요.</p>
+
+          <div class="coupon">
+            <div class="coupon-label">당근 쿠폰 코드<span>1,000원 할인</span></div>
+            <code class="coupon-code" id="couponCode">당근1000</code>
+            <button type="button" class="copy-btn" id="copyBtn" aria-label="쿠폰 코드 복사">복사</button>
+          </div>
+
+          <a class="cta-btn" href="https://shaonenglish.github.io/shaon-english/">
+            무료 10분 레벨테스트 신청하기 →
+          </a>
+          <br />
+          <a class="cta-sub" href="https://shaonenglish.github.io/shaon-english/">홈페이지에서 수업 안내 보기</a>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <b>카카오톡 채널</b> 샤온잉글리쉬 · <a href="mailto:4tutors@kakao.com">4tutors@kakao.com</a><br />
+      shaonenglish.github.io/shaon-english/info/
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      var btn = document.getElementById('copyBtn');
+      var code = document.getElementById('couponCode');
+      if (!btn || !code) return;
+      var text = code.textContent.trim();
+      var timer = null;
+      function done() {
+        btn.textContent = '복사됨 ✓';
+        btn.classList.add('done');
+        clearTimeout(timer);
+        timer = setTimeout(function () {
+          btn.textContent = '복사';
+          btn.classList.remove('done');
+        }, 1800);
+      }
+      btn.addEventListener('click', function () {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done, fallback);
+        } else {
+          fallback();
+        }
+      });
+      function fallback() {
+        try {
+          var ta = document.createElement('textarea');
+          ta.value = text;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          done();
+        } catch (e) {}
+      }
+    })();
+  </script>
+</body>
+</html>
