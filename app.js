@@ -3118,7 +3118,7 @@
               <h2>${esc(r.n)} ${L('님의 인터뷰 기록', '— your interview record')}</h2>
               <p class="pt-record-sub">
                 ${L('분야', 'Subject')} <b>${esc(subjectNameOfId(r.pg || ''))}</b>
-                ${t ? ` · ${L('담당', 'Teacher')} <b>${esc(t.n)}</b>` : ''}
+                ${t ? ` · <b>${esc(t.n)}</b>` : ''}
               </p>
               ${left !== null && left < 0 ? `<p class="pt-record-warn">${L('결과지 수령 후 7일이 지나 재신청은 유료 테스트(5,000원)로 진행됩니다. 아래에서 계속 신청하시면 원장님이 확인합니다.',
                 'More than seven days have passed since your result, so re-application carries a ₩5,000 test fee. You can still continue below and the director will confirm.')}</p>` : ''}
