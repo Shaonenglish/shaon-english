@@ -10005,7 +10005,9 @@
           <button type="button" class="qna-open" data-qna-open="${esc(r.inquiryId)}">🔒 ${L('열기', 'Open')}</button>
         </li>`).join('')}</ul>`
       : `<p class="qna-empty">${q.busy ? L('불러오는 중…', 'Loading…') : L('아직 등록된 문의가 없습니다. 궁금한 점을 남겨 주세요.', 'No inquiry yet — leave your question here.')}</p>`}
-      <p class="note-line">${L('작성자 이름과 제목은 가려서 보입니다. 비밀번호를 넣으면 내 글과 답변을 볼 수 있습니다.', 'Names and titles are hidden. Enter your password to read your own inquiry and the answer.')}</p>`;
+      <p class="note-line">${q.kind === 'teacher'
+        ? L('내가 남긴 문의만 보이고, 답변은 이 화면에 바로 뜹니다.', 'Only your own inquiries appear here, and the answer shows right on this screen.')
+        : L('작성자 이름과 제목은 가려서 보입니다. 비밀번호를 넣으면 내 글과 답변을 볼 수 있습니다.', 'Names and titles are hidden. Enter your password to read your own inquiry and the answer.')}</p>`;
   }
 
   function qnaFormHtml(t) {
