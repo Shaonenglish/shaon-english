@@ -10126,7 +10126,7 @@
           <div class="field">
             <label>${L('확정 시작 시간 (KST)', 'Confirmed start time (KST)')}</label>
             <select data-rpt-time>${rptTimeOptions(rep.confirmedTime || '')}</select>
-            <span class="hint">${L('학생과 정한 시작 시간입니다. 결과지 메일과 관리자 레벨테스트 목록에 함께 표시됩니다.', 'The start time you agreed on — it also appears in the result email and the director’s level-test list.')}</span>
+            <span class="hint">${L('학생과 정한 시작 시간입니다. 결과지 메일과 관리자 레벨테스트 목록에 함께 표시됩니다. 아직 정하지 않았다면 그대로 ‘아직 미정’으로 두세요(그때는 요일도 비워 둡니다).', 'The start time you agreed on — it also appears in the result email and the director’s level-test list. If it is not decided yet, leave it on “Not decided yet” (and leave the days empty too).')}</span>
           </div>
           <div class="field full"><label>${L('학생 이메일 (결과지 받을 주소)', 'Student email (where the result goes)')} ${lt.hasEmail ? '' : '<span class="req">*</span>'}</label>
             ${lt.hasEmail
