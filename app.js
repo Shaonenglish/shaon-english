@@ -9849,7 +9849,7 @@
 
   function teacherLiveTab(t) {
     const me = liveMe();
-    const myB = (me && me.bookings) || [];
+    const myB = ((me && me.bookings) || []).filter(b => !looksLikeTestStudent(b.studentName));
     const myT = (me && me.levelTests) || [];
     /* 테스트로 넣은 접수(이름이 ‘테스트학생’ 등)는 강사 화면에서 숨깁니다 — 강사가 실제
        수강생으로 오해하지 않도록(2026-12-16 대표님 지시). 관리자 화면에는 그대로 남습니다. */
@@ -9873,7 +9873,7 @@
       g.rest += 1;
       if (l.status === 'confirmed' && g.main.status !== 'confirmed') g.main = l;
     });
-    const testHidden = myT.filter(l => looksLikeTestStudent(l.name)).length + myB.filter(b => looksLikeTestStudent(b.studentName)).length;
+    const testHidden = myT.filter(l => looksLikeTestStudent(l.name)).length + ((me && me.bookings) || []).filter(b => looksLikeTestStudent(b.studentName)).length;
     const dupTests = groups.reduce((n, g) => n + g.rest, 0);
     const standby = liveStandbyOf(t) === 'ON';
     const subs = (me && me.teacher && me.teacher.subjects) || t.subjects || [];
