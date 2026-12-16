@@ -35,7 +35,7 @@ var PROP_SS_ID = 'SS_ID';
 var PROP_ADMIN_PIN = 'ADMIN_PIN';     // 관리자 비밀번호를 담는 속성 이름
 var PROP_INVITE = 'INVITE_CODE';       // 지인 강사가 스스로 등록할 때 쓰는 초대코드
 var ROOM_PREFIX = 'shaon';
-var VERSION = '2026-12-17-live-22';
+var VERSION = '2026-12-17-live-23';
 /* 수강료 표 — config.js 의 teacherTypes.rate · termOptions · rules.monthlyWeeks 와 같은 값입니다.
    서버에서도 같은 금액을 계산해 쿠폰 할인을 검증합니다(클라이언트가 보낸 금액을 그대로 믿지 않음).
    config.js 의 단가·기간 할인을 고치면 이 표도 함께 고쳐 주세요. */
@@ -763,6 +763,10 @@ function ptMask_(s) {
 function postTestLookup_(p) {
   var pin = digits_(p.pin).slice(-4);
   if (pin.length !== 4) return { ok: false, error: 'pin' };
+  /* 같은 뒷자리로 짧은 시간에 여러 번 찍어 보는 것을 막습니다(추측 방지). */
+  var c = CacheService.getScriptCache(), ck = 'ptq_' + pin, n = Number(c.get(ck) || 0);
+  if (n > 9) return { ok: false, error: 'too_many' };
+  c.put(ck, String(n + 1), 600);
   var nm = String(p.name || '').replace(/\s/g, '');
   var rs = readRows_('LevelTests').filter(function (l) {
     return String(digits_(l.studentPin)) === pin && (!nm || String(l.name || '').replace(/\s/g, '') === nm);
