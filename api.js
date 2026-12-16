@@ -2294,8 +2294,8 @@ function adminDelete_(p){
 if(!checkAdmin_(p))return NF_('admin_pin');
 var kind=String(p.kind||'booking');
 var id=String(p.id||'');
-var sheetName=kind==='leveltest'?'LevelTests':(kind==='teacher'?'Teachers':'Bookings');
-var key=kind==='leveltest'?'testId':(kind==='teacher'?'teacherId':'bookingId');
+var sheetName=kind==='leveltest'?'LevelTests':(kind==='teacher'?'Teachers':(kind==='inquiry'?'Inquiries':'Bookings'));
+var key=kind==='leveltest'?'testId':(kind==='teacher'?'teacherId':(kind==='inquiry'?'inquiryId':'bookingId'));
 var removed=deleteById_(sheetName,key,id);
 refreshCounts_();
 return{ok:removed,removed:removed};

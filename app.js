@@ -10339,6 +10339,7 @@
           <div class="inq-actions">
             <textarea data-inq-reply="${esc(r.inquiryId)}" rows="3" placeholder="답변을 적어 주세요">${esc(r.reply || '')}</textarea>
             <button type="button" class="btn btn-primary btn-sm" data-inq-send="${esc(r.inquiryId)}" ${inqCache.busy ? 'disabled' : ''}>${r.reply ? '답변 수정' : '답변 등록'}</button>
+            <button type="button" class="btn btn-line btn-sm" data-inq-del="${esc(r.inquiryId)}" ${inqCache.busy ? 'disabled' : ''}>🗑 삭제</button>
           </div>
         </li>`).join('')}</ul>`
       : `<p class="qna-empty">${inqCache.busy ? '불러오는 중…' : '아직 문의가 없습니다.'}</p>`}
@@ -10346,6 +10347,17 @@
   }
   function wireAdminInquiries() {
     $$('[data-inq-refresh]').forEach(b => b.addEventListener('click', () => liveLoadInquiryAdmin(true)));
+    /* 테스트·광고성 문의 정리 — 지우기 전에 한 번 묻습니다. */
+    $$('[data-inq-del]').forEach(b => b.addEventListener('click', async () => {
+      const id = b.dataset.inqDel;
+      if (!confirm('이 문의를 지울까요? 되돌릴 수 없습니다. (' + id + ')')) return;
+      b.disabled = true;
+      try {
+        const res = await liveCall('adminDelete', { adminPin: String(adminPinNow()), kind: 'inquiry', id: id }, { timeout: 20000 });
+        if (res && res.ok) { toast('문의를 지웠습니다.', 'ok'); await liveLoadInquiryAdmin(true); }
+        else { toast(qnaErrText((res && res.error) || 'network'), 'err'); b.disabled = false; }
+      } catch (err) { toast(qnaErrText('network'), 'err'); b.disabled = false; }
+    }));
     $$('[data-inq-send]').forEach(b => b.addEventListener('click', async () => {
       const id = b.dataset.inqSend;
       const ta = $(`[data-inq-reply="${id}"]`);
