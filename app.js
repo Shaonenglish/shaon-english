@@ -2050,6 +2050,7 @@
     renderTeacherSwitch();
     renderTermSwitch();
     renderPlans();
+    renderStudentQna();
     const bankLine = $('#plan-bank-line');
     if (bankLine) bankLine.textContent = isEn()
       ? `${CFG.bank.bankEn} ${CFG.bank.account} (holder: ${CFG.bank.holderEn}${CFG.bank.biz ? ` · ${CFG.bank.bizEn || CFG.bank.biz}` : ''}) · Please write the sender name and your preferred start date in the form.`
@@ -6229,13 +6230,16 @@
               ${teacherTabBtn('avail', '🕒', T('tabAvail'))}
               ${teacherTabBtn('pay', '💰', T('tabPay'))}
               ${teacherTabBtn('files', '📁', L('수업 자료', 'Teaching materials'))}
+              ${teacherTabBtn('help', '❓', L('FAQ', 'FAQ'))}
+              ${teacherTabBtn('ask', '💬', L('1:1 문의', '1:1 inquiry'))}
+              ${teacherTabBtn('agree', '📝', L('수업 협약서', 'Class agreement'))}
               ${teacherTabBtn('policy', '📄', T('tabPolicy'))}`}
           </div>
         </div>
       </div>
       <div class="page tp-body" style="padding-top:0">
         <div class="wrap" id="tp-body">
-          ${pending ? teacherPendingNotice(t) : `${teacherPrincipleNotice()}\n          ${teacherLevelTestNotice()}\n          ${teacherCheerNotice(t)}`}
+          ${pending ? teacherPendingNotice(t) : `${withTeacherEn(() => teacherAgreementNotice(t))}\n          ${teacherPrincipleNotice()}\n          ${teacherLevelTestNotice()}\n          ${teacherCheerNotice(t)}`}
           ${teacherTabBody(t)}
         </div>
       </div>`;
@@ -6308,6 +6312,9 @@
     if (teacherTab === 'avail') return teacherAvailTab(t);
     if (teacherTab === 'pay') return teacherPayTab(t);
     if (teacherTab === 'files') return teacherFilesTab(t);
+    if (teacherTab === 'help') return withTeacherEn(() => teacherFaqHtml());
+    if (teacherTab === 'ask') return teacherAskTab(t);
+    if (teacherTab === 'agree') return withTeacherEn(() => teacherAgreeTab(t));
     if (teacherTab === 'policy') return teacherPolicyTab(t);
     return teacherTodayTab(t);
   }
@@ -6496,6 +6503,8 @@
     else if (teacherTab === 'live') { wireTeacherLive(t); liveStartTeacherPoll(); }
     if (teacherTab === 'books' && !teacherPending(t)) wireTeachingBooks();
     if (teacherTab === 'profile') wireTeacherProfile(t);
+    if (teacherTab === 'agree') wireTeacherAgree(t);
+    if (teacherTab === 'ask') wireTeacherAsk(t);
     if (teacherTab === 'files') wireFilePanels($('#view-teacher'), isEn() ? 'Teacher' : '강사');
     $$('[data-tteacher-tab]').forEach(b => b.addEventListener('click', () => { teacherTab = b.dataset.tteacherTab; renderTeacher(); }));
     $$('[data-tlang]').forEach(b => b.addEventListener('click', () => {
@@ -8307,6 +8316,7 @@
             ${adminTabBtn('settlements', '💳 강사 정산')}
             ${adminTabBtn('files', '📎 학습자료')}
             ${adminTabBtn('monthly', '📋 한 달 코멘트', monthCommentStudents().length)}
+            ${adminTabBtn('inquiries', '💬 1:1 문의', inqCache.waiting)}
           </div>
 
           ${focusTeachers ? '' : `<div class="kpi-grid">
@@ -8335,6 +8345,7 @@
     else if (adminTab === 'settlements') body.innerHTML = adminSettlements();
     else if (adminTab === 'files') body.innerHTML = adminFilesTab();
     else if (adminTab === 'monthly') body.innerHTML = adminMonthComments();
+    else if (adminTab === 'inquiries') body.innerHTML = adminInquiriesTab();
     else body.innerHTML = adminPayments();
 
     wireAdmin();
@@ -8344,6 +8355,7 @@
       wireFilePanels(body, '원장님');
     }
     if (adminTab === 'monthly') { wireMonthComments(body); }
+    if (adminTab === 'inquiries') { wireAdminInquiries(); if (Date.now() - inqCache.at > 15000) liveLoadInquiryAdmin(true); }
     if (adminTab === 'live') { wireInviteAdmin(); wireLiveAdmin(); liveLoadInviteCode(true); if (!liveCache.admin && !liveCache.adminError) liveLoadAdmin(true); }
   }
 
@@ -9889,6 +9901,435 @@
   }
 
   /* ================================================================== */
+  /* 1:1 비밀 문의 + 온라인 수업 협약서 (2026-12-17 대표님 지시)          */
+  /*   · 학생·학부모: 홈페이지 #qna — 이름·연락처·제목·내용 + 4자리 비밀번호 */
+  /*   · 강사: #/teacher → 💬 문의 · 📝 협약서 (영어 고정)                */
+  /*   · 관리자: 관리자 화면 → 💬 1:1 문의 에서 답변                      */
+  /* ================================================================== */
+  const qnaState = {
+    kind: 'student', list: [], at: 0, busy: false, error: '', msg: '',
+    mode: 'list',        // list | form | open
+    openId: '', view: null, pwError: '', reply: {}, busyId: ''
+  };
+  function qnaErrText(code) {
+    const map = {
+      title: L('제목을 적어 주세요.', 'Please add a title.'),
+      body: L('문의 내용을 조금 더 적어 주세요.', 'Please write a little more.'),
+      name: L('이름을 적어 주세요.', 'Please add your name.'),
+      pw: L('비밀번호는 숫자 4자리로 정해 주세요.', 'The password must be 4 digits.'),
+      contact: L('연락처나 이메일 중 하나는 남겨 주세요.', 'Leave a phone number or an email.'),
+      login_or_pin: L('강사 로그인이 풀렸습니다. 다시 로그인해 주세요.', 'Please sign in again.'),
+      not_found: L('문의를 찾지 못했습니다.', 'That inquiry was not found.'),
+      accept: L('협약서 내용을 확인하고 동의에 체크해 주세요.', 'Please tick “I agree” after reading.'),
+      reply: L('답변 내용을 적어 주세요.', 'Please write the reply.'),
+      admin_pin: L('관리자 비밀번호가 서버와 다릅니다. 로그아웃 후 다시 입력해 주세요.', 'The admin password differs from the server.'),
+      network: L('서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.', 'Could not reach the server. Please try again.')
+    };
+    return map[code] || L('처리하지 못했습니다. 잠시 후 다시 시도해 주세요.', 'That did not go through. Please try again.');
+  }
+  function qnaDateText(v) {
+    const s = String(v || '');
+    if (!s) return '';
+    return isEn() ? s.slice(0, 10) : s.slice(5, 10).replace('-', '/');
+  }
+  function qnaStatusBadge(st) {
+    return st === 'done'
+      ? `<span class="qna-badge done">✓ ${L('답변 완료', 'Answered')}</span>`
+      : `<span class="qna-badge wait">● ${L('답변 대기', 'Waiting')}</span>`;
+  }
+
+  /* ---------------- 학생·학부모 화면 (#qna) ---------------- */
+  function renderStudentQna() {
+    const box = $('#qna-board');
+    if (!box) return;
+    /* 강사 포털과 같은 상태를 쓰므로, 학생 화면에서는 학생 목록으로 되돌립니다. */
+    if (qnaState.kind !== 'student') {
+      qnaState.kind = 'student'; qnaState.list = []; qnaState.at = 0;
+      qnaState.mode = 'list'; qnaState.view = null; qnaState.error = ''; qnaState.msg = '';
+    }
+    box.innerHTML = qnaBoardHtml();
+    wireQnaBoard(box, null);
+    if (liveOn() && Date.now() - qnaState.at > 30000) liveLoadInquiries();
+  }
+
+  function qnaBoardHtml(t) {
+    const q = qnaState;
+    if (q.mode === 'form') return qnaFormHtml(t || null);
+    if (q.mode === 'open') return qnaDetailHtml();
+    const rows = q.list || [];
+    return `
+      <div class="qna-top">
+        <button type="button" class="btn btn-primary" data-qna-new>✍️ ${L('문의 남기기', 'Write an inquiry')}</button>
+        <button type="button" class="btn btn-line btn-sm" data-qna-refresh ${q.busy ? 'disabled' : ''}>🔄 ${L('새로고침', 'Refresh')}</button>
+        <span class="qna-count">${L('답변 대기', 'Waiting')} ${rows.filter(r => r.status !== 'done').length} · ${L('전체', 'All')} ${rows.length}</span>
+      </div>
+      ${q.msg ? `<p class="qna-flash">${esc(q.msg)}</p>` : ''}
+      ${q.error ? `<p class="qna-flash err">${esc(q.error)}</p>` : ''}
+      ${rows.length ? `<ul class="qna-list">${rows.map(r => `
+        <li class="qna-item">
+          ${qnaStatusBadge(r.status)}
+          <span class="qna-title">${esc(r.title || '')}</span>
+          <span class="qna-meta">${esc(r.name || '')}${r.teacherName ? ' · ' + esc(r.teacherName) : ''} · ${esc(qnaDateText(r.createdAt))}</span>
+          <button type="button" class="qna-open" data-qna-open="${esc(r.inquiryId)}">🔒 ${L('열기', 'Open')}</button>
+        </li>`).join('')}</ul>`
+      : `<p class="qna-empty">${q.busy ? L('불러오는 중…', 'Loading…') : L('아직 등록된 문의가 없습니다. 궁금한 점을 남겨 주세요.', 'No inquiry yet — leave your question here.')}</p>`}
+      <p class="note-line">${L('작성자 이름과 제목은 가려서 보입니다. 비밀번호를 넣으면 내 글과 답변을 볼 수 있습니다.', 'Names and titles are hidden. Enter your password to read your own inquiry and the answer.')}</p>`;
+  }
+
+  function qnaFormHtml(t) {
+    return `
+      <form class="qna-form" id="qna-form">
+        <div class="qna-form-head">
+          <h3>✍️ ${L('1:1 비밀 문의', '1:1 private inquiry')}</h3>
+          <button type="button" class="qna-x" data-qna-cancel aria-label="${L('닫기', 'Close')}">✕</button>
+        </div>
+        <div class="qna-grid">
+          <label>${L('이름', 'Name')} *<input name="name" maxlength="40" value="${esc(t ? t.name : '')}" ${t ? 'readonly' : ''} required /></label>
+          ${t ? '' : `<label>${L('휴대폰', 'Phone')}<input name="phone" inputmode="tel" maxlength="40" placeholder="010-0000-0000" /></label>
+          <label>${L('이메일 (선택)', 'Email (optional)')}<input name="email" type="email" maxlength="120" placeholder="you@example.com" /></label>`}
+          <label>${L('제목', 'Title')} *<input name="title" maxlength="80" required /></label>
+          <label class="qna-wide">${L('문의 내용', 'Your question')} *<textarea name="body" rows="5" maxlength="2000" required placeholder="${L('예) 3월 수강료와 시간 변경 가능 여부가 궁금합니다.', 'e.g. I would like to know the tuition and whether I can change my time.')}"></textarea></label>
+          ${t ? '' : `<label>${L('비밀번호 (숫자 4자리)', 'Password (4 digits)')} *<input name="pw" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="0000" required /></label>`}
+        </div>
+        <div class="qna-form-foot">
+          <button type="submit" class="btn btn-primary" ${qnaState.busy ? 'disabled' : ''}>${L('등록하기', 'Submit')}</button>
+          <button type="button" class="btn btn-line" data-qna-cancel>${L('취소', 'Cancel')}</button>
+          ${qnaState.error ? `<span class="qna-flash err">${esc(qnaState.error)}</span>` : ''}
+        </div>
+        <p class="note-line">${t ? L('답변은 이 화면에서 바로 확인할 수 있습니다.', 'You can read the answer here in the portal.')
+          : L('등록하면 대표님께 알림 메일이 바로 갑니다. 답변은 이 목록에서 비밀번호로 확인하세요.', 'We are notified by email right away. Read the answer here with your password.')}</p>
+      </form>`;
+  }
+
+  function qnaDetailHtml() {
+    const v = qnaState.view;
+    if (!v && qnaState.kind === 'teacher') {
+      return `<div class="qna-detail"><div class="qna-form-head"><h3>💬 ${L('문의 열기', 'Opening…')}</h3>
+        <button type="button" class="qna-x" data-qna-close aria-label="${L('닫기', 'Close')}">✕</button></div>
+        <p class="qna-wait">${L('불러오는 중…', 'Loading…')}</p></div>`;
+    }
+    if (!v) {
+      return `
+        <div class="qna-detail">
+          <div class="qna-form-head"><h3>🔒 ${L('문의 열기', 'Open your inquiry')}</h3>
+            <button type="button" class="qna-x" data-qna-close aria-label="${L('닫기', 'Close')}">✕</button></div>
+          <p class="note-line" style="margin-top:0">${L('등록할 때 정한 비밀번호 4자리를 넣어 주세요.', 'Enter the 4-digit password you set.')}</p>
+          <div class="qna-pw-row">
+            <input id="qna-pw" inputmode="numeric" maxlength="4" placeholder="0000" />
+            <button type="button" class="btn btn-primary btn-sm" data-qna-unlock>${L('열기', 'Open')}</button>
+          </div>
+          ${qnaState.pwError ? `<p class="qna-flash err">${esc(qnaState.pwError)}</p>` : ''}
+        </div>`;
+    }
+    return `
+      <div class="qna-detail">
+        <div class="qna-form-head">
+          <h3>${esc(v.title || '')}</h3>
+          <button type="button" class="qna-x" data-qna-close aria-label="${L('닫기', 'Close')}">✕</button>
+        </div>
+        <div class="qna-detail-meta">${qnaStatusBadge(v.status)} <span>${esc(v.name || '')} · ${esc(String(v.createdAt || '').replace('T', ' ').slice(0, 16))}${v.contact ? ' · ' + esc(v.contact) : ''}</span></div>
+        <div class="qna-body">${esc(v.body || '').split('\n').join('<br />')}</div>
+        ${v.reply ? `<div class="qna-reply"><b>✓ ${L('샤온잉글리쉬 답변', 'Reply from ShaOn English')}</b>
+          <div>${esc(v.reply).split('\n').join('<br />')}</div>
+          <em>${esc(String(v.repliedAt || '').replace('T', ' ').slice(0, 16))}</em></div>`
+        : `<p class="qna-wait">${L('아직 답변 전입니다. 답변이 등록되면 이 화면에서 바로 볼 수 있습니다.', 'Not answered yet — the answer appears here as soon as it is written.')}</p>`}
+      </div>`;
+  }
+
+  /* 목록 불러오기 — 학생이면 전체(가림), 강사면 내 글만 */
+  async function liveLoadInquiries() {
+    if (!liveOn() || qnaState.busy) return;
+    const kind = qnaState.kind;
+    qnaState.busy = true;
+    try {
+      const params = kind === 'teacher'
+        ? { kind: 'teacher', login: (liveCache.cred || {}).login, pin: (liveCache.cred || {}).pin }
+        : { kind: 'student' };
+      const res = await liveCall('inquiryList', params, { timeout: 20000 });
+      if (res && res.ok) {
+        qnaState.list = res.inquiries || [];
+        qnaState.at = Date.now();
+        qnaState.error = '';
+      } else {
+        qnaState.error = qnaErrText((res && res.error) || 'network');
+      }
+    } catch (err) {
+      qnaState.error = qnaErrText('network');
+    } finally {
+      qnaState.busy = false;
+      qnaState.at = Date.now();
+      paintQna();
+    }
+  }
+  function paintQna() {
+    if (qnaState.kind === 'teacher') {
+      if (currentRoute() === 'teacher') renderTeacher();
+      return;
+    }
+    const box = $('#qna-board');
+    if (!box) return;
+    box.innerHTML = qnaBoardHtml();
+    wireQnaBoard(box, null);
+  }
+
+  function wireQnaBoard(root, t) {
+    $$('[data-qna-new]', root).forEach(b => b.addEventListener('click', () => {
+      qnaState.mode = 'form'; qnaState.error = ''; qnaState.msg = ''; paintQna();
+    }));
+    $$('[data-qna-refresh]', root).forEach(b => b.addEventListener('click', () => { qnaState.at = 0; liveLoadInquiries(); }));
+    $$('[data-qna-cancel]', root).forEach(b => b.addEventListener('click', () => {
+      qnaState.mode = 'list'; qnaState.error = ''; paintQna();
+    }));
+    $$('[data-qna-close]', root).forEach(b => b.addEventListener('click', () => {
+      qnaState.mode = 'list'; qnaState.view = null; qnaState.pwError = ''; paintQna();
+    }));
+    $$('[data-qna-open]', root).forEach(b => b.addEventListener('click', () => {
+      qnaState.mode = 'open'; qnaState.openId = b.dataset.qnaOpen; qnaState.view = null; qnaState.pwError = ''; paintQna();
+      if (t) openTeacherInquiry(b.dataset.qnaOpen);
+    }));
+    $$('[data-qna-unlock]', root).forEach(b => b.addEventListener('click', () => unlockQna(t)));
+    const pw = $('#qna-pw', root);
+    if (pw) pw.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); unlockQna(t); } });
+    const form = $('#qna-form', root);
+    if (form) form.addEventListener('submit', ev => { ev.preventDefault(); submitQnaForm(form, t); });
+  }
+
+  async function unlockQna(t) {
+    const pwEl = $('#qna-pw');
+    const pw = pwEl ? String(pwEl.value || '').trim() : '';
+    if (!/^[0-9]{4}$/.test(pw)) { qnaState.pwError = qnaErrText('pw'); paintQna(); return; }
+    qnaState.busy = true;
+    try {
+      const params = t
+        ? { inquiryId: qnaState.openId, login: (liveCache.cred || {}).login, pin: (liveCache.cred || {}).pin }
+        : { inquiryId: qnaState.openId, pw: pw };
+      const res = await liveCall('inquiryView', params, { timeout: 20000 });
+      if (res && res.ok) { qnaState.view = res.inquiry; qnaState.pwError = ''; }
+      else qnaState.pwError = qnaErrText((res && res.error) || 'network');
+    } catch (err) { qnaState.pwError = qnaErrText('network'); }
+    finally { qnaState.busy = false; paintQna(); }
+  }
+
+  async function submitQnaForm(form, t) {
+    const val = n => String((form.elements[n] || {}).value || '').trim();
+    const kind = t ? 'teacher' : 'student';
+    const payload = { kind: kind, title: val('title'), body: val('body') };
+    if (t) {
+      payload.login = (liveCache.cred || {}).login;
+      payload.pin = (liveCache.cred || {}).pin;
+    } else {
+      payload.name = val('name'); payload.phone = val('phone'); payload.email = val('email'); payload.pw = val('pw');
+    }
+    qnaState.busy = true; qnaState.error = '';
+    try {
+      const res = await liveCall('submitInquiry', payload, { timeout: 25000 });
+      if (res && res.ok) {
+        qnaState.mode = 'list';
+        qnaState.msg = t
+          ? L('문의를 접수했습니다. 답변이 달리면 이 화면에서 볼 수 있습니다.', 'Your inquiry was sent. The answer appears here.')
+          : L('문의를 접수했습니다. 비밀번호로 이 목록에서 확인하실 수 있습니다.', 'Your inquiry was sent — read it here with your password.');
+        qnaState.at = 0;
+        await liveLoadInquiries();
+      } else {
+        qnaState.error = qnaErrText((res && res.error) || 'network');
+      }
+    } catch (err) { qnaState.error = qnaErrText('network'); }
+    finally { qnaState.busy = false; paintQna(); }
+  }
+
+  /* ---------------- 강사 포털: FAQ · 협약서 · 문의 ---------------- */
+  const TEACHER_FAQ = [
+    {
+      q: 'What is the difference between a free level test and a regular class?',
+      a: 'The free level test is a 10–15 minute first meeting with a new student — you check level, goal and schedule. A regular class is the paid 30 or 50 minute class that runs every week. The free test leads to the regular class; it is not a paid class.'
+    },
+    {
+      q: 'What are the four steps from level test to the first regular class?',
+      a: '1) A student books a free level test with you — an email arrives, confirm the time within 6 hours in [Standby & matches].\n2) Run the test for 10–15 minutes using the Free Level Test Guide.\n3) Send the result sheet right after the test ([📝 Write & send result]) — the student enrols within 7 days.\n4) Once payment is confirmed, the first regular class is booked and you receive a congratulations email with the Class Agreement.'
+    },
+    {
+      q: 'The student has not decided the regular schedule yet. What do I put in the result sheet?',
+      a: 'Choose “Not decided yet (leave blank)” for the confirmed days and time. Leave both fields as they are and send the result. The director fills the schedule in after payment. Never write a made-up time — the time in the result sheet is what the student sees.'
+    },
+    {
+      q: 'How and when am I paid?',
+      a: 'Pay is settled on classes completed from the 1st to the last day of each month, and sent on the 5th of the following month to the GCash/Maya/BDO account in your profile. Check the [💰 Pay] tab any time — it shows the month’s completed classes and the amount.'
+    },
+    {
+      q: 'What if the student is late or does not come?',
+      a: 'If the student does not join within 10 minutes after the start, it is a no-show: you are paid the normal class fee for that class. A class counts as held when at least 90% of the time is taught (27 of 30 minutes, 45 of 50 minutes). If the student steps away for more than 10 minutes during class, the class still counts.'
+    },
+    {
+      q: 'Can I stop or hand over a class I have started?',
+      a: 'No — never stop a booked class on your own. If you really must, tell the director at least 2 weeks ahead and hand the student over to the next teacher. Leaving without notice holds your unpaid pay.'
+    },
+    {
+      q: 'May I message my student privately (KakaoTalk, Facebook, WhatsApp)?',
+      a: 'No. Do not collect a student’s personal contact, do not contact them privately and never teach them outside ShaOn. The built-in classroom and the website are the only channels. A direct deal ends the contract immediately and unpaid pay is held.'
+    },
+    {
+      q: 'Where do I leave the class report?',
+      a: 'Right after every class, press [✓ End class] and leave the two-line comment. Attendance and feedback are required for the class to be counted and paid. A month of comments becomes the Monthly Report for the student and parents.'
+    }
+  ];
+  function teacherFaqHtml() {
+    return `<div class="panel panel-pad">
+      <div class="tp-sec-head"><div><h2>❓ Teacher FAQ</h2><p>Level test, result sheet, payday and class rules — the answers to what teachers ask most.</p></div></div>
+      <div class="faq tp-faq">${TEACHER_FAQ.map(f => `
+        <details><summary>${esc(f.q)}</summary><p style="white-space:pre-line">${esc(f.a)}</p></details>`).join('')}</div>
+    </div>`;
+  }
+
+  function teacherAgreementNotice(t) {
+    if (!t || t.agreedAt) return '';
+    return `<div class="tp-agree-banner" role="note">
+      <span class="tp-agree-ico" aria-hidden="true">📝</span>
+      <div>
+        <strong>Sign the Class Agreement before your first class</strong>
+        <span>Read the five class rules and tick “I agree”. Your first regular class starts after that.</span>
+      </div>
+      <button type="button" class="btn btn-primary btn-sm" data-ttab-go="agree">Open the agreement →</button>
+    </div>`;
+  }
+
+  function teacherAgreeTab(t) {
+    const agreed = !!t.agreedAt;
+    return `<div class="panel panel-pad">
+      <div class="tp-sec-head">
+        <div><h2>📝 Online Class Agreement (ShaOn English)</h2><p>These five rules protect the student, the teacher and the school — please read them before your first class.</p></div>
+        <span class="badge ${agreed ? 'badge-mint' : 'badge-yellow'}">${agreed ? '✓ Agreed' : 'Not signed yet'}</span>
+      </div>
+      <div class="tp-agree-rules">${CLASS_AGREEMENT_RULES.map(r => `
+        <div class="tp-agree-rule"><b>${esc(r.t)}</b><p>${esc(r.b)}</p></div>`).join('')}</div>
+      <div class="tp-agree-box ${agreed ? 'on' : ''}">
+        <div>
+          <strong>${agreed ? '✓ You agreed to this agreement' : 'Please tick to agree'}</strong>
+          <span>${agreed
+            ? `${esc(String(t.agreedAt).replace('T', ' ').slice(0, 16))} · version ${esc(t.agreementVer || '')}`
+            : 'The agreement is recorded with the time you tick it, and applies from your first class.'}</span>
+        </div>
+        ${agreed ? '' : `<label class="tp-agree-check"><input type="checkbox" id="tp-agree-check" /> I have read and agree to all five rules</label>
+        <button type="button" class="btn btn-primary" id="tp-agree-submit" disabled>I agree</button>`}
+      </div>
+      ${agreed ? '' : `<p class="note-line">Your first class cannot start before you agree. If something is unclear, ask in 💬 1:1 inquiry first.</p>`}
+    </div>`;
+  }
+  const CLASS_AGREEMENT_RULES = [
+    { t: '1. No-show / late penalty', b: 'Join the classroom 5 minutes before the class. No unannounced lateness over 5 minutes and no no-shows. If it repeats, you are removed from new assignments and that class is not paid.' },
+    { t: '2. 2-week handover notice', b: 'Never stop a class you have started on your own. If you must leave for an unavoidable reason, tell the director or manager at least 2 weeks ahead and hand the class over to the next teacher.' },
+    { t: '3. No direct contact / poaching', b: 'Do not collect a student’s personal contact, do not contact them privately and never teach them outside ShaOn. If found, the contract ends immediately and unpaid pay is held.' },
+    { t: '4. Post-class report', b: 'Right after every class, record the attendance and leave your feedback (two-line comment) for the student. A class without a report is not counted for pay.' },
+    { t: '5. Payday', b: 'Pay is settled for classes completed from the 1st to the last day of the month and sent on the 5th of the following month.' }
+  ];
+
+  function wireTeacherAgree(t) {
+    const chk = $('#tp-agree-check');
+    const btn = $('#tp-agree-submit');
+    if (chk && btn) chk.addEventListener('change', () => { btn.disabled = !chk.checked; });
+    if (btn) btn.addEventListener('click', async () => {
+      if (!chk || !chk.checked) return;
+      btn.disabled = true;
+      try {
+        const res = await liveCall('teacherAgree', {
+          login: (liveCache.cred || {}).login, pin: (liveCache.cred || {}).pin, accept: true
+        }, { timeout: 25000 });
+        if (res && res.ok) {
+          liveCache.me = liveCache.me || {};
+          liveCache.me.teacher = res.teacher;
+          liveUpsertTeacher(res.teacher);
+          toast('✓ Agreement saved. Thank you!', 'ok');
+          renderTeacher();
+        } else {
+          toast(qnaErrText((res && res.error) || 'network'), 'err');
+          btn.disabled = false;
+        }
+      } catch (err) { toast(qnaErrText('network'), 'err'); btn.disabled = false; }
+    });
+  }
+
+  function teacherAskTab(t) {
+    if (qnaState.kind !== 'teacher') { qnaState.kind = 'teacher'; qnaState.at = 0; qnaState.list = []; }
+    const box = `<div id="tq-board">${withTeacherEn(() => qnaBoardHtml(t))}</div>`;
+    return `<div class="panel panel-pad">
+      <div class="tp-sec-head"><div><h2>💬 1:1 inquiry to the director</h2><p>Ask about your schedule, pay or a student. The director answers here — nobody else sees your message.</p></div></div>
+      ${box}</div>`;
+  }
+  function wireTeacherAsk(t) {
+    const board = $('#tq-board');
+    if (!board) return;
+    wireQnaBoard(board, t);
+    if (liveOn() && Date.now() - qnaState.at > 20000) liveLoadInquiries();
+  }
+  function openTeacherInquiry(id) {
+    qnaState.openId = id;
+    /* 강사 글은 로그인으로 열립니다 — 비밀번호 입력 없이 바로 본문을 받아 옵니다. */
+    const cred = liveCache.cred || {};
+    liveCall('inquiryView', { inquiryId: id, login: cred.login, pin: cred.pin }, { timeout: 20000 })
+      .then(res => {
+        if (res && res.ok) { qnaState.view = res.inquiry; }
+        else qnaState.pwError = qnaErrText((res && res.error) || 'network');
+      }).catch(() => { qnaState.pwError = qnaErrText('network'); })
+      .finally(() => { if (currentRoute() === 'teacher') renderTeacher(); });
+  }
+
+  /* ---------------- 관리자: 💬 1:1 문의 ---------------- */
+  const inqCache = { at: 0, list: [], waiting: 0, error: '', busy: false };
+  async function liveLoadInquiryAdmin(render) {
+    if (!liveOn() || inqCache.busy) { if (!liveOn()) inqCache.at = Date.now(); return; }
+    if (!adminPinNow()) { inqCache.error = qnaErrText('admin_pin'); inqCache.at = Date.now(); if (render) renderAdmin(); return; }
+    inqCache.busy = true;
+    try {
+      const res = await liveCall('adminInquiries', { adminPin: String(adminPinNow()) }, { timeout: 25000 });
+      if (res && res.ok) { inqCache.list = res.inquiries || []; inqCache.waiting = Number(res.waiting || 0); inqCache.at = Date.now(); inqCache.error = ''; }
+      else { inqCache.error = qnaErrText((res && res.error) || 'network'); }
+    } catch (err) { inqCache.error = qnaErrText('network'); }
+    finally { inqCache.busy = false; inqCache.at = Date.now(); if (render) renderAdmin(); }
+  }
+  function adminInquiriesTab() {
+    const rows = inqCache.list || [];
+    return `<section class="panel panel-pad">
+      <div class="tp-sec-head">
+        <div><h2>💬 1:1 문의 <span class="badge ${inqCache.waiting ? 'badge-red' : 'badge-mint'}">답변 대기 ${inqCache.waiting}</span></h2>
+        <p>학생·학부모(비밀번호)와 강사(로그인)가 남긴 문의입니다. 답변을 적으면 글쓴이가 사이트에서 바로 확인합니다.</p></div>
+        <button type="button" class="btn btn-line btn-sm" data-inq-refresh ${inqCache.busy ? 'disabled' : ''}>🔄 새로고침</button>
+      </div>
+      ${inqCache.error ? `<p class="qna-flash err">${esc(inqCache.error)}</p>` : ''}
+      ${rows.length ? `<ul class="inq-list">${rows.map(r => `
+        <li class="inq-item ${r.status === 'done' ? 'done' : 'wait'}">
+          <div class="inq-head">
+            ${qnaStatusBadge(r.status)}
+            <b>${esc(r.title || '')}</b>
+            <span class="inq-meta">${r.kind === 'teacher' ? '강사' : '학생·학부모'} · ${esc(r.name || '')}${r.contact ? ' · ' + esc(r.contact) : ''}${r.email ? ' · ' + esc(r.email) : ''} · ${esc(String(r.createdAt || '').replace('T', ' ').slice(5, 16))} · ${esc(r.inquiryId || '')}</span>
+          </div>
+          <div class="inq-body">${esc(r.body || '').split('\n').join('<br />')}</div>
+          ${r.reply ? `<div class="qna-reply"><b>✓ 내 답변</b><div>${esc(r.reply).split('\n').join('<br />')}</div><em>${esc(String(r.repliedAt || '').replace('T', ' ').slice(0, 16))}</em></div>` : ''}
+          <div class="inq-actions">
+            <textarea data-inq-reply="${esc(r.inquiryId)}" rows="3" placeholder="답변을 적어 주세요">${esc(r.reply || '')}</textarea>
+            <button type="button" class="btn btn-primary btn-sm" data-inq-send="${esc(r.inquiryId)}" ${inqCache.busy ? 'disabled' : ''}>${r.reply ? '답변 수정' : '답변 등록'}</button>
+          </div>
+        </li>`).join('')}</ul>`
+      : `<p class="qna-empty">${inqCache.busy ? '불러오는 중…' : '아직 문의가 없습니다.'}</p>`}
+    </section>`;
+  }
+  function wireAdminInquiries() {
+    $$('[data-inq-refresh]').forEach(b => b.addEventListener('click', () => liveLoadInquiryAdmin(true)));
+    $$('[data-inq-send]').forEach(b => b.addEventListener('click', async () => {
+      const id = b.dataset.inqSend;
+      const ta = $(`[data-inq-reply="${id}"]`);
+      const reply = ta ? String(ta.value || '').trim() : '';
+      if (!reply) { toast('답변 내용을 적어 주세요.', 'err'); return; }
+      b.disabled = true;
+      try {
+        const res = await liveCall('adminReply', { adminPin: String(adminPinNow()), inquiryId: id, reply: reply }, { timeout: 25000 });
+        if (res && res.ok) {
+          toast(res.mail && res.mail.sent ? '답변을 등록하고 메일로도 보냈습니다.' : '답변을 등록했습니다.', 'ok');
+          await liveLoadInquiryAdmin(true);
+        } else { toast(qnaErrText((res && res.error) || 'network'), 'err'); b.disabled = false; }
+      } catch (err) { toast(qnaErrText('network'), 'err'); b.disabled = false; }
+    }));
+  }
+
+  /* ================================================================== */
   /* 실시간 운영 레이어 — Google 시트 + Apps Script 웹앱                 */
   /*   · 정식 강사 등재(관리자) → 강사 대기 ON/OFF → 학생 신청 자동 매칭 */
   /* ================================================================== */
@@ -9990,6 +10431,8 @@
       payoutMethod: t.payoutMethod || '',
       payoutAccount: payoutDigits(t),
       payoutHolder: payoutHolderOf(t),
+      agreedAt: t.agreedAt || '',
+      agreementVer: t.agreementVer || '',
       live: true
     };
   }
@@ -11541,6 +11984,7 @@
   function adminDeepLinkTab(q) {
     const tab = String(q.get('tab') || '').toLowerCase();
     if (['teachers', 'teacher', 'live', 'roster'].indexOf(tab) >= 0) return 'live';
+    if (['inquiries', 'inquiry', 'qna'].indexOf(tab) >= 0) return 'inquiries';
     return String(q.get('modal') || '').toLowerCase() === 'teachers' ? 'live' : '';
   }
 

@@ -2155,3 +2155,65 @@ button.bt-more:hover{text-decoration:underline}
   .pt-cta .btn{width:100%}
   .pt-page{padding-top:24px}
 }
+
+/* =========================================================================
+   1:1 비밀 문의 게시판 · 온라인 수업 협약서 (2026-12-17)
+   ========================================================================= */
+.qna-board{display:grid;gap:12px}
+.qna-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.qna-count{margin-left:auto;font-size:13px;font-weight:700;color:var(--muted)}
+.qna-flash{margin:0;padding:10px 14px;border-radius:12px;background:var(--mint-soft);color:#0a7a67;font-size:14px;font-weight:700}
+.qna-flash.err{background:#fff0ec;color:#c0392b}
+.qna-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.qna-item{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-radius:var(--r-sm);padding:12px 14px}
+.qna-badge{flex:none;font-size:11.5px;font-weight:800;padding:3px 9px;border-radius:999px;letter-spacing:-.01em}
+.qna-badge.wait{background:#fff6e0;color:#a0721a}
+.qna-badge.done{background:var(--mint-soft);color:#0a7a67}
+.qna-title{font-weight:700;font-size:14.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 160px}
+.qna-meta{font-size:12.5px;color:var(--muted);white-space:nowrap}
+.qna-open{flex:none;border:1px solid var(--line);background:#fff;color:var(--ink2);font-weight:800;font-size:12.5px;padding:7px 12px;border-radius:10px;cursor:pointer}
+.qna-open:hover{border-color:#ffcfc4;color:var(--brand-d)}
+.qna-empty{margin:0;padding:22px;text-align:center;color:var(--muted);font-size:14px;background:#fff;border:1px dashed var(--line);border-radius:var(--r-sm)}
+.qna-form,.qna-detail{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:20px;box-shadow:var(--shadow-sm)}
+.qna-form-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.qna-form-head h3{margin:0;font-size:16.5px}
+.qna-x{border:0;background:transparent;color:var(--muted);font-size:16px;cursor:pointer;line-height:1;padding:4px}
+.qna-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.qna-grid label{display:grid;gap:5px;font-size:13px;font-weight:700;color:var(--ink2)}
+.qna-grid input,.qna-grid textarea,.inq-actions textarea{border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;font-size:14px;background:#fcfdff;color:var(--ink)}
+.qna-grid input:focus,.qna-grid textarea:focus,.inq-actions textarea:focus{outline:none;border-color:#ffb9a6;background:#fff}
+.qna-wide{grid-column:1/-1}
+.qna-form-foot{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px}
+.qna-pw-row{display:flex;gap:8px;align-items:center;max-width:280px}
+.qna-pw-row input{border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;font-size:16px;letter-spacing:4px;text-align:center;background:#fcfdff}
+.qna-detail-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin-bottom:10px}
+.qna-body{font-size:14.5px;line-height:1.75;color:var(--ink);white-space:normal}
+.qna-reply{margin-top:14px;padding:14px 16px;border-radius:12px;background:#f4f8ff;border:1px solid #dbe6fb;font-size:14px;line-height:1.75;color:var(--ink)}
+.qna-reply b{display:block;margin-bottom:6px;color:#1d4f91}
+.qna-reply em{display:block;margin-top:8px;font-style:normal;font-size:11.5px;color:var(--muted)}
+.qna-wait{margin:14px 0 0;font-size:13px;color:var(--muted)}
+.tp-faq details p{white-space:pre-line}
+.tp-agree-banner{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:#0f2547;color:#fff;border-radius:var(--r);padding:16px 18px;margin-bottom:14px}
+.tp-agree-banner strong{display:block;font-size:15px;margin-bottom:3px}
+.tp-agree-banner span{font-size:13px;color:#c9d3e6}
+.tp-agree-banner > div{flex:1 1 240px}
+.tp-agree-ico{font-size:22px;line-height:1}
+.tp-agree-rules{display:grid;gap:10px;margin:14px 0 4px}
+.tp-agree-rule{background:#f8fafd;border:1px solid var(--line2);border-radius:12px;padding:12px 14px}
+.tp-agree-rule b{display:block;font-size:14px;color:#0f2547;margin-bottom:4px}
+.tp-agree-rule p{margin:0;font-size:13.5px;color:var(--ink2);line-height:1.7}
+.tp-agree-check{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:700;margin-top:8px}
+.inq-list{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.inq-item{background:#fff;border:1px solid var(--line);border-left:4px solid #e2b13c;border-radius:var(--r-sm);padding:14px 16px}
+.inq-item.done{border-left-color:var(--mint)}
+.inq-head{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:8px}
+.inq-head b{font-size:14.5px}
+.inq-meta{font-size:12px;color:var(--muted)}
+.inq-body{font-size:14px;line-height:1.7;color:var(--ink)}
+.inq-actions{display:flex;gap:8px;align-items:flex-start;margin-top:10px;flex-wrap:wrap}
+.inq-actions textarea{flex:1 1 240px;min-height:66px;resize:vertical}
+@media (max-width:720px){
+  .qna-grid{grid-template-columns:1fr}
+  .qna-title{flex:1 1 100%;white-space:normal}
+  .qna-item{align-items:flex-start}
+}

@@ -12,7 +12,7 @@ var PROP_SS_ID='SS_ID';
 var PROP_ADMIN_PIN='ADMIN_PIN';     // 관리자 비밀번호를 담는 속성 이름
 var PROP_INVITE='INVITE_CODE';       // 지인 강사가 스스로 등록할 때 쓰는 초대코드
 var ROOM_PREFIX='shaon';
-var VERSION='2026-12-17-live-23';
+var VERSION='2026-12-17-live-24';
 var RATE_TABLE_={ph:{30:8000,50:12000},kr:{30:13000,50:25000}};
 var TERM_DISCOUNT_={1:0,3:0.05,6:0.1};
 var MONTHLY_WEEKS_=4;
@@ -37,6 +37,7 @@ lesson:'[샤온 수업]'
 };
 var SITE_URL='https://shaonenglish.github.io/shaon-english/';
 var ADMIN_TEACHERS_URL=SITE_URL+'?modal=admin&tab=teachers';
+var ADMIN_INQUIRIES_URL=SITE_URL+'?modal=admin&tab=inquiries';
 var KAKAO_CHAT_URL='https://pf.kakao.com/_WTkxmX/chat';   // 카카오톡 1:1 채널(문의·일정 변경)
 var BRAND={ko:'샤온잉글리쉬',en:'ShaOn English',email:'4tutors@kakao.com'};
 var TH='text-align:left;padding:7px 10px 7px 0;color:#7a859c;font-weight:700;white-space:nowrap';
@@ -51,13 +52,15 @@ Teachers:[
 'standby','pin','approved','activeCount','createdAt',
 'login','kakaoId','availabilityJson','place','note','updatedAt','phone',
 'photo','strengths','featuredOnHome','appeal','career',
-'payoutMethod','payoutAccount','payoutHolder'
+'payoutMethod','payoutAccount','payoutHolder',
+'agreedAt','agreementVer'
 ],
 Bookings:[
 'bookingId','studentName','studentContact','studentPin','program','duration','days','time',
 'teacherType','matchedTeacherId','matchedTeacherName','roomName','roomSecret','status','createdAt',
 'subject','studentAge','prefs','weekly','months','price','matchedAt','note','updatedAt',
-'priceBase','couponCode','couponDiscount','ownCouponDiscount'
+'priceBase','couponCode','couponDiscount','ownCouponDiscount',
+'teacherMailAt'
 ],
 LevelTests:[
 'testId','name','contact','preferredTime','program','matchedTeacherId','matchedTeacherName',
@@ -75,6 +78,10 @@ Files:[
 Comments:[
 'commentId','teacherId','teacherName','studentName','studentContact','enrollmentId','bookingId',
 'date','week','line1','line2','createdAt'
+],
+Inquiries:[
+'inquiryId','kind','name','phone','email','title','body','pw','status',
+'reply','replyAt','createdAt','teacherId','teacherName','updatedAt'
 ]
 };
 var ACTIVE_STATUS={matched:1,confirmed:1,active:1};
@@ -100,49 +107,54 @@ return ContentService.createTextOutput(callback+'('+json+')')
 }
 return ContentService.createTextOutput(json).setMimeType(ContentService.MimeType.JSON);
 }
+var ROUTES_={
+submitBooking:submitBooking_,
+submitLevelTest:submitLevelTest_,
+studentLookup:studentLookup_,
+postTestLookup:postTestLookup_,
+inviteRegisterTeacher:inviteRegisterTeacher_,
+submitInquiry:submitInquiry_,
+inquiryList:inquiryList_,
+inquiryView:inquiryView_,
+teacherAgree:teacherAgree_,
+teacherLogin:teacherLogin_,
+teacherStatus:teacherStatus_,
+setStandby:setStandby_,
+setAvailability:setAvailability_,
+setTeacherProfile:setTeacherProfile_,
+changeTeacherPin:changeTeacherPin_,
+publicTeachers:publicTeachers_,
+studentFiles:studentFiles_,
+uploadStudentFile:uploadStudentFile_,
+deleteStudentFile:deleteStudentFile_,
+assignBook:uploadStudentFile_,
+bookCatalog:bookCatalog_,
+getBookPdf:getBookPdf_,
+sendLessonReview:sendLessonReview_,
+sendLevelTestReport:sendLevelTestReport_,
+teacherConfirmTest:teacherConfirmTest_,
+sendStudentWelcome:sendStudentWelcome_,
+saveLessonComment:saveLessonComment_,
+monthComments:monthComments_,
+warmup:warmup_,
+adminCheck:adminCheck_,
+adminState:adminState_,
+adminRegisterTeacher:adminRegisterTeacher_,
+adminSetInviteCode:adminSetInviteCode_,
+adminGetInviteCode:adminGetInviteCode_,
+adminUpdateTeacher:adminUpdateTeacher_,
+adminSendTeacherApprovalMail:adminSendTeacherApprovalMail_,
+adminSetFeatured:adminSetFeatured_,
+adminAssign:adminAssign_,
+adminDelete:adminDelete_,
+adminInquiries:adminInquiries_,
+adminReply:adminReply_,
+ping:function(p){return{ok:true,time:nowIso_(),db:getDb_().getId()};},
+pool:function(p){return{ok:true,pool:pool_()};}
+};
 function handle_(action,p){
-switch(action){
-case'ping':return{ok:true,time:nowIso_(),db:getDb_().getId()};
-case'pool':return{ok:true,pool:pool_()};
-case'submitBooking':return submitBooking_(p);
-case'submitLevelTest':return submitLevelTest_(p);
-case'studentLookup':return studentLookup_(p);
-case'postTestLookup':return postTestLookup_(p);
-case'inviteRegisterTeacher':return inviteRegisterTeacher_(p);
-case'teacherLogin':return teacherLogin_(p);
-case'teacherStatus':return teacherStatus_(p);
-case'setStandby':return setStandby_(p);
-case'setAvailability':return setAvailability_(p);
-case'setTeacherProfile':return setTeacherProfile_(p);
-case'changeTeacherPin':return changeTeacherPin_(p);
-case'publicTeachers':return publicTeachers_(p);
-case'studentFiles':return studentFiles_(p);
-case'uploadStudentFile':return uploadStudentFile_(p);
-case'deleteStudentFile':return deleteStudentFile_(p);
-case'assignBook':return uploadStudentFile_(p);
-case'bookCatalog':return bookCatalog_(p);
-case'getBookPdf':return getBookPdf_(p);
-case'sendLessonReview':return sendLessonReview_(p);
-case'sendLevelTestReport':return sendLevelTestReport_(p);
-case'teacherConfirmTest':return teacherConfirmTest_(p);
-case'sendStudentWelcome':return sendStudentWelcome_(p);
-case'studentWelcomeNote':return studentWelcomeNote_(p);
-case'saveLessonComment':return saveLessonComment_(p);
-case'monthComments':return monthComments_(p);
-case'warmup':return warmup_(p);
-case'adminCheck':return adminCheck_(p);
-case'adminState':return adminState_(p);
-case'adminTestNotify':return adminTestNotify_(p);
-case'adminRegisterTeacher':return adminRegisterTeacher_(p);
-case'adminSetInviteCode':return adminSetInviteCode_(p);
-case'adminGetInviteCode':return adminGetInviteCode_(p);
-case'adminUpdateTeacher':return adminUpdateTeacher_(p);
-case'adminSendTeacherApprovalMail':return adminSendTeacherApprovalMail_(p);
-case'adminSetFeatured':return adminSetFeatured_(p);
-case'adminAssign':return adminAssign_(p);
-case'adminDelete':return adminDelete_(p);
-default:return{ok:false,error:'unknown action: '+action};
-}
+var f=ROUTES_[action];
+return f?f(p||{}):{ok:false,error:'unknown action: '+action};
 }
 function getDb_(){
 var props=PropertiesService.getScriptProperties();
@@ -250,6 +262,16 @@ if(patch&&patch.pin!==undefined)textCell_(sh,'pin',hit._row);
 if(patch&&patch.payoutAccount!==undefined)textCell_(sh,'payoutAccount',hit._row);
 sh.getRange(hit._row,1,1,head.length).setValues([head.map(function(h){return merged[h];})]);
 return merged;
+}
+function locked_(fn){
+var lock=LockService.getScriptLock();
+lock.waitLock(30000);
+try{return fn();}finally{try{lock.releaseLock();}catch(err){}}
+}
+function findRow_(name,key,id){
+var hit=null;
+readRows_(name).forEach(function(r){if(String(r[key])===String(id))hit=r;});
+return hit;
 }
 function deleteById_(name,key,id){
 var sh=sheet_(name);
@@ -539,7 +561,7 @@ return{ok:true,teachers:out};
 function studentLookup_(p){
 var name=String(p.name||'').replace(/\s/g,'');
 var pin=digits_(p.pin);
-if(!name||!pin)return{ok:false,error:'name and pin required'};
+if(!name||!pin)return NF_('name and pin required');
 var bookings=readRows_('Bookings').filter(function(b){
 return String(b.studentName).replace(/\s/g,'')===name&&String(b.studentPin)===pin;
 }).map(publicBooking_);
@@ -602,9 +624,9 @@ return/[가-힣]/.test(s)?s.charAt(0)+s.slice(1).replace(/./g,'○'):s.slice(0,2
 }
 function postTestLookup_(p){
 var pin=digits_(p.pin).slice(-4);
-if(pin.length!==4)return{ok:false,error:'pin'};
+if(pin.length!==4)return NF_('pin');
 var c=CacheService.getScriptCache(),ck='ptq_'+pin,n=Number(c.get(ck)||0);
-if(n>9)return{ok:false,error:'too_many'};
+if(n>9)return NF_('too_many');
 c.put(ck,String(n+1),600);
 var nm=String(p.name||'').replace(/\s/g,'');
 var rs=readRows_('LevelTests').filter(function(l){
@@ -629,13 +651,11 @@ return Object.prototype.toString.call(a)==='[object Array]'?a:[];
 }catch(err){return[];}
 }
 function submitBooking_(p){
-var lock=LockService.getScriptLock();
-lock.waitLock(30000);
-try{
+return locked_(function(){
 var name=String(p.studentName||'').trim();
 var contact=String(p.studentContact||'').trim();
-if(name.length<2)return{ok:false,error:'studentName required'};
-if(digits_(contact).length<4)return{ok:false,error:'studentContact required'};
+if(name.length<2)return NF_('studentName required');
+if(digits_(contact).length<4)return NF_('studentContact required');
 var prefs=parsePrefs_(p.prefs);
 if(!prefs.length&&hasDay_(p.weekday)&&p.time)prefs=[{weekday:Number(p.weekday),time:String(p.time)}];
 var minutes=Number(p.duration)||30;
@@ -688,6 +708,10 @@ updatedAt:nowIso_()
 };
 append_('Bookings',row);
 refreshCounts_();
+var teacherMail=null;
+if(teacher){
+try{teacherMail=teacherClassNotify_(row);}catch(err){teacherMail={sent:false,reason:'error'};}
+}
 var saved=publicBooking_(row);
 saved.prefRank=pref.rank||'';
 saved.waiting=!teacher;
@@ -695,13 +719,12 @@ return{
 ok:true,
 booking:saved,
 matched:!!teacher,
+teacherMail:teacherMail,
 message:teacher
 ?pref.rank+'순위('+DAY_LABEL[pref.weekday]+' '+pref.time+')로 '+teacher.name+' 강사님이 배정되었습니다.'
 :'조건에 맞는 대기 강사가 없어 매칭 대기로 접수되었습니다. 원장님이 직접 배정합니다.'
 };
-}finally{
-try{lock.releaseLock();}catch(err){}
-}
+});
 }
 var PROGRAM_NAMES_={
 'conv':'일상회화','reading':'독해','grammar':'문법','phonics':'파닉스',
@@ -739,48 +762,24 @@ var rows=[
 ['상태',statusText]
 ];
 var subject=MAIL_TAG.lt+' 무료 레벨테스트 신청 — '+String(row.name||'')+' · '+programName;
-var text=subject+'\n\n'+
-'[학생] '+String(row.name||'')+' · '+String(row.contact||'')+' · '+String(row.email||email||'(이메일 없음)')+'\n\n'+
-rows.map(function(r){return'· '+r[0]+': '+r[1];}).join('\n')+
-'\n\n관리자 페이지 → 🎓 레벨테스트에서 확인하고 시간을 확정해 주세요.\n'+SITE_URL;
-var bodyHtml='<div style="margin:0 0 14px;background:#f6f8fc;border-radius:12px;padding:12px 14px;line-height:1.7">'+
-'<div style="font-size:11.5px;letter-spacing:.08em;color:#7a859c;font-weight:800;margin-bottom:2px">학생</div>'+
-'<div style="font-size:15px;font-weight:800;color:#0f2547">'+esc_(String(row.name||''))+'</div>'+
-'<div style="color:#41506b;font-size:13.5px">'+esc_(String(row.contact||''))+(email||row.email?' · '+esc_(String(email||row.email)):'')+'</div>'+
+var bodyHtml='<div style="'+MW_+'">'+
+'<div style="'+S2_+'">학생</div>'+
+'<div style="'+S5_+'">'+esc_(String(row.name||''))+'</div>'+
+'<div style="'+S6_+'">'+esc_(String(row.contact||''))+(email||row.email?' · '+esc_(String(email||row.email)):'')+'</div>'+
 '</div>'+
 '<p style="margin:0 0 12px">샤온잉글리쉬에 <b>새 무료 레벨테스트 신청</b>이 들어왔습니다.</p>'+
-'<table style="width:100%;border-collapse:collapse;font-size:14px">'+
-rows.map(function(r){
-return'<tr><th style="'+TH+';vertical-align:top;border-bottom:1px solid #eef2f8">'+
-esc_(r[0])+'</th><td style="padding:7px 0;color:#1c2740;border-bottom:1px solid #eef2f8">'+
-esc_(r[1]).split('\n').join('<br />')+'</td></tr>';
-}).join('')+'</table>'+
-'<p style="margin:16px 0 0;color:#41506b">관리자 페이지 → <b>🎓 레벨테스트</b>에서 확인하고 1·2·3순위 중 시간을 확정해 주세요.</p>';
+tbRows_(rows)+
+'<p style="'+S7_+'">관리자 페이지 → <b>🎓 레벨테스트</b>에서 확인하고 1·2·3순위 중 시간을 확정해 주세요.</p>';
 if(isPhonics){
-bodyHtml+='<div style="margin:16px 0 0;background:#fff8e8;border:1px solid #f0dfb6;border-radius:12px;padding:14px 16px">'+
-'<div style="font-size:12px;font-weight:800;color:#8a6410;letter-spacing:.08em;margin-bottom:6px">파닉스 수업 — 학생에게 보낼 교재 링크</div>'+
-'<p style="margin:0 0 6px;color:#41506b">파닉스 단계 수업은 『와우파닉스』 1~5권으로 진행합니다. 강사는 <b>강사 포털 → 📚 수업용 교재</b>에서 무료로 열람하고, 학생에게는 아래 종이책 링크를 보내 주세요.</p>'+
-'<p style="margin:0;font-size:13px;line-height:1.8">· 1~5권(권 선택): '+PHONICS_COUPANG.all+'<br />· 1~4권 전권 세트: '+PHONICS_COUPANG.set+'<br />· 5권 속성 파닉스: '+PHONICS_COUPANG.v5+'</p></div>';
-text+='\n\n[파닉스 교재 링크]\n· 1~5권: '+PHONICS_COUPANG.all+'\n· 1~4권 세트: '+PHONICS_COUPANG.set+'\n· 5권: '+PHONICS_COUPANG.v5;
+bodyHtml+='<p style="'+S7_+'">파닉스 단계는 『와우파닉스』 1~5권으로 수업합니다. 강사는 <b>강사 포털 → 📚 수업용 교재</b>에서 무료 열람하고, 학생에게는 아래 구매 링크를 보내 주세요.</p>'+coupangBlock_(true);
 }
 var mailOpts={
 htmlBody:mailShell_(subject,bodyHtml,'관리자 페이지 열기'),
 name:BRAND.ko,replyTo:BRAND.email,
 cc:NOTIFY_CC
 };
-var firstErr=null;
-try{
-GmailApp.sendEmail(LEVELTEST_NOTIFY_TO,subject,text,mailOpts);
-return{sent:true,to:LEVELTEST_NOTIFY_TO,via:'GmailApp'};
-}catch(err1){
-firstErr=String((err1&&err1.message)||err1);
-}
-try{
-MailApp.sendEmail(LEVELTEST_NOTIFY_TO,subject,text,mailOpts);
-return{sent:true,to:LEVELTEST_NOTIFY_TO,via:'MailApp'};
-}catch(err2){
-return{sent:false,reason:'mail',error:String((err2&&err2.message)||err2),gmailError:firstErr};
-}
+var text=subject+'\n\n'+plainOf_(bodyHtml);
+return send1_(LEVELTEST_NOTIFY_TO,subject,text,mailOpts);
 }
 var PROGRAM_NAMES_EN_={
 'conv':'Daily conversation','reading':'Reading','grammar':'Grammar','phonics':'Phonics',
@@ -809,38 +808,16 @@ slots.forEach(function(s,i){rows.push(['Preferred time '+(i+1),s]);});
 rows.push(['Preferred time','To be arranged with the student']);
 }
 rows.push(['Note',note||'(none)']);
-var text=subject+'\n\n'+
-(teacherName?('Hello, '+teacherName+'.'):'Hello.')+'\n\n'+
-'A student has booked a free level test with you.\n\n'+
-rows.map(function(r){return'· '+r[0]+': '+r[1];}).join('\n')+
-'\n\n'+ask+'\nTeacher Portal: '+portalUrl+'\n\n'+BRAND.en+' · '+BRAND.ko;
+var text=subject+'\n\n'+plainOf_(bodyHtml)+'\n\nTeacher Portal: '+portalUrl;
 var bodyHtml='<p style="margin:0 0 10px">'+(teacherName?('Hello, <b>'+esc_(teacherName)+'</b>.'):'Hello.')+'</p>'+
-'<p style="margin:0 0 14px;color:#41506b">A student has booked a <b>free level test</b> with you.</p>'+
-'<table style="width:100%;border-collapse:collapse;font-size:14px">'+
-rows.map(function(r){
-return'<tr><th style="'+TH+';vertical-align:top;border-bottom:1px solid #eef2f8">'+
-esc_(r[0])+'</th><td style="padding:7px 0;color:#1c2740;border-bottom:1px solid #eef2f8">'+
-esc_(r[1]).split('\n').join('<br />')+'</td></tr>';
-}).join('')+'</table>'+
+'<p style="'+S3_+'">A student has booked a <b>free level test</b> with you.</p>'+
+tbRows_(rows)+
 '<div style="margin:16px 0 0;background:#fff8e8;border:1px solid #f0dfb6;border-radius:12px;padding:13px 15px;color:#8a6410;line-height:1.6">'+
 esc_(ask)+'</div>';
 return sendNoticeMail_(to,subject,text,bodyHtml,'Open Teacher Portal','',portalUrl);
 }catch(err){
 return{sent:false,reason:'mail',error:String((err&&err.message)||err)};
 }
-}
-function adminTestNotify_(p){
-if(!checkAdmin_(p))return{ok:false,error:'admin_pin'};
-var sample={
-testId:'LT-TEST',name:'알림 메일 시험',contact:'010-0000-0000',
-program:'ko-hangul',teacherType:'kr',status:'waiting',
-createdAt:nowIso_(),note:'대표님이 관리자 화면에서 보낸 시험 메일입니다.'
-};
-var res=levelTestMail_(sample,[{weekday:1,time:'10:00'},{weekday:6,time:'18:00'}],{
-programName:'한국어 · 한글 기초',requestedName:'클라라',email:'test@example.com'
-});
-res.ok=!!res.sent;
-return res;
 }
 function availSummary_(av){
 var days=Object.keys(av||{}).map(Number).sort(function(a,b){return a-b;});
@@ -861,22 +838,62 @@ return list_(list).map(function(id){
 return PROGRAM_NAMES_[String(id)]||String(id);
 }).join(' · ')||'(없음)';
 }
-function sendNoticeMail_(to,subject,text,bodyHtml,btnText,cc,href){
-var mailOpts={htmlBody:mailShell_(subject,bodyHtml,btnText,href),name:BRAND.ko,replyTo:BRAND.email};
-if(cc)mailOpts.cc=cc;
-var firstErr=null;
+function send1_(to,subject,text,opts,cc){
+var o=opts||{};
+if(cc)o.cc=cc;
 try{
-GmailApp.sendEmail(to,subject,text,mailOpts);
-return{sent:true,to:to,cc:cc||'',via:'GmailApp'};
+GmailApp.sendEmail(to,subject,text,o);
+return{sent:true,to:to,cc:cc||o.cc||'',via:'GmailApp'};
 }catch(err1){
-firstErr=String((err1&&err1.message)||err1);
-}
+var firstErr=String((err1&&err1.message)||err1);
 try{
-MailApp.sendEmail(to,subject,text,mailOpts);
-return{sent:true,to:to,cc:cc||'',via:'MailApp'};
+MailApp.sendEmail(to,subject,text,o);
+return{sent:true,to:to,cc:cc||o.cc||'',via:'MailApp'};
 }catch(err2){
 return{sent:false,to:to,reason:'mail',error:String((err2&&err2.message)||err2),gmailError:firstErr};
 }
+}
+}
+var MW_='margin:0 0 14px;background:#f6f8fc;border-radius:12px;padding:12px 14px;line-height:1.7';
+var TB_='<table style="width:100%;border-collapse:collapse;font-size:14px">';
+var TC_='padding:7px 0;color:#1c2740;border-bottom:1px solid #eef2f8';
+function tbRows_(rows){
+return TB_+rows.map(function(r){
+return'<tr><th style="'+TH+';vertical-align:top;border-bottom:1px solid #eef2f8">'+esc_(r[0])+
+'</th><td style="'+TC_+'">'+esc_(r[1]).split('\n').join('<br />')+'</td></tr>';
+}).join('')+'</table>';
+}
+var S1_='margin:16px 0 0;background:#f6f8fc;border-radius:12px;padding:14px 16px;color:#1c2740;line-height:1.75';
+var S2_='font-size:11.5px;letter-spacing:.08em;color:#7a859c;font-weight:800;margin-bottom:2px';
+var S3_='margin:0 0 14px;color:#41506b';
+var S4_='margin:14px 0 0;color:#7a859c;font-size:12.5px';
+var S5_='font-size:15px;font-weight:800;color:#0f2547';
+var S6_='color:#41506b;font-size:13.5px';
+var S7_='margin:16px 0 0;color:#41506b';
+var S8_='margin:0;padding-left:18px';
+function NF_(e){return{ok:false,error:e};}
+function NFM_(e,m){var o=NF_(e);o.message=m;return o;}
+function plainOf_(html){
+return String(html).replace(/<br\s*\/?>/g,'\n').replace(/<\/(p|div|tr|li|h[1-6])>/g,'\n')
+.replace(/<[^>]*>/g,'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"')
+.replace(/\n{3,}/g,'\n\n').replace(/[ \t]+\n/g,'\n').trim();
+}
+var RB_='padding:7px 0;color:#1c2740;font-weight:800';
+var RD_='padding:7px 0;color:#1c2740';
+var BD_='border-bottom:1px solid #eef2f8';
+var FB_='margin:16px 0 0;background:#f6f8fc;border-radius:12px;padding:14px 16px;color:#1c2740;line-height:1.8';
+var N48_='margin:0;color:#8a6410;font-size:12.5px;background:#fff8ea;border:1px solid #f3e2bd;border-radius:10px;padding:9px 12px';
+var SM_='margin:10px 0 0;color:#7a859c;font-size:11.5px;line-height:1.5';
+var LK_='color:#1d4f91';
+var H2_='font-size:12px;font-weight:800;color:#0f2547;letter-spacing:.08em;margin-bottom:6px';
+var H2G_='font-size:12px;font-weight:800;color:#8a6410;letter-spacing:.08em;margin-bottom:4px';
+var FB2_='background:#f6f8fc;border-radius:12px;padding:16px 18px;margin:0 0 14px';
+var YB_='background:#fff8e8;border:1px solid #f0dfb6;border-radius:12px;padding:14px 16px;margin:0 0 6px';
+function rw_(k,v,b){
+return'<tr><th style="'+TH+';'+BD_+'">'+k+'</th><td style="'+(b?RB_:RD_)+'">'+v+'</td></tr>';
+}
+function sendNoticeMail_(to,subject,text,bodyHtml,btnText,cc,href){
+return send1_(to,subject,text,{htmlBody:mailShell_(subject,bodyHtml,btnText,href),name:BRAND.ko,replyTo:BRAND.email},cc);
 }
 function teacherPendingMail_(row,av){
 try{
@@ -906,20 +923,13 @@ var rows=[
 ['등록 시각',at+' (KST)'],
 ['상태','승인 대기 (홈페이지·시간표에 아직 노출되지 않음)']
 ];
-var text=subject+'\n\n'+rows.map(function(r){return'· '+r[0]+': '+r[1];}).join('\n')+
-'\n\n아래 링크를 누르면 이 강사의 카드가 바로 열립니다. 카드의 [✅ 승인]만 누르면 홈페이지·시간표에 노출되고, 수업용 교재와 파닉스 수업가이드가 함께 열립니다.\n'+
-'관리자 강사 리스트: '+ADMIN_TEACHERS_URL;
 var bodyHtml='<p style="margin:0 0 12px">샤온잉글리쉬에 <b>새 강사가 등록 대기</b>로 들어왔습니다.</p>'+
-'<table style="width:100%;border-collapse:collapse;font-size:14px">'+
-rows.map(function(r){
-return'<tr><th style="'+TH+';vertical-align:top;border-bottom:1px solid #eef2f8">'+
-esc_(r[0])+'</th><td style="padding:7px 0;color:#1c2740;border-bottom:1px solid #eef2f8">'+
-esc_(r[1]).split('\n').join('<br />')+'</td></tr>';
-}).join('')+'</table>'+
+tbRows_(rows)+
 '<div style="margin:16px 0 0;background:#f6f8fc;border-radius:12px;padding:13px 15px;color:#41506b">'+
 '<b style="color:#0f2547">아래 링크 = 이 강사의 카드가 있는 관리자 강사 리스트</b><br />'+
 '<a href="'+ADMIN_TEACHERS_URL+'" style="color:#1d4f91;font-weight:700;word-break:break-all">'+ADMIN_TEACHERS_URL+'</a><br />'+
-'<span style="font-size:12.5px">관리자 비밀번호를 한 번 넣으면 바로 강사 리스트(사진·이름·경력)가 뜨고, 카드의 <b>[✅ 승인]</b>만 누르면 홈페이지 Best Teacher·시간표에 노출되고 그 강사의 수업용 교재(와우파닉스 1~5권)와 파닉스 수업가이드가 함께 열립니다.</span></div>';
+'<span style="font-size:12.5px">관리자 비밀번호를 넣으면 강사 리스트가 뜨고, 카드의 <b>[✅ 승인]</b>만 누르면 홈페이지·시간표·수업용 교재가 함께 열립니다.</span></div>';
+var text=subject+'\n\n'+plainOf_(bodyHtml)+'\n\n'+ADMIN_TEACHERS_URL;
 return sendNoticeMail_(TEACHER_NOTIFY_TO,subject,text,bodyHtml,'강사 리스트에서 바로 승인',NOTIFY_CC,ADMIN_TEACHERS_URL);
 }catch(err){
 return{sent:false,reason:'mail',error:String((err&&err.message)||err)};
@@ -939,28 +949,21 @@ var rows=[
 ['파닉스 수업가이드','강사 포털 → 📚 수업용 교재 → 📘 Phonics Teaching Guide'],
 ['로그인',SITE_URL+' → 강사 로그인 (강사 ID와 등록할 때 정한 PIN)']
 ];
-var text=subject+'\n\n안녕하세요, '+name+' 선생님. 샤온잉글리쉬 강사 등록이 승인되었습니다.\n\n'+
-'이제 홈페이지 Best Teacher 카드와 레벨테스트·수강신청 시간표에 선생님의 가능 시간이 노출됩니다.\n'+
-'강사 포털 → 📚 수업용 교재에서 와우파닉스 1~5권과 파닉스 수업가이드(PDF)를 바로 열람할 수 있습니다.\n\n'+
-rows.map(function(r){return'· '+r[0]+': '+r[1];}).join('\n')+'\n\n감사합니다.\n'+BRAND.ko;
 var bodyHtml='<p style="margin:0 0 12px">안녕하세요, <b>'+esc_(name)+'</b> 선생님. 샤온잉글리쉬 강사 등록이 <b>승인</b>되었습니다.</p>'+
-'<p style="margin:0 0 14px;color:#41506b">이제 홈페이지 Best Teacher 카드와 레벨테스트·수강신청 시간표에 선생님의 가능 시간이 노출됩니다. 강사 포털의 <b>📚 수업용 교재</b>에서 와우파닉스 1~5권과 <b>📘 Phonics Teaching Guide</b>(파닉스 수업가이드)를 바로 열람할 수 있습니다.</p>'+
-'<table style="width:100%;border-collapse:collapse;font-size:14px">'+
-rows.map(function(r){
-return'<tr><th style="'+TH+';vertical-align:top;border-bottom:1px solid #eef2f8">'+
-esc_(r[0])+'</th><td style="padding:7px 0;color:#1c2740;border-bottom:1px solid #eef2f8">'+esc_(r[1])+'</td></tr>';
-}).join('')+'</table>'+
+'<p style="'+S3_+'">이제 홈페이지 Best Teacher 카드와 시간표에 선생님의 가능 시간이 노출됩니다. <b>📚 수업용 교재</b>에서 와우파닉스 1~5권과 <b>📘 Phonics Teaching Guide</b>를 열람할 수 있습니다.</p>'+
+tbRows_(rows)+
 '<p style="margin:16px 0 0;color:#7a859c;font-size:13px">PIN은 메일로 보내지 않습니다. 등록할 때 정한 4자리를 그대로 쓰시고, 잊으셨다면 원장님께 알려 주세요.</p>';
+var text=subject+'\n\n'+plainOf_(bodyHtml);
 return sendNoticeMail_(to,subject,text,bodyHtml,'강사 포털 열기','');
 }catch(err){
 return{sent:false,reason:'mail',error:String((err&&err.message)||err)};
 }
 }
 function adminSendTeacherApprovalMail_(p){
-if(!checkAdmin_(p))return{ok:false,error:'admin_pin'};
+if(!checkAdmin_(p))return NF_('admin_pin');
 var t=findTeacherById_(String(p.teacherId||''));
-if(!t)return{ok:false,error:'teacher not found'};
-if(!isTrue_(t.approved))return{ok:false,error:'not_approved',message:'먼저 [승인]을 눌러 주세요.'};
+if(!t)return NF_('teacher not found');
+if(!isTrue_(t.approved))return NFM_('not_approved','먼저 [승인]을 눌러 주세요.');
 var mail=teacherApprovalMail_(t);
 return{ok:!!mail.sent,mail:mail,teacher:teacherView_(t)};
 }
@@ -988,21 +991,19 @@ var t=teacherAuth_(p);
 var asAdmin=checkAdmin_(p);
 if(!t&&!asAdmin){
 var raw=findTeacherByLogin_(p.login,p.pin);
-if(raw&&!isTrue_(raw.approved))return{ok:false,error:'pending',message:'원장님 승인 후 결과지를 작성할 수 있습니다.'};
-return{ok:false,error:'teacher_login',message:'강사 로그인 후 결과지를 작성할 수 있습니다.'};
+if(raw&&!isTrue_(raw.approved))return NFM_('pending','원장님 승인 후 결과지를 작성할 수 있습니다.');
+return NFM_('teacher_login','강사 로그인 후 결과지를 작성할 수 있습니다.');
 }
 var testId=String(p.testId||'');
-if(!testId)return{ok:false,error:'testId required'};
-var rows=readRows_('LevelTests');
-var lt=null;
-rows.forEach(function(r){if(String(r.testId)===testId)lt=r;});
-if(!lt)return{ok:false,error:'not found',message:'레벨테스트 신청을 찾지 못했습니다.'};
+if(!testId)return NF_('testId required');
+var lt=findRow_('LevelTests','testId',testId);
+if(!lt)return NFM_('not found','레벨테스트 신청을 찾지 못했습니다.');
 if(!asAdmin&&String(lt.matchedTeacherId)!==String(t.teacherId)){
-return{ok:false,error:'not_your_test',message:'내게 배정된 레벨테스트가 아닙니다.'};
+return NFM_('not_your_test','내게 배정된 레벨테스트가 아닙니다.');
 }
 var courseId=String(p.course||'');
 var course=REPORT_COURSES_[courseId];
-if(!course)return{ok:false,error:'course required',message:'추천 과정을 골라 주세요.'};
+if(!course)return NFM_('course required','추천 과정을 골라 주세요.');
 var minutes=Number(p.minutes)===50?50:30;
 var cDays=list_(p.confirmedDays).map(Number).filter(function(n){return n>=0&&n<=6;});
 var cTime=String(p.confirmedTime||'').trim().slice(0,5);
@@ -1039,67 +1040,41 @@ bookLine='『안녕, 한글!』 교재(수업 진도에 맞춰 안내) · 1:1 �
 bookLine='샤온 추천 교재와 수업 자료를 첫 수업 전에 보내 드립니다.';
 }
 var applyUrl=SITE_URL+'#/apply';
-var text=subject+'\n\n'+
-studentName+' 님, '+PAY_NOTICE_KO+'\n\n'+
-'· 담당 강사: '+teacherName+'\n'+
-'· 영역별 평가: '+levelRows+'\n'+
-'· 추천 과정: '+course.ko+'\n'+
-'· 추천 교재: '+bookLine+'\n'+
-'· 추천 수업시간: '+minutes+'분\n'+
-(cWhen?'· 확정 수업 요일·시간: '+cWhen+'\n':'')+
-(comment?'· 강사 한줄 코멘트: '+comment+'\n':'')+
-'\n[입금 계좌] '+BANK_INFO.bank+' '+BANK_INFO.account+' (예금주 '+BANK_INFO.holder+' · '+BANK_INFO.biz+')\n'+
-'[수강 신청] '+applyUrl+'\n'+
-'[카톡 채널] '+KAKAO_CHAT_URL+'\n\n'+REPORT_48H_KO+'\n'+REPORT_48H_EN+'\n\n'+BRAND.ko+' · '+BRAND.email;
 var levelHtml=Object.keys(REPORT_AREAS_).map(function(k){
-return'<tr><th style="'+TH+';border-bottom:1px solid #eef2f8">'+
-REPORT_AREAS_[k]+'</th><td style="padding:7px 0;color:#1c2740;font-weight:700;border-bottom:1px solid #eef2f8">'+REPORT_LEVELS_[levels[k]]+'</td></tr>';
+return rw_(REPORT_AREAS_[k],REPORT_LEVELS_[levels[k]],1);
 }).join('');
-var bodyHtml=
-'<div style="margin:0 0 14px;background:#f6f8fc;border-radius:12px;padding:12px 14px;line-height:1.7">'+
-'<div style="font-size:11.5px;letter-spacing:.08em;color:#7a859c;font-weight:800;margin-bottom:2px">학생</div>'+
-'<div style="font-size:15px;font-weight:800;color:#0f2547">'+esc_(studentName)+'</div>'+
-'<div style="color:#41506b;font-size:13.5px">'+esc_(String(lt.contact||''))+' · '+esc_(to)+'</div>'+
-'</div>'+
+var bookLink=bookUrl||PHONICS_COUPANG.all;
+var bodyHtml='<div style="'+MW_+'">'+
+'<div style="'+S2_+'">학생</div>'+
+'<div style="'+S5_+'">'+esc_(studentName)+'</div>'+
+'<div style="'+S6_+'">'+esc_(String(lt.contact||''))+' · '+esc_(to)+'</div></div>'+
 '<p style="margin:0 0 12px"><b>'+esc_(studentName)+'</b> 님, 레벨테스트 결과지입니다.</p>'+
 '<p style="margin:0 0 12px;color:#1c2740">'+esc_(PAY_NOTICE_KO)+'</p>'+
-'<table style="width:100%;border-collapse:collapse;font-size:14px">'+levelHtml+
-'<tr><th style="'+TH+'">추천 과정</th><td style="padding:7px 0;color:#1c2740;font-weight:800">'+esc_(course.ko)+'</td></tr>'+
-'<tr><th style="'+TH+'">추천 교재</th><td style="padding:7px 0;color:#1c2740">'+esc_(bookLine)+'</td></tr>'+
-(course.phonics&&(bookUrl||PHONICS_COUPANG.all)
-?'<tr><th style="'+TH+'">종이책 구매</th><td style="padding:7px 0"><a href="'+esc_(bookUrl||PHONICS_COUPANG.all)+'" style="color:#1d4f91;font-weight:800">'+esc_(bookUrl||PHONICS_COUPANG.all)+'</a></td></tr>'
-:'')+
-'<tr><th style="'+TH+'">추천 수업시간</th><td style="padding:7px 0;color:#1c2740;font-weight:800">'+minutes+'분</td></tr>'+
-(cWhen?'<tr><th style="'+TH+'">확정 수업 요일·시간</th><td style="padding:7px 0;color:#1c2740;font-weight:800">'+esc_(cWhen)+'</td></tr>':'')+
-'<tr><th style="'+TH+'">담당 강사</th><td style="padding:7px 0;color:#1c2740">'+esc_(teacherName)+'</td></tr>'+
-'</table>'+
-(comment?'<div style="margin:16px 0 0;background:#f6f8fc;border-radius:12px;padding:14px 16px;color:#1c2740">“'+esc_(comment)+'”</div>':'')+
+TB_+levelHtml+
+rw_('추천 과정',esc_(course.ko),1)+
+rw_('추천 교재',esc_(bookLine))+
+(course.phonics&&bookLink?rw_('종이책 구매','<a href="'+esc_(bookLink)+'" style="'+LK_+';font-weight:800">'+esc_(bookLink)+'</a>'):'')+
+rw_('추천 수업시간',minutes+'분',1)+
+(cWhen?rw_('확정 수업 요일·시간',esc_(cWhen),1):'')+
+rw_('담당 강사',esc_(teacherName))+'</table>'+
+(comment?'<div style="'+FB_+'">“'+esc_(comment)+'”</div>':'')+
 '<p style="margin:16px 0 6px;color:#41506b">아래 버튼으로 수강 신청을 바로 하실 수 있습니다. 담당 강사와 시간은 신청 후 확정해 드립니다.</p>'+
-'<div style="margin:12px 0 0;background:#f6f8fc;border-radius:12px;padding:14px 16px;color:#1c2740;line-height:1.8">'+
-'<b style="color:#0f2547">입금 계좌</b>　'+esc_(BANK_INFO.bank+' '+BANK_INFO.account)+'<br />'+
-'<span style="color:#5b6b86;font-size:13px">예금주 '+esc_(BANK_INFO.holder)+' · '+esc_(BANK_INFO.biz)+'</span><br />'+
-'<b style="color:#0f2547">수강 신청</b>　<a href="'+applyUrl+'" style="color:#1d4f91">'+applyUrl+'</a><br />'+
-'<b style="color:#0f2547">카톡 채널</b>　<a href="'+KAKAO_CHAT_URL+'" style="color:#1d4f91">'+KAKAO_CHAT_URL+'</a></div>'+
-'<p style="margin:10px 0 0;color:#7a859c;font-size:11.5px;line-height:1.5">'+PAY_NOTICE_EN+'</p>'+
-'<p style="margin:0;color:#8a6410;font-size:12.5px;background:#fff8ea;border:1px solid #f3e2bd;border-radius:10px;padding:9px 12px">'+REPORT_48H_KO+'</p>'+
+'<div style="'+FB_+'">'+
+'<b>입금 계좌</b>　'+esc_(BANK_INFO.bank+' '+BANK_INFO.account)+
+'<br /><span style="color:#5b6b86;font-size:13px">예금주 '+esc_(BANK_INFO.holder)+' · '+esc_(BANK_INFO.biz)+'</span>'+
+'<br /><b>수강 신청</b>　<a href="'+applyUrl+'" style="'+LK_+'">'+applyUrl+'</a>'+
+'<br /><b>카톡 채널</b>　<a href="'+KAKAO_CHAT_URL+'" style="'+LK_+'">'+KAKAO_CHAT_URL+'</a></div>'+
+'<p style="'+SM_+'">'+PAY_NOTICE_EN+'</p>'+
+'<p style="'+N48_+'">'+REPORT_48H_KO+'</p>'+
 '<p style="margin:6px 0 0;color:#7a859c;font-size:11.5px;line-height:1.5">'+REPORT_48H_EN+'</p>';
+var text=subject+'\n\n'+plainOf_(bodyHtml);
 var mailOpts={
 htmlBody:mailShell_(subject,bodyHtml,'수강 신청하기'),
 name:BRAND.ko,replyTo:BRAND.email,
 cc:TEACHER_NOTIFY_TO+','+NOTIFY_CC
 };
-var sent={sent:false,reason:'mail'};
-try{
-GmailApp.sendEmail(to,subject,text,mailOpts);
-sent={sent:true,via:'GmailApp'};
-}catch(err1){
-try{
-MailApp.sendEmail(to,subject,text,mailOpts);
-sent={sent:true,via:'MailApp'};
-}catch(err2){
-return{ok:false,error:'mail',message:'메일을 보내지 못했습니다. '+String((err2&&err2.message)||err2)};
-}
-}
+var sent=send1_(to,subject,text,mailOpts);
+if(!sent.sent)return NFM_('mail','메일을 보내지 못했습니다. '+String(sent.error||''));
 var report={levels:levels,course:courseId,courseName:course.ko,minutes:minutes,comment:comment,teacherName:teacherName,confirmedDays:cDays,confirmedTime:cTime,confirmedWhen:cWhen,sentAt:nowIso_()};
 var patch={reportJson:JSON.stringify(report),reportSentAt:nowIso_(),reportTo:to,updatedAt:nowIso_(),
 confirmedDays:cDays.join(','),confirmedTime:cTime};
@@ -1114,16 +1089,14 @@ function teacherConfirmTest_(p){
 var t=teacherAuth_(p);
 if(!t){
 var raw=findTeacherByLogin_(p.login,p.pin);
-if(raw&&!isTrue_(raw.approved))return{ok:false,error:'pending',message:'원장님 승인 후 확정할 수 있습니다.'};
-return{ok:false,error:'login_or_pin'};
+if(raw&&!isTrue_(raw.approved))return NFM_('pending','원장님 승인 후 확정할 수 있습니다.');
+return NF_('login_or_pin');
 }
 var testId=String(p.testId||'');
-var rows=readRows_('LevelTests');
-var lt=null;
-rows.forEach(function(r){if(String(r.testId)===testId)lt=r;});
-if(!lt)return{ok:false,error:'not found',message:'레벨테스트 신청을 찾지 못했습니다.'};
+var lt=findRow_('LevelTests','testId',testId);
+if(!lt)return NFM_('not found','레벨테스트 신청을 찾지 못했습니다.');
 if(String(lt.matchedTeacherId)!==String(t.teacherId)){
-return{ok:false,error:'not_your_test',message:'내게 배정된 레벨테스트가 아닙니다.'};
+return NFM_('not_your_test','내게 배정된 레벨테스트가 아닙니다.');
 }
 if(String(lt.status)==='confirmed'){
 return{ok:true,already:true,levelTest:publicTest_(lt),mail:{sent:false,reason:'already'},message:'이미 확정된 레벨테스트입니다.'};
@@ -1156,14 +1129,9 @@ var rows=[
 ['결과지','테스트 직후 담당 강사가 이메일로 보내 드립니다.'],
 ['안내','결과지 수령 후 7일 이내에 등록해 주세요. 이후 재신청은 유료 테스트(5,000원)입니다.']
 ];
-var text=subject+'\n\n'+rows.map(function(r){return'· '+r[0]+': '+r[1];}).join('\n')+
-'\n\n'+REPORT_48H_KO+'\n'+REPORT_48H_EN+'\n\n'+SITE_URL;
+var text=subject+'\n\n'+plainOf_(bodyHtml)+'\n\n'+SITE_URL;
 var bodyHtml='<p style="margin:0 0 12px"><b>'+esc_(name)+'</b> 님, 레벨테스트 시간이 확정되었습니다.</p>'+
-'<table style="width:100%;border-collapse:collapse;font-size:14px">'+
-rows.map(function(r){
-return'<tr><th style="'+TH+';vertical-align:top;border-bottom:1px solid #eef2f8">'+
-esc_(r[0])+'</th><td style="padding:7px 0;color:#1c2740;border-bottom:1px solid #eef2f8">'+esc_(r[1])+'</td></tr>';
-}).join('')+'</table>'+
+tbRows_(rows)+
 '<p style="margin:14px 0 0;color:#8a6410;font-size:12.5px;background:#fff8ea;border:1px solid #f3e2bd;border-radius:10px;padding:9px 12px">'+REPORT_48H_KO+'</p>';
 return sendNoticeMail_(to,subject,text,bodyHtml,'사이트 열기',TEACHER_NOTIFY_TO+','+NOTIFY_CC);
 }catch(err){
@@ -1171,9 +1139,9 @@ return{sent:false,reason:'mail',error:String((err&&err.message)||err)};
 }
 }
 function sendStudentWelcome_(p){
-if(!checkAdmin_(p))return{ok:false,error:'admin_pin'};
+if(!checkAdmin_(p))return NF_('admin_pin');
 var to=emailOk_(p.studentEmail);
-if(!to)return{ok:false,error:'no_email',message:'학생 이메일이 없어 안내 메일을 보내지 않았습니다. 수강생 정보에 이메일을 넣어 주세요.'};
+if(!to)return NFM_('no_email','학생 이메일이 없어 안내 메일을 보내지 않았습니다. 수강생 정보에 이메일을 넣어 주세요.');
 var name=String(p.studentName||'수강생').slice(0,40);
 var teacher=String(p.teacherName||'').slice(0,40);
 var first=String(p.firstClass||'').slice(0,80);
@@ -1185,51 +1153,24 @@ var rules=[
 ['④ 파닉스는 와우파닉스 종이책','파닉스 단계는 『와우파닉스』 1~5권으로 수업합니다. 종이책 준비를 권장하며, 수업 화면·자료를 무단으로 저장·공유할 수 없습니다.'],
 ['⑤ 레벨테스트 결과지 후 7일','무료 레벨테스트 결과지를 받은 뒤 7일 이내에 등록해 주세요. 이후 재테스트는 유료(5,000원)입니다.']
 ];
-var text=subject+'\n\n'+name+' 님, 샤온잉글리쉬 수업이 시작되었습니다. 샤온 멤버로서 아래를 꼭 지켜 주세요.\n\n'+
-rules.map(function(r){return r[0]+'\n· '+r[1];}).join('\n\n')+
-'\n\n[수업방 입장] '+SITE_URL+' → 내 강의실 → 수업 시간에 ‘수업방 입장’을 누르면 사이트 안에서 바로 열립니다.'+
-'\n[카톡 채널] '+KAKAO_CHAT_URL+'\n'+
-(teacher?'\n담당 강사: '+teacher:'')+(first?'\n첫 수업: '+first+' (KST)':'')+
-'\n\n'+BRAND.ko+' · '+BRAND.email;
 var bodyHtml='<p style="margin:0 0 12px"><b>'+esc_(name)+'</b> 님, 샤온잉글리쉬 수업이 시작되었습니다. 샤온 멤버로서 아래를 꼭 지켜 주세요.</p>'+
-'<table style="width:100%;border-collapse:collapse;font-size:14px">'+
-rules.map(function(r){
-return'<tr><th style="text-align:left;padding:8px 10px 8px 0;color:#0f2547;font-weight:800;white-space:nowrap;vertical-align:top;border-bottom:1px solid #eef2f8">'+
-esc_(r[0])+'</th><td style="padding:8px 0;color:#41506b;border-bottom:1px solid #eef2f8;line-height:1.65">'+esc_(r[1])+'</td></tr>';
-}).join('')+'</table>'+
+tb2_(rules)+
 (teacher||first?'<p style="margin:14px 0 0;color:#1c2740">'+(teacher?'담당 강사 <b>'+esc_(teacher)+'</b>':'')+
 (first?(teacher?' · ':'')+'첫 수업 <b>'+esc_(first)+'</b> (KST)':'')+'</p>':'')+
 '<div style="margin:16px 0 0;background:#f6f8fc;border-radius:12px;padding:14px 16px;color:#41506b">'+
 '<b style="color:#0f2547">수업방 입장</b><br />'+SITE_URL+' → <b>내 강의실</b> → 수업 시간에 ‘수업방 입장’을 누르면 사이트 안에서 바로 열립니다.<br />'+
 '<b style="color:#0f2547">카카오톡 채널</b> <a href="'+KAKAO_CHAT_URL+'" style="color:#1d4f91">'+KAKAO_CHAT_URL+'</a></div>'+
 '<p style="margin:12px 0 0;color:#8a6410;font-size:12.5px;background:#fff8ea;border:1px solid #f3e2bd;border-radius:10px;padding:9px 12px">'+REPORT_48H_KO+'</p>';
+var text=subject+'\n\n'+plainOf_(bodyHtml);
 var mail=sendNoticeMail_(to,subject,text,bodyHtml,'내 강의실 열기','');
 return{ok:!!mail.sent,mail:mail};
 }
-function studentWelcomeNote_(p){
-var name=String(p.studentName||'수강생');
-var teacher=String(p.teacherName||'');
-var first=String(p.firstClass||'');
-return{
-ok:true,
-text:'[샤온잉글리쉬] '+name+' 님, 수업이 시작되었습니다. 샤온 멤버로서 꼭 지켜 주세요.\n'+
-'① 수업 시작 5분 전 내장 수업방 입장 (지각·당일 불참 시 회차 차감)\n'+
-'② 일정 변경은 24시간 전까지 카카오톡 채널로\n'+
-'③ 샤온 내장 수업방만 사용 (외부 앱·강사 개인 연락처·직거래 금지)\n'+
-'④ 파닉스는 와우파닉스 종이책 권장, 수업 화면·자료 무단 저장·공유 금지\n'+
-'⑤ 레벨테스트 결과지 후 7일 이내 미등록 시 재테스트 5,000원\n'+
-(teacher?'담당 강사: '+teacher+'\n':'')+(first?'첫 수업: '+first+' (KST)\n':'')+
-'수업방: '+SITE_URL+' → 내 강의실\n카톡 채널: '+KAKAO_CHAT_URL
-};
-}
 function submitLevelTest_(p){
-var lock=LockService.getScriptLock();
-lock.waitLock(30000);
-try{
+return locked_(function(){
 var name=String(p.name||'').trim();
 var contact=String(p.contact||'').trim();
-if(name.length<2)return{ok:false,error:'name required'};
-if(digits_(contact).length<4)return{ok:false,error:'contact required'};
+if(name.length<2)return NF_('name required');
+if(digits_(contact).length<4)return NF_('contact required');
 var prefs=parsePrefs_(p.prefs);
 var minutes=Number(p.duration)||30;
 var testId=seqId_('LevelTests','testId','LT','testId');
@@ -1318,9 +1259,213 @@ message:teacher
 ?teacher.name+' 강사님이 배정되었습니다.'
 :'조건에 맞는 대기 강사가 없어 매칭 대기로 접수되었습니다.'
 };
-}finally{
-try{lock.releaseLock();}catch(err){}
+});
 }
+var INQUIRY_NOTIFY_TO='4tutors2@gmail.com';
+var INQUIRY_MAX=40;
+function maskName_(v){var s=String(v==null?'':v).trim();return s?s.charAt(0)+'＊＊＊':'';}
+function maskTitle_(v){var s=String(v==null?'':v).trim();return s.length>14?s.slice(0,14)+'…':s;}
+function inquiryOut_(r,f){
+return{
+inquiryId:String(r.inquiryId||''),
+kind:String(r.kind||'')==='teacher'?'teacher':'student',
+title:f?String(r.title||''):maskTitle_(r.title),
+name:f?String(r.name||''):maskName_(r.name),
+contact:f?String(r.phone||''):'',
+email:f?String(r.email||''):'',
+body:f?String(r.body||''):'',
+reply:f?String(r.reply||''):'',
+status:String(r.status||'')==='done'?'done':'wait',
+createdAt:String(r.createdAt||''),
+repliedAt:String(r.replyAt||''),
+teacherName:String(r.teacherName||'')
+};
+}
+function findInquiry_(id){return findRow_('Inquiries','inquiryId',id);}
+function inquiryPw_(pw,id){return hash_(String(pw||'').trim()+'|'+String(id));}
+function submitInquiry_(p){
+var kind=String(p.kind||'')==='teacher'?'teacher':'student';
+return locked_(function(){
+var title=String(p.title||'').trim().slice(0,80);
+var body=String(p.body||'').trim().slice(0,2000);
+if(title.length<2)return NF_('title');
+if(body.length<5)return NF_('body');
+var t=null,name='',phone='',email='',pw='',tid='';
+if(kind==='teacher'){
+t=findTeacherByLogin_(p.login,p.pin);
+if(!t)return NF_('login_or_pin');
+name=String(t.name||'').slice(0,40);
+phone=String(t.phone||'').slice(0,40);
+email=emailOk_(t.email);
+tid=String(t.teacherId||'');
+}else{
+name=String(p.name||'').trim().slice(0,40);
+phone=String(p.phone||'').trim().slice(0,40);
+email=emailOk_(p.email);
+pw=String(p.pw||'').trim();
+if(!name)return NF_('name');
+if(!/^[0-9]{4}$/.test(pw))return NF_('pw');
+if(digits_(phone).length<4&&!email)return NF_('contact');
+}
+var dup=null,now=Date.now();
+readRows_('Inquiries').forEach(function(r){
+if(dup||String(r.kind||'student')!==kind||String(r.title)!==title||String(r.body)!==body)return;
+if(digits_(r.phone)!==digits_(phone)&&String(r.email||'')!==String(email||''))return;
+var at=Date.parse(String(r.createdAt||'').replace(' ','T'));
+if(!isNaN(at)&&Math.abs(now+9*3600000-at)<600000)dup=r;
+});
+if(dup)return{ok:true,duplicate:true,inquiry:inquiryOut_(dup,true),mail:{sent:false,reason:'duplicate'}};
+var id=seqId_('Inquiries','inquiryId','QN','inquiryId');
+var row={
+inquiryId:id,kind:kind,name:name,phone:phone,email:email,title:title,body:body,
+pw:pw?inquiryPw_(pw,id):'',status:'wait',reply:'',replyAt:'',
+createdAt:nowIso_(),teacherId:tid,teacherName:kind==='teacher'?name:'',updatedAt:nowIso_()
+};
+append_('Inquiries',row);
+var mail=null;
+try{mail=inquiryNotifyMail_(row);}catch(err){mail={sent:false,reason:'error'};}
+return{ok:true,inquiry:inquiryOut_(row,true),mail:mail};
+});
+}
+function inquiryList_(p){
+var kind=String(p.kind||'')==='teacher'?'teacher':'student';
+var rows=readRows_('Inquiries').filter(function(r){return String(r.kind||'student')===kind;});
+if(kind==='teacher'){
+var t=findTeacherByLogin_(p.login,p.pin);
+if(!t)return NF_('login_or_pin');
+rows=rows.filter(function(r){return String(r.teacherId)===String(t.teacherId);});
+}
+rows=rows.slice(-INQUIRY_MAX).reverse();
+return{
+ok:true,kind:kind,
+inquiries:rows.map(function(r){return inquiryOut_(r,kind==='teacher');}),
+waiting:rows.filter(function(r){return String(r.status)!=='done';}).length
+};
+}
+function inquiryView_(p){
+var row=findInquiry_(p.inquiryId);
+if(!row)return NF_('not_found');
+if(String(row.kind||'student')==='teacher'){
+var t=findTeacherByLogin_(p.login,p.pin);
+if(!t||String(row.teacherId)!==String(t.teacherId))return NF_('login_or_pin');
+}else if(String(row.pw||'')!==inquiryPw_(p.pw,row.inquiryId)){
+return NF_('pw');
+}
+return{ok:true,inquiry:inquiryOut_(row,true)};
+}
+function adminInquiries_(p){
+if(!checkAdmin_(p))return NF_('admin_pin');
+var all=readRows_('Inquiries').map(function(r){return inquiryOut_(r,true);});
+all.sort(function(a,b){
+if(a.status!==b.status)return a.status==='wait'?-1:1;
+return String(b.createdAt).localeCompare(String(a.createdAt));
+});
+return{
+ok:true,inquiries:all.slice(0,60),total:all.length,
+waiting:all.filter(function(r){return r.status!=='done';}).length
+};
+}
+function adminReply_(p){
+if(!checkAdmin_(p))return NF_('admin_pin');
+var id=String(p.inquiryId||'');
+var reply=String(p.reply||'').trim().slice(0,2000);
+if(!reply)return NF_('reply');
+var row=findInquiry_(id);
+if(!row)return NF_('not_found');
+var saved=updateById_('Inquiries','inquiryId',id,{reply:reply,status:'done',replyAt:nowIso_(),updatedAt:nowIso_()})||row;
+var mail=null;
+if(emailOk_(saved.email)){
+try{mail=inquiryReplyMail_(saved);}catch(err){mail={sent:false,reason:'error'};}
+}
+return{ok:true,inquiry:inquiryOut_(saved,true),mail:mail};
+}
+function inquiryNotifyMail_(row){
+var isT=String(row.kind)==='teacher';
+var subject='[샤온 문의] '+(isT?'강사':'학생·학부모')+' 1:1 문의 — '+String(row.name||'')+' · '+String(row.title||'');
+var rows=[
+['구분',isT?'강사 문의':'학생·학부모 문의'],
+['이름',String(row.name||'')],
+['연락처',String(row.phone||'')||'-'],
+['이메일',String(row.email||'')||'-'],
+['제목',String(row.title||'')],
+['번호',String(row.inquiryId||'')+' · '+String(row.createdAt||'')+' (KST)']
+];
+var bodyHtml='<p style="margin:0 0 12px">샤온잉글리쉬에 <b>새 1:1 문의</b>가 들어왔습니다.</p>'+tbRows_(rows)+
+'<div style="'+S1_+'">'+
+String(row.body||'').split('\n').join('<br />')+'</div>'+
+'<p style="'+S4_+'">관리자 화면 → 💬 1:1 문의 에서 답변을 적으면 글쓴이가 비밀번호(강사는 로그인)로 확인합니다.</p>';
+var text=subject+'\n\n'+plainOf_(bodyHtml)+'\n\n'+ADMIN_INQUIRIES_URL;
+return send1_(INQUIRY_NOTIFY_TO,subject,text,{
+htmlBody:mailShell_(subject,bodyHtml,'관리자 화면에서 답변하기',ADMIN_INQUIRIES_URL),
+name:BRAND.ko,replyTo:BRAND.email,cc:NOTIFY_CC
+});
+}
+function inquiryReplyMail_(row){
+var to=emailOk_(row.email);
+if(!to)return{sent:false,reason:'no_email'};
+var subject='[샤온 답변] '+String(row.title||'');
+var text=subject+'\n\n'+plainOf_(bodyHtml)+'\n\n'+SITE_URL+'#/home';
+var bodyHtml='<p style="margin:0 0 12px"><b>'+esc_(String(row.name||''))+'</b> 님, 문의하신 내용에 답변이 등록되었습니다.</p>'+
+tbRows_([['문의',String(row.title||'')],['내용',String(row.body||'').slice(0,600)]])+
+'<div style="'+S1_+'">'+
+esc_(String(row.reply||'')).split('\n').join('<br />')+'</div>'+
+'<p style="'+S4_+'">사이트 문의 게시판에서도 비밀번호로 다시 보실 수 있습니다.</p>';
+return send1_(to,subject,text,{htmlBody:mailShell_(subject,bodyHtml,'사이트 열기',SITE_URL+'#/home'),name:BRAND.ko,replyTo:BRAND.email});
+}
+var AGREEMENT_VERSION='2026-12-17';
+function teacherAgree_(p){
+var t=findTeacherByLogin_(p.login,p.pin);
+if(!t)return NF_('login_or_pin');
+if(!(p.accept===true||String(p.accept)==='true'||String(p.accept)==='1'))return NF_('accept');
+var saved=updateById_('Teachers','teacherId',t.teacherId,{agreedAt:nowIso_(),agreementVer:AGREEMENT_VERSION})||t;
+return{ok:true,teacher:teacherView_(saved),agreementVer:AGREEMENT_VERSION};
+}
+function tb2_(rows){
+return TB_+rows.map(function(r){
+return'<tr><th style="text-align:left;padding:8px 10px 8px 0;color:#0f2547;font-weight:800;white-space:nowrap;vertical-align:top;border-bottom:1px solid #eef2f8">'+
+esc_(r[0])+'</th><td style="padding:8px 0;color:#41506b;border-bottom:1px solid #eef2f8;line-height:1.65">'+esc_(r[1])+'</td></tr>';
+}).join('')+'</table>';
+}
+var CLASS_RULES_EN_=[
+['1. No-show / late penalty','Join 5 minutes before class. No unannounced lateness over 5 minutes and no no-shows. If it repeats you are removed from new assignments and that class is not paid.'],
+['2. 2-week handover notice','Never stop a class you have started on your own. If you must leave, tell the director at least 2 weeks ahead and hand the class over.'],
+['3. No direct contact / poaching','Do not collect a student’s personal contact, contact them privately or teach them outside ShaOn. If found, the contract ends at once and unpaid pay is held.'],
+['4. Post-class report','Right after every class, record the attendance and leave your feedback for the student.'],
+['5. Payday','Pay covers classes completed 1st–last day of the month and is sent on the 5th of the next month.'],
+['6. Sign the agreement','Open Teacher Portal → 📝 Class agreement and tick “I agree” before your first class. Class cannot start before that.']
+];
+function teacherClassMail_(b,t){
+try{
+var to=emailOk_(t&&t.email);
+if(!to)return{sent:false,reason:'no_email'};
+var name=String(t.name||'');
+var when=(String(b.days||'')+' '+String(b.time||'')).trim();
+var subject='[샤온 수업] Congratulations on your first class — '+String(b.studentName||'')+(when?' ('+when+' KST)':'');
+var rows=[
+['Teacher',name],
+['Student',String(b.studentName||'')],
+['Class time (KST)',when||'To be confirmed'],
+['Class length',String(b.duration||'')+' min']
+];
+var text=subject+'\n\n'+plainOf_(bodyHtml)+'\n\nTeacher Portal: '+SITE_URL+'#/teacher';
+var bodyHtml='<p style="margin:0 0 12px">Hello <b>'+esc_(name)+'</b>,</p>'+
+'<p style="'+S3_+'">Congratulations — your <b>first regular class is booked</b>. Please read the rules and sign the class agreement before class.</p>'+
+tbRows_(rows)+'<div style="margin:14px 0 0">'+tb2_(CLASS_RULES_EN_)+'</div>';
+return send1_(to,subject,text,{
+htmlBody:mailShell_(subject,bodyHtml,'Open Class Agreement',SITE_URL+'#/teacher'),
+name:BRAND.ko,replyTo:BRAND.email
+});
+}catch(err){
+return{sent:false,reason:'mail',error:String((err&&err.message)||err)};
+}
+}
+function teacherClassNotify_(b){
+if(!b||!b.matchedTeacherId||String(b.teacherMailAt||''))return null;
+var t=findTeacherById_(String(b.matchedTeacherId));
+if(!t)return null;
+var mail=teacherClassMail_(b,t);
+if(mail&&mail.sent)updateById_('Bookings','bookingId',b.bookingId,{teacherMailAt:nowIso_()});
+return mail;
 }
 function findTeacherByLogin_(login,pin){
 var rows=readRows_('Teachers');
@@ -1357,7 +1502,9 @@ place:t.place||'',
 createdAt:t.createdAt||'',
 payoutMethod:pv.payoutMethod,
 payoutAccount:pv.payoutAccount,
-payoutHolder:pv.payoutHolder
+payoutHolder:pv.payoutHolder,
+agreedAt:String(t.agreedAt||''),
+agreementVer:String(t.agreementVer||'')
 };
 }
 function teacherBookings_(teacherId){
@@ -1391,7 +1538,7 @@ return(o&&typeof o==='object')?o:null;
 }
 function teacherLogin_(p){
 var t=findTeacherByLogin_(p.login,p.pin);
-if(!t)return{ok:false,error:'login_or_pin',message:'강사 ID 또는 PIN이 맞지 않습니다.'};
+if(!t)return NFM_('login_or_pin','강사 ID 또는 PIN이 맞지 않습니다.');
 if(!isTrue_(t.approved)){
 return{
 ok:true,pending:true,
@@ -1410,7 +1557,7 @@ levelTests:teacherTests_(t.teacherId)
 }
 function teacherStatus_(p){
 var t=findTeacherByLogin_(p.login,p.pin);
-if(!t)return{ok:false,error:'login_or_pin'};
+if(!t)return NF_('login_or_pin');
 if(!isTrue_(t.approved)){
 return{ok:true,pending:true,teacher:teacherView_(t),bookings:[],levelTests:[]};
 }
@@ -1423,8 +1570,8 @@ levelTests:teacherTests_(t.teacherId)
 }
 function setStandby_(p){
 var t=findTeacherByLogin_(p.login,p.pin);
-if(!t)return{ok:false,error:'login_or_pin'};
-if(!isTrue_(t.approved))return{ok:false,error:'not_approved'};
+if(!t)return NF_('login_or_pin');
+if(!isTrue_(t.approved))return NF_('not_approved');
 var standby=isOn_(p.standby)?'ON':'OFF';
 updateById_('Teachers','teacherId',t.teacherId,{standby:standby});
 return{ok:true,standby:standby,teacher:teacherView_(updateById_('Teachers','teacherId',t.teacherId,{standby:standby})||t)};
@@ -1432,12 +1579,12 @@ return{ok:true,standby:standby,teacher:teacherView_(updateById_('Teachers','teac
 var PHOTO_LIMIT=48000;
 function setTeacherProfile_(p){
 var t=findTeacherByLogin_(p.login,p.pin);
-if(!t)return{ok:false,error:'login_or_pin'};
-if(!isTrue_(t.approved))return{ok:false,error:'not_approved'};
+if(!t)return NF_('login_or_pin');
+if(!isTrue_(t.approved))return NF_('not_approved');
 var patch={updatedAt:nowIso_()};
 if(p.photo!==undefined){
 var photo=String(p.photo||'').trim();
-if(photo.length>PHOTO_LIMIT)return{ok:false,error:'photo_too_large',message:'사진이 너무 큽니다. 더 작은 사진으로 올려 주세요.'};
+if(photo.length>PHOTO_LIMIT)return NFM_('photo_too_large','사진이 너무 큽니다. 더 작은 사진으로 올려 주세요.');
 patch.photo=photo;
 }
 if(p.strengths!==undefined)patch.strengths=String(p.strengths||'').slice(0,160);
@@ -1447,12 +1594,12 @@ if(p.kakaoId!==undefined)patch.kakaoId=String(p.kakaoId||'').slice(0,60);
 if(p.phone!==undefined)patch.phone=String(p.phone||'').slice(0,30);
 if(p.place!==undefined)patch.place=String(p.place||'').slice(0,60);
 var pv=payoutPatch_(p);
-if(pv&&pv.error)return{ok:false,error:pv.error};
+if(pv&&pv.error)return NF_(pv.error);
 if(pv&&pv.patch)Object.assign(patch,pv.patch);
 if(p.name!==undefined){
 var newName=String(p.name===null?'':p.name).replace(/\s+/g,' ').trim();
-if(!newName)return{ok:false,error:'name_empty',message:'표시 이름을 입력해 주세요.'};
-if(newName.length>60)return{ok:false,error:'name_too_long',message:'표시 이름은 60자까지 쓸 수 있습니다.'};
+if(!newName)return NFM_('name_empty','표시 이름을 입력해 주세요.');
+if(newName.length>60)return NFM_('name_too_long','표시 이름은 60자까지 쓸 수 있습니다.');
 patch.name=newName;
 }
 if(p.availability&&typeof p.availability==='object')Object.assign(patch,availCols_(p.availability));
@@ -1461,38 +1608,34 @@ return{ok:true,teacher:teacherView_(saved)};
 }
 function changeTeacherPin_(p){
 var t=findTeacherByLogin_(p.login,p.pin);
-if(!t)return{ok:false,error:'login_or_pin',message:'강사 ID 또는 현재 PIN이 맞지 않습니다.'};
-if(!isTrue_(t.approved))return{ok:false,error:'not_approved',message:'아직 정식 등재가 완료되지 않은 강사입니다. 원장님께 등재를 요청해 주세요.'};
+if(!t)return NFM_('login_or_pin','강사 ID 또는 현재 PIN이 맞지 않습니다.');
+if(!isTrue_(t.approved))return NFM_('not_approved','아직 정식 등재가 완료되지 않은 강사입니다. 원장님께 등재를 요청해 주세요.');
 var newPin=String(p.newPin===undefined||p.newPin===null?'':p.newPin).trim();
-if(!/^[0-9]{4}$/.test(newPin))return{ok:false,error:'pin_format',message:'새 PIN은 숫자 4자리입니다.'};
+if(!/^[0-9]{4}$/.test(newPin))return NFM_('pin_format','새 PIN은 숫자 4자리입니다.');
 if(newPin===String(t.pin===undefined||t.pin===null?'':t.pin).trim()){
-return{ok:false,error:'pin_same',message:'지금 쓰는 PIN과 다른 번호로 바꿔 주세요.'};
+return NFM_('pin_same','지금 쓰는 PIN과 다른 번호로 바꿔 주세요.');
 }
-var lock=LockService.getScriptLock();
-lock.waitLock(30000);
-try{
+return locked_(function(){
 var saved=updateById_('Teachers','teacherId',t.teacherId,{pin:newPin});
-if(!saved)return{ok:false,error:'teacher not found'};
+if(!saved)return NF_('teacher not found');
 return{ok:true,pinChanged:true,message:'PIN을 바꿨습니다. 다음 로그인부터 새 PIN으로 들어오세요.'};
-}finally{
-try{lock.releaseLock();}catch(err){}
-}
+});
 }
 function adminSetFeatured_(p){
-if(!checkAdmin_(p))return{ok:false,error:'admin_pin'};
+if(!checkAdmin_(p))return NF_('admin_pin');
 var id=String(p.teacherId||'');
-if(!id)return{ok:false,error:'teacherId required'};
+if(!id)return NF_('teacherId required');
 var on=isTrue_(p.on)||isOn_(p.on)||String(p.on)==='true';
 var saved=updateById_('Teachers','teacherId',id,{featuredOnHome:on?'TRUE':'FALSE',updatedAt:nowIso_()});
-if(!saved)return{ok:false,error:'teacher not found'};
+if(!saved)return NF_('teacher not found');
 var v=teacherView_(saved);
 v.featuredOnHome=on;
 return{ok:true,teacher:v};
 }
 function setAvailability_(p){
 var t=findTeacherByLogin_(p.login,p.pin);
-if(!t)return{ok:false,error:'login_or_pin'};
-if(!isTrue_(t.approved))return{ok:false,error:'not_approved'};
+if(!t)return NF_('login_or_pin');
+if(!isTrue_(t.approved))return NF_('not_approved');
 var patch={updatedAt:nowIso_()};
 if(p.availability&&typeof p.availability==='object')Object.assign(patch,availCols_(p.availability));
 if(p.availableDays)patch.availableDays=list_(p.availableDays).join(',');
@@ -1525,17 +1668,17 @@ bookId:r.bookId||'',emailSentAt:r.emailSentAt||'',emailTo:r.emailTo||''
 }
 function studentFiles_(p){
 var contact=digits_(p.studentContact);
-if(!contact)return{ok:false,error:'studentContact required'};
+if(!contact)return NF_('studentContact required');
 var rows=readRows_('Files').filter(function(r){return samePhone_(r.studentContact,contact);});
 rows.sort(function(a,b){return String(b.createdAt).localeCompare(String(a.createdAt));});
 return{ok:true,files:rows.map(fileRow_)};
 }
 function uploadStudentFile_(p){
 var contact=digits_(p.studentContact);
-if(!contact)return{ok:false,error:'studentContact required'};
+if(!contact)return NF_('studentContact required');
 var bookId=String(p.bookId||'').trim();
 var book=bookId?bookById_(bookId):null;
-if(bookId&&!book)return{ok:false,error:'unknown book: '+bookId};
+if(bookId&&!book)return NF_('unknown book: '+bookId);
 var name=String(book?book.title:(p.name||'material')).slice(0,120);
 var note=String(p.note||'').slice(0,200);
 var who=String(p.uploadedBy||'').slice(0,40);
@@ -1556,10 +1699,10 @@ kind:'link'
 }else{
 var dataUrl=String(p.dataUrl||'');
 var m=/^data:([^;]*);base64,([\s\S]*)$/.exec(dataUrl);
-if(!m)return{ok:false,error:'dataUrl required'};
+if(!m)return NF_('dataUrl required');
 try{
 var bytes=Utilities.base64Decode(m[2]);
-if(bytes.length>5*1024*1024)return{ok:false,error:'file too large (max 5MB)'};
+if(bytes.length>5*1024*1024)return NF_('file too large (max 5MB)');
 var mime=String(p.mime||m[1]||'application/octet-stream');
 var blob=Utilities.newBlob(bytes,mime,name);
 var folder=filesFolder_();
@@ -1573,7 +1716,7 @@ note:note,uploadedBy:who,createdAt:nowIso_(),driveId:file.getId(),
 kind:'file'
 };
 }catch(err){
-return{ok:false,error:String((err&&err.message)||err)};
+return NF_(String((err&&err.message)||err));
 }
 }
 append_('Files',row);
@@ -1599,17 +1742,11 @@ var wantCoupang=!!(p.includeCoupang||(book&&book.series==='phonics'));
 var subject=ko
 ?MAIL_TAG.lesson+' '+student+' 님 '+what+'가 도착했습니다 — '+material
 :MAIL_TAG.lesson+' '+what+' for '+student+' — '+material;
-var body=ko
-?'<p style="margin:0 0 10px">'+esc_(student)+' 님, 안녕하세요.</p>'+
-'<p style="margin:0 0 10px">샤온잉글리쉬에서 '+what+' <b>'+esc_(material)+'</b>을(를) 올렸습니다.</p>'+note+
-'<p style="margin:0 0 10px">아래 버튼으로 사이트에 들어가 <b>내 수업 → 학습자료</b>에서 바로 펼쳐 보세요.</p>'+
-'<p style="margin:0 0 4px;color:#7a859c;font-size:12.5px">· 다운로드·인쇄는 막혀 있으니 화면에서만 봐 주세요.</p>'+
-'<p style="margin:0;color:#7a859c;font-size:12.5px">· 문의: '+BRAND.email+'</p>'
-:'<p style="margin:0 0 10px">Hello '+esc_(student)+',</p>'+
-'<p style="margin:0 0 10px">Your '+what.toLowerCase()+' <b>'+esc_(material)+'</b> is ready in ShaOn English.</p>'+note+
-'<p style="margin:0 0 10px">Open the site and go to <b>My Classroom → Materials</b> to read it.</p>'+
-'<p style="margin:0 0 4px;color:#7a859c;font-size:12.5px">· Downloading and printing are disabled — please read it on screen.</p>'+
-'<p style="margin:0;color:#7a859c;font-size:12.5px">· Contact: '+BRAND.email+'</p>';
+var body='<p style="margin:0 0 10px">'+esc_(student)+(ko?' 님, 안녕하세요.':', hello.')+'</p>'+
+'<p style="margin:0 0 10px">'+(ko?'샤온잉글리쉬에 '+what+' ':'Your '+what.toLowerCase()+' ')+'<b>'+esc_(material)+'</b>'+
+(ko?'이(가) 올라왔습니다.':' is ready.')+'</p>'+note+
+'<p style="margin:0 0 10px">'+(ko?'아래 버튼으로 <b>내 수업 → 학습자료</b>에서 펼쳐 보세요.':'Open <b>My Classroom → Materials</b> to read it.')+'</p>'+
+'<p style="margin:0;color:#7a859c;font-size:12.5px">'+(ko?'· 다운로드·인쇄는 막혀 있습니다(화면 열람만).':'· Reading on screen only — download and print are off.')+' · '+BRAND.email+'</p>';
 if(wantCoupang&&body.indexOf('coupang.com/vp/products/')<0)body+=coupangBlock_(ko);
 try{
 GmailApp.sendEmail(to,subject,subject+'\n'+SITE_URL,{
@@ -1634,7 +1771,7 @@ return'<li style="margin:5px 0"><a href="'+r[1]+'" style="color:#1d4f91;font-wei
 }).join('');
 return'<div style="margin:16px 0 0;background:#fff8e8;border:1px solid #f0dfb6;border-radius:12px;padding:14px 16px">'+
 '<div style="font-size:12px;font-weight:800;color:#8a6410;letter-spacing:.08em;margin-bottom:6px">'+(ko?'교재 구매 · 쿠팡':'BUY THE BOOKS · COUPANG')+'</div>'+
-'<ul style="margin:0;padding-left:18px">'+lis+'</ul>'+
+'<ul style="'+S8_+'">'+lis+'</ul>'+
 '<p style="margin:8px 0 0;color:#7a859c;font-size:12px">'+(ko?'쿠팡에서 ‘와우파닉스’로 검색하셔도 됩니다.':'You can also search “와우파닉스” in Coupang.')+'</p></div>';
 }
 function mailShell_(title,bodyHtml,btnText,href){
@@ -1654,11 +1791,11 @@ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/
 }
 function deleteStudentFile_(p){
 var id=String(p.fileId||'');
-if(!id)return{ok:false,error:'fileId required'};
+if(!id)return NF_('fileId required');
 var rows=readRows_('Files');
 var hit=null;
 for(var i=0;i<rows.length;i++){if(String(rows[i].fileId)===id){hit=rows[i];break;}}
-if(!hit)return{ok:false,error:'not found'};
+if(!hit)return NF_('not found');
 try{
 if(hit.url){
 var mm=/[?&]id=([^&]+)/.exec(String(hit.url));
@@ -1712,9 +1849,9 @@ var t=teacherAuth_(p);
 if(!t){
 var raw=findTeacherByLogin_(p.login,p.pin);
 if(raw&&!isTrue_(raw.approved)){
-return{ok:false,error:'pending',message:'원장님 승인 후 수업용 교재와 파닉스 수업가이드가 열립니다.'};
+return NFM_('pending','원장님 승인 후 수업용 교재와 파닉스 수업가이드가 열립니다.');
 }
-return{ok:false,error:'teacher_login'};
+return NF_('teacher_login');
 }
 var list=BOOK_CATALOG.map(function(b){
 var f=null;
@@ -1729,7 +1866,7 @@ return{ok:true,books:list,folder:BOOKS_FOLDER,teacher:t.name};
 }
 function getBookPdf_(p){
 var book=bookById_(p.bookId);
-if(!book)return{ok:false,error:'unknown book: '+String(p.bookId||'')};
+if(!book)return NF_('unknown book: '+String(p.bookId||''));
 var allowed=false,who='';
 var t=teacherAuth_(p);
 if(t){allowed=true;who='teacher';}
@@ -1749,12 +1886,12 @@ if(owns&&inBookings){allowed=true;who='student';}
 if(!allowed){
 var rawT=findTeacherByLogin_(p.login,p.pin);
 if(rawT&&!isTrue_(rawT.approved)){
-return{ok:false,error:'pending',message:'원장님 승인 후 수업용 교재와 파닉스 수업가이드가 열립니다.'};
+return NFM_('pending','원장님 승인 후 수업용 교재와 파닉스 수업가이드가 열립니다.');
 }
-return{ok:false,error:'auth',message:'교재 열람 권한이 없습니다. 강사 로그인 또는 배정된 수강생으로 다시 들어와 주세요.'};
+return NFM_('auth','교재 열람 권한이 없습니다. 강사 로그인 또는 배정된 수강생으로 다시 들어와 주세요.');
 }
 var file=bookFile_(book);
-if(!file)return{ok:false,error:'file_missing',message:'교재 파일이 아직 드라이브 폴더에 없습니다. ('+book.fileName+')'};
+if(!file)return NFM_('file_missing','교재 파일이 아직 드라이브 폴더에 없습니다. ('+book.fileName+')');
 var offset=Math.max(0,Math.floor(Number(p.offset||0)));
 var len=Math.floor(Math.min(Number(p.len||BOOK_CHUNK),BOOK_CHUNK)/3)*3;
 if(len<3)len=BOOK_CHUNK;
@@ -1768,7 +1905,7 @@ total:total,offset:offset,length:part.length,who:who,
 base64:Utilities.base64Encode(part),done:(offset+part.length)>=total
 };
 }catch(err){
-return{ok:false,error:String((err&&err.message)||err)};
+return NF_(String((err&&err.message)||err));
 }
 }
 function sendLessonReview_(p){
@@ -1776,15 +1913,15 @@ var t=teacherAuth_(p);
 if(!t&&checkAdmin_(p)){
 t={teacherId:'admin',name:String(p.teacherName||'원장님'),approved:'TRUE'};
 }
-if(!t)return{ok:false,error:'teacher_login'};
+if(!t)return NF_('teacher_login');
 var to=String(p.studentEmail||'').trim();
-if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to))return{ok:false,error:'no_email'};
+if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to))return NF_('no_email');
 var contact=digits_(p.studentContact);
 var student=String(p.studentName||'').slice(0,40);
 if(contact){
 var known=readRows_('Bookings').some(function(b){return samePhone_(b.studentContact,contact);})||
 readRows_('Files').some(function(r){return samePhone_(r.studentContact,contact);});
-if(!known)return{ok:false,error:'unknown_student',message:'이 강사에게 배정된 수강생이 아닙니다.'};
+if(!known)return NFM_('unknown_student','이 강사에게 배정된 수강생이 아닙니다.');
 }
 var ko=String(p.lang||'')!=='en';
 var dateText=String(p.date||'');
@@ -1800,28 +1937,14 @@ var starsText=stars?('★'.repeat(stars)+'☆'.repeat(5-stars)):'';
 var subject=ko
 ?MAIL_TAG.lesson+' '+student+' 님 수업 리뷰 · 다음 수업 안내 ('+dateText+')'
 :MAIL_TAG.lesson+' Class review & next lesson for '+student+' ('+dateText+')';
-var html='';
-if(ko){
-html=
-'<p style="margin:0 0 4px;color:#7a859c;font-size:12.5px">'+esc_(dateText)+' 수업 · 담당 '+esc_(teacherName)+'</p>'+
+var T2=ko?{a:'오늘 수업은 이랬어요',b:'오늘의 표현',c:'다음 수업 안내',d:'다음 시간에 봬요. 오늘도 수고하셨어요!',e:' 수업 · 담당 '}
+:{a:'TODAY\u2019S CLASS',b:'EXPRESSIONS',c:'NEXT LESSON',d:'See you in the next class — well done today!',e:' class · '};
+var html='<p style="margin:0 0 4px;color:#7a859c;font-size:12.5px">'+esc_(dateText)+T2.e+esc_(teacherName)+'</p>'+
 (starsText?'<p style="margin:6px 0 14px;color:#d9a021;font-size:17px;letter-spacing:2px">'+starsText+'</p>':'')+
-'<div style="background:#f6f8fc;border-radius:12px;padding:16px 18px;margin:0 0 14px">'+
-'<div style="font-size:12px;font-weight:800;color:#0f2547;letter-spacing:.08em;margin-bottom:6px">오늘 수업은 이랬어요</div>'+
-'<div style="color:#1c2740">'+esc_(summary).split('\n').join('<br />')+'</div></div>'+
-(exprHtml?'<div style="margin:0 0 14px"><div style="font-size:12px;font-weight:800;color:#0f2547;letter-spacing:.08em;margin-bottom:6px">오늘의 표현</div><ul style="margin:0;padding-left:18px">'+exprHtml+'</ul></div>':'')+
-(next?'<div style="background:#fff8e8;border:1px solid #f0dfb6;border-radius:12px;padding:14px 16px;margin:0 0 6px"><div style="font-size:12px;font-weight:800;color:#8a6410;letter-spacing:.08em;margin-bottom:4px">다음 수업 안내</div><div>'+esc_(next).split('\n').join('<br />')+'</div></div>':'')+
-'<p style="margin:14px 0 0;color:#41506b">다음 시간에 봬요. 오늘도 수고하셨어요!</p>';
-}else{
-html=
-'<p style="margin:0 0 4px;color:#7a859c;font-size:12.5px">'+esc_(dateText)+' class · '+esc_(teacherName)+'</p>'+
-(starsText?'<p style="margin:6px 0 14px;color:#d9a021;font-size:17px;letter-spacing:2px">'+starsText+'</p>':'')+
-'<div style="background:#f6f8fc;border-radius:12px;padding:16px 18px;margin:0 0 14px">'+
-'<div style="font-size:12px;font-weight:800;color:#0f2547;letter-spacing:.08em;margin-bottom:6px">TODAY\u2019S CLASS</div>'+
-'<div style="color:#1c2740">'+esc_(summary).split('\n').join('<br />')+'</div></div>'+
-(exprHtml?'<div style="margin:0 0 14px"><div style="font-size:12px;font-weight:800;color:#0f2547;letter-spacing:.08em;margin-bottom:6px">EXPRESSIONS</div><ul style="margin:0;padding-left:18px">'+exprHtml+'</ul></div>':'')+
-(next?'<div style="background:#fff8e8;border:1px solid #f0dfb6;border-radius:12px;padding:14px 16px;margin:0 0 6px"><div style="font-size:12px;font-weight:800;color:#8a6410;letter-spacing:.08em;margin-bottom:4px">NEXT LESSON</div><div>'+esc_(next).split('\n').join('<br />')+'</div></div>':'')+
-'<p style="margin:14px 0 0;color:#41506b">See you in the next class — well done today!</p>';
-}
+'<div style="'+FB2_+'"><div style="'+H2_+'">'+T2.a+'</div><div style="color:#1c2740">'+esc_(summary).split('\n').join('<br />')+'</div></div>'+
+(exprHtml?'<div style="margin:0 0 14px"><div style="'+H2_+'">'+T2.b+'</div><ul style="'+S8_+'">'+exprHtml+'</ul></div>':'')+
+(next?'<div style="'+YB_+'"><div style="'+H2G_+'">'+T2.c+'</div><div>'+esc_(next).split('\n').join('<br />')+'</div></div>':'')+
+'<p style="margin:14px 0 0;color:#41506b">'+T2.d+'</p>';
 if(p.includeCoupang&&html.indexOf('coupang.com/vp/products/')<0)html+=coupangBlock_(ko);
 try{
 GmailApp.sendEmail(to,subject,subject+'\n'+SITE_URL,{
@@ -1830,7 +1953,7 @@ name:BRAND.ko,replyTo:BRAND.email,bcc:BRAND.email
 });
 return{ok:true,sent:true,to:to};
 }catch(err){
-return{ok:false,error:'gmail',message:String((err&&err.message)||err)};
+return NFM_('gmail',String((err&&err.message)||err));
 }
 }
 function mondayOf_(iso){
@@ -1845,10 +1968,10 @@ var t=teacherAuth_(p);
 if(!t&&checkAdmin_(p)){
 t={teacherId:'admin',name:String(p.teacherName||'원장님'),approved:'TRUE'};
 }
-if(!t)return{ok:false,error:'teacher_login'};
+if(!t)return NF_('teacher_login');
 var line1=String(p.line1||'').slice(0,200).trim();
 var line2=String(p.line2||'').slice(0,200).trim();
-if(!line1&&!line2)return{ok:false,error:'empty'};
+if(!line1&&!line2)return NF_('empty');
 var date=String(p.date||'').slice(0,10)||Utilities.formatDate(new Date(),'Asia/Seoul','yyyy-MM-dd');
 var commentId='C'+Utilities.formatDate(new Date(),'Asia/Seoul','yyMMddHHmmss')+rand_(3);
 var row={
@@ -1861,7 +1984,7 @@ append_('Comments',row);
 return{ok:true,comment:row};
 }
 function monthComments_(p){
-if(!checkAdmin_(p))return{ok:false,error:'admin_pin'};
+if(!checkAdmin_(p))return NF_('admin_pin');
 var month=String(p.month||Utilities.formatDate(new Date(),'Asia/Seoul','yyyy-MM')).slice(0,7);
 var rows=readRows_('Comments').filter(function(r){return String(r.date).slice(0,7)===month;});
 rows.sort(function(a,b){return String(a.date).localeCompare(String(b.date));});
@@ -1896,8 +2019,8 @@ if(!want)return false;                    // 서버에 비밀번호가 없으면
 return String(p.adminPin||'').trim()===want;
 }
 function adminCheck_(p){
-if(!adminPin_())return{ok:false,error:'admin_pin_unset',message:'서버 속성 ADMIN_PIN 이 설정되지 않았습니다.'};
-if(!checkAdmin_(p))return{ok:false,error:'admin_pin'};
+if(!adminPin_())return NFM_('admin_pin_unset','서버 속성 ADMIN_PIN 이 설정되지 않았습니다.');
+if(!checkAdmin_(p))return NF_('admin_pin');
 return{ok:true,version:VERSION};
 }
 function codeKey_(s){
@@ -1909,30 +2032,28 @@ try{v=PropertiesService.getScriptProperties().getProperty(PROP_INVITE)||'';}catc
 return codeKey_(v);
 }
 function adminSetInviteCode_(p){
-if(!checkAdmin_(p))return{ok:false,error:'admin_pin'};
+if(!checkAdmin_(p))return NF_('admin_pin');
 var code=codeKey_(p.code);
-if(code.length<4||code.length>24)return{ok:false,error:'code must be 4-24 letters/numbers'};
+if(code.length<4||code.length>24)return NF_('code must be 4-24 letters/numbers');
 PropertiesService.getScriptProperties().setProperty(PROP_INVITE,code);
 return{ok:true,inviteCode:code};
 }
 function adminGetInviteCode_(p){
-if(!checkAdmin_(p))return{ok:false,error:'admin_pin'};
+if(!checkAdmin_(p))return NF_('admin_pin');
 return{ok:true,inviteCode:inviteCode_()};
 }
 function inviteRegisterTeacher_(p){
-if(codeKey_(p.code)!==inviteCode_())return{ok:false,error:'invite_code',message:'초대코드가 맞지 않습니다.'};
-var lock=LockService.getScriptLock();
-lock.waitLock(30000);
-try{
+if(codeKey_(p.code)!==inviteCode_())return NFM_('invite_code','초대코드가 맞지 않습니다.');
+return locked_(function(){
 var name=String(p.name||'').trim();
 var login=String(p.login||'').trim().toLowerCase();
 var pin=String(p.pin||'').trim();
-if(name.length<1)return{ok:false,error:'name required'};
-if(!/^[a-z0-9._-]{3,20}$/.test(login))return{ok:false,error:'login_format',message:'강사 ID는 영문·숫자 3~20자입니다.'};
-if(!/^[0-9]{4}$/.test(pin))return{ok:false,error:'pin_format',message:'PIN은 숫자 4자리입니다.'};
+if(name.length<1)return NF_('name required');
+if(!/^[a-z0-9._-]{3,20}$/.test(login))return NFM_('login_format','강사 ID는 영문·숫자 3~20자입니다.');
+if(!/^[0-9]{4}$/.test(pin))return NFM_('pin_format','PIN은 숫자 4자리입니다.');
 var rows=readRows_('Teachers');
 var dup=rows.filter(function(t){return String(t.login||'').toLowerCase()===login;});
-if(dup.length)return{ok:false,error:'login already used',message:'이미 쓰고 있는 강사 ID입니다.'};
+if(dup.length)return NFM_('login already used','이미 쓰고 있는 강사 ID입니다.');
 var cols=availCols_(p.availability);
 var teacherId='T'+Utilities.formatDate(new Date(),'Asia/Seoul','yyMMddHHmmss');
 var row={
@@ -1968,12 +2089,10 @@ return{
 ok:true,pending:true,teacher:v,notify:notified,
 message:'초대코드 확인 — 강사 등록을 접수했습니다. 원장님 승인 후 홈페이지와 시간표에 노출됩니다.'
 };
-}finally{
-try{lock.releaseLock();}catch(err){}
-}
+});
 }
 function adminState_(p){
-if(!checkAdmin_(p))return{ok:false,error:'admin_pin'};
+if(!checkAdmin_(p))return NF_('admin_pin');
 refreshCounts_();
 var teachers=readRows_('Teachers').map(function(t){
 var v=teacherView_(t);
@@ -2022,19 +2141,17 @@ booked:bookings.filter(function(b){return ACTIVE_STATUS[b.status];}).length
 };
 }
 function adminRegisterTeacher_(p){
-if(!checkAdmin_(p))return{ok:false,error:'admin_pin'};
-var lock=LockService.getScriptLock();
-lock.waitLock(30000);
-try{
+if(!checkAdmin_(p))return NF_('admin_pin');
+return locked_(function(){
 var name=String(p.name||'').trim();
 var login=String(p.login||'').trim().toLowerCase();
 var pin=String(p.pin||'').trim();
-if(name.length<1)return{ok:false,error:'name required'};
-if(!/^[a-z0-9._-]{3,20}$/.test(login))return{ok:false,error:'login must be 3-20 letters/numbers'};
-if(!/^[0-9]{4}$/.test(pin))return{ok:false,error:'pin must be 4 digits'};
+if(name.length<1)return NF_('name required');
+if(!/^[a-z0-9._-]{3,20}$/.test(login))return NF_('login must be 3-20 letters/numbers');
+if(!/^[0-9]{4}$/.test(pin))return NF_('pin must be 4 digits');
 var rows=readRows_('Teachers');
 var dup=rows.filter(function(t){return String(t.login||'').toLowerCase()===login;});
-if(dup.length)return{ok:false,error:'login already used'};
+if(dup.length)return NF_('login already used');
 var av={};
 if(p.availability&&typeof p.availability==='object'){
 Object.keys(p.availability).forEach(function(wd){av[String(wd)]=(p.availability[wd]||[]).map(String).filter(Boolean);});
@@ -2074,14 +2191,12 @@ append_('Teachers',row);
 var v=teacherView_(row);
 v.pin=pin;
 return{ok:true,teacher:v};
-}finally{
-try{lock.releaseLock();}catch(err){}
-}
+});
 }
 function adminUpdateTeacher_(p){
-if(!checkAdmin_(p))return{ok:false,error:'admin_pin'};
+if(!checkAdmin_(p))return NF_('admin_pin');
 var id=String(p.teacherId||'');
-if(!id)return{ok:false,error:'teacherId required'};
+if(!id)return NF_('teacherId required');
 var before=findTeacherById_(id);
 var patch={};
 if(p.name!==undefined&&String(p.name).trim())patch.name=String(p.name).trim();
@@ -2092,25 +2207,25 @@ if(p.approved!==undefined)patch.approved=isTrue_(p.approved);
 if(p.standby!==undefined)patch.standby=isOn_(p.standby)?'ON':'OFF';
 if(patch.approved===true)patch.standby='ON';
 if(p.pin!==undefined){
-if(!/^[0-9]{4}$/.test(String(p.pin)))return{ok:false,error:'pin must be 4 digits'};
+if(!/^[0-9]{4}$/.test(String(p.pin)))return NF_('pin must be 4 digits');
 patch.pin=String(p.pin);
 }
 if(p.login!==undefined&&String(p.login).trim()){
 var login=String(p.login).trim().toLowerCase();
 var rows=readRows_('Teachers');
 var dup=rows.filter(function(t){return t.teacherId!==id&&String(t.login||'').toLowerCase()===login;});
-if(dup.length)return{ok:false,error:'login already used'};
+if(dup.length)return NF_('login already used');
 patch.login=login;
 }
 if(p.kakaoId!==undefined)patch.kakaoId=String(p.kakaoId);
 if(p.place!==undefined)patch.place=String(p.place);
 var pv=payoutPatch_(p);
-if(pv&&pv.error)return{ok:false,error:pv.error};
+if(pv&&pv.error)return NF_(pv.error);
 if(pv&&pv.patch)Object.assign(patch,pv.patch);
 if(p.note!==undefined)patch.note=String(p.note);
 if(p.photo!==undefined){
 var photo=String(p.photo||'').trim();
-if(photo.length>PHOTO_LIMIT)return{ok:false,error:'photo too large'};
+if(photo.length>PHOTO_LIMIT)return NF_('photo too large');
 patch.photo=photo;
 }
 if(p.strengths!==undefined)patch.strengths=String(p.strengths||'').slice(0,160);
@@ -2119,7 +2234,7 @@ if(p.career!==undefined)patch.career=String(p.career||'').slice(0,40);
 if(p.featuredOnHome!==undefined)patch.featuredOnHome=featuredFlag_({featuredOnHome:p.featuredOnHome,approved:true})?'TRUE':'FALSE';
 if(p.availability&&typeof p.availability==='object')Object.assign(patch,availCols_(p.availability));
 var saved=updateById_('Teachers','teacherId',id,patch);
-if(!saved)return{ok:false,error:'teacher not found'};
+if(!saved)return NF_('teacher not found');
 var wasApproved=!!(before&&isTrue_(before.approved));
 var nowApproved=isTrue_(saved.approved);
 var mail=null;
@@ -2127,18 +2242,14 @@ if(nowApproved&&!wasApproved&&p.notifyEmail)mail=teacherApprovalMail_(saved);
 return{ok:true,teacher:teacherView_(saved),approved:nowApproved,mail:mail};
 }
 function adminAssign_(p){
-if(!checkAdmin_(p))return{ok:false,error:'admin_pin'};
-var lock=LockService.getScriptLock();
-lock.waitLock(30000);
-try{
+if(!checkAdmin_(p))return NF_('admin_pin');
+return locked_(function(){
 var kind=String(p.kind||'booking');
 var id=String(p.id||'');
 var sheetName=kind==='leveltest'?'LevelTests':'Bookings';
 var key=kind==='leveltest'?'testId':'bookingId';
-var rows=readRows_(sheetName);
-var target=null;
-rows.forEach(function(r){if(String(r[key])===id)target=r;});
-if(!target)return{ok:false,error:'not found'};
+var target=findRow_(sheetName,key,id);
+if(!target)return NF_('not found');
 var teacherId=String(p.teacherId||'');
 var patch={};
 if(!teacherId){
@@ -2147,9 +2258,8 @@ patch.matchedTeacherName='';
 patch.status='waiting';
 if(kind!=='leveltest'){patch.roomName='';patch.roomSecret='';}
 }else{
-var teacher=null;
-readRows_('Teachers').forEach(function(t){if(String(t.teacherId)===teacherId)teacher=t;});
-if(!teacher)return{ok:false,error:'teacher not found'};
+var teacher=findRow_('Teachers','teacherId',teacherId);
+if(!teacher)return NF_('teacher not found');
 patch.matchedTeacherId=teacher.teacherId;
 patch.matchedTeacherName=teacher.name;
 patch.status='confirmed';
@@ -2162,19 +2272,21 @@ patch.roomName=roomNameFor_(id,teacher.teacherId,secret);
 }
 updateById_(sheetName,key,id,patch);
 refreshCounts_();
-var saved=null;
-readRows_(sheetName).forEach(function(r){if(String(r[key])===id)saved=r;});
+var saved=findRow_(sheetName,key,id);
+var teacherMail=null;
+if(kind!=='leveltest'&&teacherId&&saved){
+try{teacherMail=teacherClassNotify_(saved);}catch(err){teacherMail={sent:false,reason:'error'};}
+}
 return{
 ok:true,
+teacherMail:teacherMail,
 booking:kind==='leveltest'?null:(saved?publicBooking_(saved):null),
 levelTest:kind==='leveltest'?(saved?publicTest_(saved):null):null
 };
-}finally{
-try{lock.releaseLock();}catch(err){}
-}
+});
 }
 function adminDelete_(p){
-if(!checkAdmin_(p))return{ok:false,error:'admin_pin'};
+if(!checkAdmin_(p))return NF_('admin_pin');
 var kind=String(p.kind||'booking');
 var id=String(p.id||'');
 var sheetName=kind==='leveltest'?'LevelTests':(kind==='teacher'?'Teachers':'Bookings');
@@ -2190,15 +2302,14 @@ if(!info)info=ss.insertSheet('안내');
 info.getRange(1,1,12,2).setValues([
 ['샤온잉글리쉬 실시간 운영 DB',''],
 ['만든 날',nowIso_()],
-['Teachers','강사 명부 — 관리자 등재(approved=TRUE) / 초대코드 등록은 승인 대기(FALSE) → 관리자 [승인] 후 노출'],
-['Bookings','학생 수강 신청과 자동 매칭 결과 (matched 자동배정 / confirmed 관리자 확정 / waiting 매칭 대기 / cancelled)'],
-['LevelTests','무료 레벨테스트 신청과 자동 매칭 결과'],
-['매칭 규칙','approved=TRUE + standby=ON + 강사유형 일치 + 분야 일치 + 희망 1·2·3순위 중 가능 시간 + 그 시간에 미배정 → 배정 건수(activeCount)가 가장 적은 강사'],
-['강사 승인','초대코드 등록은 승인 대기로 올라가고 대표님께 알림 메일이 갑니다. 관리자 화면에서 [✅ 승인]을 누르면 홈페이지·시간표와 수업용 교재(와우파닉스·수업가이드)가 함께 열립니다.'],
-['비밀값','관리자 비밀번호(ADMIN_PIN)·초대코드(INVITE_CODE)는 코드·시트에 적지 않습니다. Apps Script > 프로젝트 설정 > 스크립트 속성에만 저장합니다.'],
+['Teachers','강사 명부 — 승인(approved=TRUE)만 홈페이지에 노출'],
+['Bookings','수강 신청·매칭 (matched 자동 / confirmed 확정 / waiting 대기 / cancelled 취소)'],
+['LevelTests','무료 레벨테스트 신청·매칭'],
+['Inquiries','1:1 문의 — status wait(답변 대기) / done(답변 완료), reply에 답변'],
+['매칭 규칙','승인 + 대기ON + 유형·분야 일치 + 희망 시간 중 가능 + 그 시간 미배정 → 배정 건수가 적은 강사'],
+['비밀값','ADMIN_PIN·INVITE_CODE 는 코드·시트에 두지 않고 Apps Script > 프로젝트 설정 > 스크립트 속성에만 저장합니다.'],
 ['시간 기준','모든 수업·대기 시간은 한국 시간(KST, UTC+9) 기준입니다.'],
 ['웹앱','배포 > 웹앱 > 실행 계정: 나 / 액세스: 모든 사용자'],
-['초대코드 상태',inviteCode_()?'설정됨 — 관리자 화면(🧑‍🏫 강사 등재·대기)에서 확인·변경':'아직 없음 — 관리자 화면에서 코드를 정해야 초대 등록이 열립니다'],
 ['버전',VERSION]
 ]);
 return'ok: '+ss.getUrl();
