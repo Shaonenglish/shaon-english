@@ -2442,13 +2442,16 @@
           <div class="opt-row">
             ${types.map(t => {
               const closed = trackClosed(t.id, applyState.subjectIds);
+              /* 인터뷰 후 수강신청에서 왔으면 테스트를 본 선생님 이름을 보여 줍니다(로컬 샘플 이름 대신). */
+              const testedName = (applyState.fromTest && applyState.fromTest.teacherName && applyState.teacherType === t.id) ? applyState.fromTest.teacherName : '';
+              const seeName = testedName || (teacherPicker(t.id) ? (isEn() ? teacherPicker(t.id).name.en : teacherPicker(t.id).name.ko) : '');
               return `
               <button type="button" class="opt ${applyState.teacherType === t.id ? 'on' : ''}${closed ? ' off' : ''}" data-pick-teacher="${t.id}" ${closed ? 'aria-disabled="true"' : ''}>
                 <strong>${t.emoji} ${esc(typeName(t))}</strong><span>${esc(bi(t, 'summary'))}</span>
                 <span class="opt-sub">${L('회당', 'Per class')} 30 ${L('분', 'min')} ${rateHTML(30, t.id)} · 50 ${L('분', 'min')} ${rateHTML(50, t.id)}</span>
                 ${closed
                   ? `<span class="opt-sub opt-closed">⏳ ${L('강사 준비 중', 'Teacher being prepared')}</span>`
-                  : (teacherPicker(t.id) ? `<span class="opt-sub" style="color:var(--muted);font-weight:700">${L('담당', 'Teacher')} ${esc(isEn() ? teacherPicker(t.id).name.en : teacherPicker(t.id).name.ko)} ${L('강사', '')}</span>` : '')}
+                  : (seeName ? `<span class="opt-sub" style="color:var(--muted);font-weight:700">${L('담당', 'Teacher')} ${esc(seeName)}${testedName ? '' : ` ${L('강사', '')}`}</span>` : '')}
               </button>`;
             }).join('')}
           </div>

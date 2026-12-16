@@ -2107,9 +2107,10 @@ button.bt-more:hover{text-decoration:underline}
 .pt-step b{display:grid;place-items:center;width:18px;height:18px;border-radius:50%;background:#dbe3ef;color:#43536e;font-size:11px}
 .pt-step.on{background:var(--brand-soft);color:var(--brand-d)}
 .pt-step.on b{background:var(--brand);color:#fff}
-.pt-form{display:grid;grid-template-columns:180px 1fr auto;gap:12px;align-items:end}
+.pt-form{display:grid;grid-template-columns:180px 1fr;gap:12px;align-items:end;max-width:720px}
+.pt-form .btn{grid-column:1/-1;justify-self:start;margin-top:2px}
 .pt-pin-field input{letter-spacing:.42em;font-size:22px;font-weight:900;text-align:center;padding:12px 8px}
-.pt-form .btn{height:52px}
+.pt-form .btn{height:52px;min-width:200px}
 .pt-record{margin-top:18px;padding:22px 26px;border-left:5px solid var(--mint)}
 .pt-record-top{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
 .pt-record h2{font-size:clamp(1.15rem,2.4vw,1.45rem);letter-spacing:-.03em}
@@ -2147,8 +2148,8 @@ button.bt-more:hover{text-decoration:underline}
 .pt-help-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .pt-from-test{margin-bottom:18px}
 @media(max-width:760px){
-  .pt-form{grid-template-columns:1fr}
-  .pt-form .btn{height:auto}
+  .pt-form{grid-template-columns:1fr;max-width:none}
+  .pt-form .btn{height:auto;width:100%}
   .pt-day{grid-template-columns:1fr}
   .pt-day-h{padding-top:0}
   .pt-cta .btn{width:100%}
