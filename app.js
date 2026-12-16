@@ -10238,7 +10238,7 @@
       const label = b.innerHTML;
       b.dataset.busy = '1';
       peers.forEach(x => { x.disabled = true; });
-      b.innerHTML = '⏳ ' + L('확정 중…', 'Confirming…');
+      b.innerHTML = '⏳ ' + withTeacherEn(() => L('확정 중…', 'Confirming…'));
       const release = () => {
         peers.forEach(x => { x.disabled = false; x.dataset.busy = ''; });
         b.innerHTML = label;
