@@ -9853,8 +9853,28 @@
     const myT = (me && me.levelTests) || [];
     /* 테스트로 넣은 접수(이름이 ‘테스트학생’ 등)는 강사 화면에서 숨깁니다 — 강사가 실제
        수강생으로 오해하지 않도록(2026-12-16 대표님 지시). 관리자 화면에는 그대로 남습니다. */
-    const myTShow = myT.filter(l => !looksLikeTestStudent(l.name));
-    const testHidden = (myT.length - myTShow.length) + myB.filter(b => looksLikeTestStudent(b.studentName)).length;
+    /* 같은 신청이 연타로 여러 번 등록된 경우(2026-12-16 이어인 3건) 카드 한 장만 보여 주고
+       ‘같은 신청 N건’ 이라고 적어 둡니다 — 확정된 건이 있으면 그걸 대표로 씁니다. */
+    const groups = [];
+    const byKey = {};
+    const atOf = v => { const d = Date.parse(String(v || '').replace(' ', 'T')); return Number.isNaN(d) ? 0 : d; };
+    myT.forEach(l => {
+      if (looksLikeTestStudent(l.name)) return;
+      /* 이름·희망 시간이 같고 24시간 안에 들어온 신청만 같은 건으로 봅니다
+         (한 달 뒤 다시 낸 진짜 신청까지 묶지 않도록). */
+      const key = `${String(l.name || '').replace(/\s+/g, '')}|${JSON.stringify(l.prefs || [])}`;
+      const g = byKey[key];
+      if (!g || Math.abs(atOf(l.createdAt) - atOf(g.main.createdAt)) > 24 * 36e5) {
+        const fresh = { main: l, rest: 0 };
+        byKey[key] = fresh;
+        groups.push(fresh);
+        return;
+      }
+      g.rest += 1;
+      if (l.status === 'confirmed' && g.main.status !== 'confirmed') g.main = l;
+    });
+    const testHidden = myT.filter(l => looksLikeTestStudent(l.name)).length + myB.filter(b => looksLikeTestStudent(b.studentName)).length;
+    const dupTests = groups.reduce((n, g) => n + g.rest, 0);
     const standby = liveStandbyOf(t) === 'ON';
     const subs = (me && me.teacher && me.teacher.subjects) || t.subjects || [];
     return `
@@ -9906,8 +9926,8 @@
           <span class="live-pill ${liveOn() && me ? '' : 'off'}"><span class="dot"></span>${liveOn() && me ? L('실시간 연결됨', 'Live') : L('서버 미연결 · 이 브라우저에 저장', 'Offline — saved in this browser')}</span>
         </div>
         <div class="live-grid" id="live-my-classes">
-          ${testHidden ? `<p class="note-line" style="margin:0 0 2px">${L(`테스트로 넣은 접수 ${testHidden}건은 표시하지 않습니다.`, `${testHidden} test entr${testHidden > 1 ? 'ies are' : 'y is'} hidden here.`)}</p>` : ''}
-          ${myB.length || myTShow.length ? [].concat(
+          ${(testHidden || dupTests) ? `<p class="note-line" style="margin:0 0 2px">${[testHidden ? L(`테스트로 넣은 접수 ${testHidden}건은 표시하지 않습니다.`, `${testHidden} test entr${testHidden > 1 ? 'ies are' : 'y is'} hidden.`) : '', dupTests ? L(`같은 신청 ${dupTests}건이 중복으로 접수되어 1건만 표시합니다. (관리자 화면에서 중복 건을 삭제해 주세요)`, `${dupTests} duplicate request${dupTests > 1 ? 's are' : ' is'} hidden — one card per request is shown. (Delete the extras in the admin screen.)`) : ''].filter(Boolean).join(' ')}</p>` : ''}
+          ${myB.length || groups.length ? [].concat(
             myB.map(b => `<div class="live-class-card">
               <div>
                 <strong style="font-size:14.5px">${esc(b.studentName)}</strong>
@@ -9918,7 +9938,7 @@
                 <button type="button" class="btn btn-primary btn-sm" data-live-join="${esc(b.bookingId)}">🎥 ${L('수업방 입장', 'Join')}</button>
               </div>
             </div>`),
-            myTShow.map(l => teacherLtCard(l))
+            groups.map(g => teacherLtCard(g.main, g.rest))
           ).join('') : `<div class="live-empty">${L('아직 배정된 수업이 없습니다. 대기 ON 이면 학생이 신청하는 즉시 여기에 나타납니다.', 'No class assigned yet. With standby ON, new classes appear here the moment a student signs up.')}</div>`}
         </div>
       </div>`;
@@ -9936,7 +9956,7 @@
     return s === '테스트학생' || s === '테스트학습자' || s === '테스트수강생' || s === 'teststudent';
   }
 
-  function teacherLtCard(l) {
+  function teacherLtCard(l, dupRest) {
     const prefs = prefRows(l.prefs || []);
     const confirmed = l.status === 'confirmed';
     const cRank = Number(l.confirmedRank) || 0;
@@ -9980,7 +10000,7 @@
       : `<span class="sub" style="display:block;font-size:12px;color:#8a6410;margin-top:5px">${L('희망 시간이 접수되지 않았습니다. 학생·학부모에게 직접 확인해 주세요.', 'No preferred time was recorded — please check with the student.')}</span>`;
     return `<div class="live-class-card lt-card${confirmed ? ' done' : ''}">
       <div style="flex:1 1 260px;min-width:0">
-        <strong style="font-size:14.5px">${esc(l.name)} <span class="badge badge-yellow" style="margin-left:6px">${L('무료 레벨테스트', 'Free level test')}</span></strong>
+        <strong style="font-size:14.5px">${esc(l.name)} <span class="badge badge-yellow" style="margin-left:6px">${L('무료 레벨테스트', 'Free level test')}</span>${dupRest ? ` <span class="badge badge-gray">${L(`같은 신청 ${dupRest + 1}건 중복`, `${dupRest + 1} identical requests`)}</span>` : ''}</strong>
         <span class="sub" style="display:block;font-size:12px;color:var(--muted);margin-top:3px">${esc(l.program || '')} · ${l.hasEmail ? '✉️ ' + L('결과지 메일 등록됨', 'Result email on file') : '✉️ ' + L('학생 이메일 없음', 'No student email')}</span>
         ${confirmed ? `<span class="lt-confirmed">✅ ${L('확정된 시간', 'Confirmed time')} <b>${esc(confirmedWhen)}</b> <small>KST</small>${pickRank ? `<span class="lt-confirmed-rank">${esc(ltRankChip(pickRank - 1))}</span>` : ''}</span>` : ''}
         ${choices}
