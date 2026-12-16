@@ -25,9 +25,17 @@
       if (q === 'en' || q === 'ko') lang = q;
     } catch (e) { /* ignore */ }
   })();
-  const isEn = () => lang === 'en';
+  /* 강사 포털 카드는 필리핀 원어민 강사가 읽는 화면입니다 — 사이트 언어 설정(한/영)과
+     관계없이 항상 영어로 그리도록 깊이를 세는 스위치를 둡니다(2026-12-16 대표님 지시).
+     withTeacherEn() 안에서 그리는 동안 isEn() 이 true 가 되어 날짜·요일·버튼까지 모두 영어입니다. */
+  let teacherEnDepth = 0;
+  function withTeacherEn(fn) {
+    teacherEnDepth += 1;
+    try { return fn(); } finally { teacherEnDepth -= 1; }
+  }
+  const isEn = () => teacherEnDepth > 0 || lang === 'en';
   /* 인라인 번역: L('한국어', 'English') */
-  const L = (ko, en) => (lang === 'en' && en != null ? en : ko);
+  const L = (ko, en) => (isEn() && en != null ? en : ko);
   function setLang(next) {
     lang = next === 'en' ? 'en' : 'ko';
     teacherLang = lang;
@@ -361,13 +369,20 @@
     if (!d) return time;
     return `${fmtDateShort(d)} ${time}`.trim();
   }
+  /* ‘Dec 22 (Tue)’ — 영문 강사 카드의 시작일 표기 (Intl 없이 달 이름 고정) */
+  const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function ltDateEnShort(s) {
+    const d = parseDate(s);
+    if (!d || Number.isNaN(d.getTime())) return String(s || '');
+    return `${MONTHS_EN[d.getMonth()]} ${d.getDate()} (${DAYS_EN[d.getDay()]})`;
+  }
   /* 1지망 / 2지망 / 3지망 (영문 1st / 2nd / 3rd) */
   function ltRankText(i) {
     if (isEn()) return ['1st', '2nd', '3rd'][i] || `${i + 1}th`;
     return `${i + 1}지망`;
   }
   function ltRankChip(i) {
-    return isEn() ? `${ltRankText(i)} choice` : `${ltRankText(i)}`;
+    return ltRankText(i);
   }
   function prefSummary(e) {
     const list = prefsOf(e);
@@ -9847,7 +9862,10 @@
     return t.standby;
   }
 
-  function teacherLiveTab(t) {
+  /* 강사 포털 탭은 영어 전용 — 배지·안내문·요일·버튼까지 언어 설정과 무관하게 영어로 그립니다
+     (강사는 필리핀 원어민 · 2026-12-16 대표님 지시). */
+  function teacherLiveTab(t) { return withTeacherEn(() => teacherLiveTabHTML(t)); }
+  function teacherLiveTabHTML(t) {
     const me = liveMe();
     const myB = ((me && me.bookings) || []).filter(b => !looksLikeTestStudent(b.studentName));
     const myT = (me && me.levelTests) || [];
@@ -9926,7 +9944,7 @@
           <span class="live-pill ${liveOn() && me ? '' : 'off'}"><span class="dot"></span>${liveOn() && me ? L('실시간 연결됨', 'Live') : L('서버 미연결 · 이 브라우저에 저장', 'Offline — saved in this browser')}</span>
         </div>
         <div class="live-grid" id="live-my-classes">
-          ${(testHidden || dupTests) ? `<p class="note-line" style="margin:0 0 2px">${[testHidden ? L(`테스트로 넣은 접수 ${testHidden}건은 표시하지 않습니다.`, `${testHidden} test entr${testHidden > 1 ? 'ies are' : 'y is'} hidden.`) : '', dupTests ? L(`같은 신청 ${dupTests}건이 중복으로 접수되어 1건만 표시합니다. (관리자 화면에서 중복 건을 삭제해 주세요)`, `${dupTests} duplicate request${dupTests > 1 ? 's are' : ' is'} hidden — one card per request is shown. (Delete the extras in the admin screen.)`) : ''].filter(Boolean).join(' ')}</p>` : ''}
+          ${(testHidden || dupTests) ? `<p class="note-line" style="margin:0 0 2px">${[testHidden ? `Test requests (${testHidden}) are hidden.` : '', dupTests ? `${dupTests} duplicate request${dupTests > 1 ? 's are' : ' is'} hidden — one card per request is shown. (Delete the extras in the admin screen.)` : ''].filter(Boolean).join(' ')}</p>` : ''}
           ${myB.length || groups.length ? [].concat(
             myB.map(b => `<div class="live-class-card">
               <div>
@@ -9949,6 +9967,12 @@
   /*   2026-12-16 대표님 지시: 1지망·2지망·3지망과 실제 날짜를 카드 한 장 */
   /*   안에 모두 보여 주고, 지망마다 [이 시간으로 확정] 버튼을 둡니다.    */
   /*   확정된 뒤에도 확정 시간 + 원래 1·2·3지망을 참고로 남깁니다.       */
+  /* 강사 카드 — 레벨테스트 한 건                                        */
+  /*   2026-12-16 대표님 지시: 1지망·2지망·3지망과 실제 날짜를 카드 한 장 */
+  /*   안에 모두 보여 주고, 지망마다 [✅ Confirm this time] 버튼을 둡니다. */
+  /*   확정된 뒤에도 확정 시간 + 원래 1·2·3지망을 참고로 남깁니다.       */
+  /*   이 카드는 필리핀 원어민 강사가 읽는 화면이라 문구를 영어로만 씁니다 */
+  /*   — withTeacherEn() 이 날짜·요일·지망 표기까지 영어로 맞춰 줍니다.  */
   /* ------------------------------------------------------------------ */
   /* 테스트로 넣은 접수인지 — 이름이 ‘테스트학생·테스트 학습자·test student’ */
   function looksLikeTestStudent(name) {
@@ -9957,33 +9981,44 @@
   }
 
   function teacherLtCard(l, dupRest) {
-    const prefs = prefRows(l.prefs || []);
-    const confirmed = l.status === 'confirmed';
-    const cRank = Number(l.confirmedRank) || 0;
-    const prefRaw = p => `${weekdayShort(p.weekday)} ${String(p.time || '')}`.trim();
-    /* 예전에 확정된 건은 확정 지망(confirmedRank)이 비어 있습니다 — 신청 때 배정된 시간
-       (preferredTime, 예: ‘화 12:30’)과 같은 지망을 골라 확정으로 표시합니다. 언어와 무관하게
-       시간·요일 값으로 맞춥니다. */
-    const ptText = String(l.preferredTime || '').trim();
-    const ptTime = (ptText.match(/(\d{1,2}:\d{2})/) || [])[1] || '';
-    const ptDay = DAYS.indexOf(ptText.charAt(0));
-    const pickIdx = prefs.findIndex((p, i) => (cRank
-      ? cRank === i + 1
-      : (prefRaw(p) === ptText || (!!ptTime && String(p.time) === ptTime && (ptDay < 0 || Number(p.weekday) === ptDay)))));
-    const pickRank = cRank || (pickIdx >= 0 ? pickIdx + 1 : 0);
-    const confirmedWhen = confirmed
-      ? (String(l.confirmedSlot || '') || (pickIdx >= 0 ? ltSlotText(prefs[pickIdx], l.createdAt) : '') || preferredTimeLang(l))
-      : '';
-    const regularLine = ((l.prefDays || []).length || l.prefTime || l.prefStart || (l.confirmedDays || []).length || l.confirmedTime)
-      ? `<span class="sub" style="display:block;font-size:11.5px;color:#41506b;margin-top:5px">${[((l.prefDays || []).length || l.prefTime) ? `${L('희망 정규', 'Wanted')} ${esc(regularWhen(l.prefDays, l.prefTime))}` : '', l.prefStart ? `${L('시작일', 'start')} ${fmtDate(l.prefStart)}` : '', ((l.confirmedDays || []).length || l.confirmedTime) ? `✅ ${L('확정', 'confirmed')} ${esc(regularWhen(l.confirmedDays, l.confirmedTime))}` : ''].filter(Boolean).join(' · ')}</span>`
-      : '';
-    const reportLine = l.reportSentAt
-      ? `<span class="sub" style="display:block;font-size:11.5px;color:#0b7a4b;margin-top:3px">${L(`결과지 전송됨 · ${String(l.reportSentAt).slice(0, 10)} · ${esc(l.reportTo || '')}`, `Result sent · ${String(l.reportSentAt).slice(0, 10)} · ${esc(l.reportTo || '')}`)}</span>`
-      : '';
-    const choices = prefs.length
-      ? `<div class="lt-choices-title">${confirmed
-        ? L('신청할 때 남긴 희망 시간 (참고)', 'Times the student asked for (for reference)')
-        : L('희망 시간 — 지망을 그대로 눌러 바로 확정하세요. (KST)', 'Preferred times — tap any choice to confirm it (KST)')}</div>
+    return withTeacherEn(() => {
+      const prefs = prefRows(l.prefs || []);
+      const confirmed = l.status === 'confirmed';
+      const cRank = Number(l.confirmedRank) || 0;
+      const prefRaw = p => `${weekdayShort(p.weekday)} ${String(p.time || '')}`.trim();
+      /* 예전에 확정된 건은 확정 지망(confirmedRank)이 비어 있습니다 — 신청 때 배정된 시간 */
+      /* (preferredTime, 예: ‘화 12:30’)과 같은 지망을 골라 확정으로 표시합니다. 언어와 무관하게 */
+      /* 시간·요일 값으로 맞춥니다. */
+      const ptText = String(l.preferredTime || '').trim();
+      const ptTime = (ptText.match(/(\d{1,2}:\d{2})/) || [])[1] || '';
+      const ptDay = DAYS.indexOf(ptText.charAt(0));
+      const pickIdx = prefs.findIndex((p, i) => (cRank
+        ? cRank === i + 1
+        : (prefRaw(p) === ptText || (!!ptTime && String(p.time) === ptTime && (ptDay < 0 || Number(p.weekday) === ptDay)))));
+      const pickRank = cRank || (pickIdx >= 0 ? pickIdx + 1 : 0);
+      const confirmedWhen = confirmed
+        ? (String(l.confirmedSlot || '') || (pickIdx >= 0 ? ltSlotText(prefs[pickIdx], l.createdAt) : '') || preferredTimeLang(l))
+        : '';
+      /* 희망 정규 시간 — ‘Preferred regular: Tue · Thu 19:00 (KST) · Start Dec 22 (Tue)’ */
+      const daysEn = (l.prefDays || []).map(d => {
+        const w = CFG.weekdays.find(x => Number(x.value) === Number(d));
+        return w ? (w.labelEn || '') : '';
+      }).filter(Boolean).join(' · ');
+      const regularWanted = [daysEn, String(l.prefTime || '')].filter(Boolean).join(' ');
+      const regularLine = ((l.prefDays || []).length || l.prefTime || l.prefStart || (l.confirmedDays || []).length || l.confirmedTime)
+        ? `<span class="sub" style="display:block;font-size:11.5px;color:#41506b;margin-top:5px">${[
+          regularWanted ? `Preferred regular: ${esc(regularWanted)}${l.prefTime ? ' (KST)' : ''}` : '',
+          l.prefStart ? `Start ${esc(ltDateEnShort(l.prefStart))}` : '',
+          ((l.confirmedDays || []).length || l.confirmedTime) ? `✅ confirmed ${esc(regularWhen(l.confirmedDays, l.confirmedTime))}` : ''
+        ].filter(Boolean).join(' · ')}</span>`
+        : '';
+      const reportLine = l.reportSentAt
+        ? `<span class="sub" style="display:block;font-size:11.5px;color:#0b7a4b;margin-top:3px">${`Result sent · ${String(l.reportSentAt).slice(0, 10)} · ${esc(l.reportTo || '')}`}</span>`
+        : '';
+      const choices = prefs.length
+        ? `<div class="lt-choices-title">${confirmed
+          ? 'Times the student asked for (for reference)'
+          : 'Preferred slots — tap a slot below to confirm (KST)'}</div>
         <div class="lt-choices">
           ${prefs.map((p, i) => {
             const slot = ltSlotText(p, l.createdAt);
@@ -9992,28 +10027,29 @@
               <span class="lt-choice-rank">${esc(ltRankChip(i))}</span>
               <span class="lt-choice-when">${esc(slot)} <small>KST</small></span>
               <span class="lt-choice-act">${confirmed
-                ? (isPick ? `<span class="badge badge-mint">✓ ${L('확정', 'Confirmed')}</span>` : '')
-                : `<button type="button" class="btn btn-primary btn-sm" data-lt-confirm="${esc(l.testId)}" data-lt-rank="${i + 1}" data-lt-slot="${esc(slot)}">✅ ${L('이 시간으로 확정', 'Confirm this')}</button>`}</span>
+                ? (isPick ? `<span class="badge badge-mint">✓ Confirmed</span>` : '')
+                : `<button type="button" class="btn btn-primary btn-sm" data-lt-confirm="${esc(l.testId)}" data-lt-rank="${i + 1}" data-lt-slot="${esc(slot)}">✅ Confirm this time</button>`}</span>
             </div>`;
           }).join('')}
         </div>`
-      : `<span class="sub" style="display:block;font-size:12px;color:#8a6410;margin-top:5px">${L('희망 시간이 접수되지 않았습니다. 학생·학부모에게 직접 확인해 주세요.', 'No preferred time was recorded — please check with the student.')}</span>`;
-    return `<div class="live-class-card lt-card${confirmed ? ' done' : ''}">
+        : `<span class="sub" style="display:block;font-size:12px;color:#8a6410;margin-top:5px">No preferred time was recorded — please check with the student.</span>`;
+      return `<div class="live-class-card lt-card${confirmed ? ' done' : ''}">
       <div style="flex:1 1 260px;min-width:0">
-        <strong style="font-size:14.5px">${esc(l.name)} <span class="badge badge-yellow" style="margin-left:6px">${L('무료 레벨테스트', 'Free level test')}</span>${dupRest ? ` <span class="badge badge-gray">${L(`같은 신청 ${dupRest + 1}건 중복`, `${dupRest + 1} identical requests`)}</span>` : ''}</strong>
-        <span class="sub" style="display:block;font-size:12px;color:var(--muted);margin-top:3px">${esc(l.program || '')} · ${l.hasEmail ? '✉️ ' + L('결과지 메일 등록됨', 'Result email on file') : '✉️ ' + L('학생 이메일 없음', 'No student email')}</span>
-        ${confirmed ? `<span class="lt-confirmed">✅ ${L('확정된 시간', 'Confirmed time')} <b>${esc(confirmedWhen)}</b> <small>KST</small>${pickRank ? `<span class="lt-confirmed-rank">${esc(ltRankChip(pickRank - 1))}</span>` : ''}</span>` : ''}
+        <strong style="font-size:14.5px">${esc(l.name)} <span class="badge badge-yellow" style="margin-left:6px">Free level test</span>${dupRest ? ` <span class="badge badge-gray">${dupRest + 1} duplicate requests merged</span>` : ''}</strong>
+        <span class="sub" style="display:block;font-size:12px;color:var(--muted);margin-top:3px">${esc(l.program || '')} · ${l.hasEmail ? '✉️ Result email on file' : '✉️ No student email'}</span>
+        ${confirmed ? `<span class="lt-confirmed">✅ Confirmed: <b>${esc(confirmedWhen)} KST</b>${pickRank ? `<span class="lt-confirmed-rank">${esc(ltRankChip(pickRank - 1))}</span>` : ''}</span>` : ''}
         ${choices}
         ${regularLine}
         ${reportLine}
       </div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-        <span class="badge ${confirmed ? 'badge-mint' : 'badge-blue'}">${confirmed ? L('확정', 'Confirmed') : L('자동 배정', 'Auto-matched')}</span>
-        <button type="button" class="btn ${l.reportSentAt ? 'btn-line' : 'btn-primary'} btn-sm" data-report-open="${esc(l.testId)}">${l.reportSentAt ? '📄 ' + L('결과지 다시 보기·전송', 'Result sheet') : '📝 ' + L('결과지 작성 및 전송', 'Write & send result')}</button>
-        ${confirmed ? `<span class="badge badge-mint">✓ ${L('확정됨', 'Confirmed')}</span>` : (prefs.length ? '' : `<button type="button" class="btn btn-primary btn-sm" data-lt-confirm="${esc(l.testId)}" data-lt-rank="0" data-lt-slot="">✅ ${L('시간 확정', 'Confirm time')}</button>`)}
-        <button type="button" class="btn btn-line btn-sm" data-lt-schedule="1">📅 ${L('스케줄 / 달력', 'Schedule')}</button>
+        <span class="badge ${confirmed ? 'badge-mint' : 'badge-blue'}">${confirmed ? 'Confirmed' : 'Auto-matched'}</span>
+        <button type="button" class="btn ${l.reportSentAt ? 'btn-line' : 'btn-primary'} btn-sm" data-report-open="${esc(l.testId)}">${l.reportSentAt ? '📄 Result sheet' : '📝 Write & send result'}</button>
+        ${confirmed ? `<span class="badge badge-mint">✓ Confirmed</span>` : (prefs.length ? '' : `<button type="button" class="btn btn-primary btn-sm" data-lt-confirm="${esc(l.testId)}" data-lt-rank="0" data-lt-slot="">✅ Confirm time</button>`)}
+        <button type="button" class="btn btn-line btn-sm" data-lt-schedule="1">📅 Schedule</button>
       </div>
     </div>`;
+    });
   }
 
   /* 레벨테스트 결과지 — 추천 과정 목록 (api.js 의 REPORT_COURSES_ 와 같은 id) */
