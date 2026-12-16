@@ -164,6 +164,11 @@
     footer a{color:var(--ink2);text-decoration:none;font-weight:600}
     footer a:hover{color:var(--brand-d)}
 
+    /* 데스크톱에서는 세로 영상이 화면을 넘지 않도록 높이에 맞춰 폭을 줄임 */
+    @media (min-width:640px){
+      .video-shell{width:min(400px,calc(78vh * 9 / 16))}
+    }
+
     @media (max-width:420px){
       .wrap{padding-top:16px}
       .brand img{width:36px;height:36px}
