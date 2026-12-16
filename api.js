@@ -12,7 +12,7 @@ var PROP_SS_ID='SS_ID';
 var PROP_ADMIN_PIN='ADMIN_PIN';     // 관리자 비밀번호를 담는 속성 이름
 var PROP_INVITE='INVITE_CODE';       // 지인 강사가 스스로 등록할 때 쓰는 초대코드
 var ROOM_PREFIX='shaon';
-var VERSION='2026-12-17-live-24';
+var VERSION='2026-12-17-live-25';
 var RATE_TABLE_={ph:{30:8000,50:12000},kr:{30:13000,50:25000}};
 var TERM_DISCOUNT_={1:0,3:0.05,6:0.1};
 var MONTHLY_WEEKS_=4;
@@ -641,11 +641,15 @@ var b=String(l.reportSentAt||l.createdAt||'').slice(0,10);
 var due=b?new Date(Date.parse(b+'T00:00:00Z')+PT_DAYS_*864e5).toISOString().slice(0,10):'';
 var ty=t?{id:String(t.teacherId),n:String(t.name||''),ty:String(t.type||''),av:availabilityOf_(t),bz:busyList_(t.teacherId),st:isOn_(t.standby)?1:0}:null;
 var ctMat=/([0-2][0-9]):([0-5][0-9])/.exec(String(l.confirmedTime||''));
-var cd=list_(l.confirmedDays).map(Number),ct=ctMat?ctMat[1]+':'+ctMat[2]:'',cs=String(l.prefStart||'');
+var cd=list_(l.confirmedDays).map(Number),ct=ctMat?ctMat[1]+':'+ctMat[2]:'',cs=String(l.prefStart||'').slice(0,10);
+var ptMat=/([0-2][0-9]):([0-5][0-9])/.exec(String(l.prefTime||''));
+var pd=list_(l.prefDays).map(Number).filter(function(n){return n>=0&&n<=6;});
+var ptm=ptMat?ptMat[1]+':'+ptMat[2]:'';
 var rp=parseReport_(l.reportJson),mi=Number(rp&&rp.minutes)===50?50:(rp&&rp.minutes?30:0);
 return{
 ok:true,found:true,n:ptMask_(l.name),pg:String(l.program||''),due:due,t:ty,
-confirmedDays:cd,confirmedTime:ct,confirmedStartDate:cs,minutes:mi
+confirmedDays:cd,confirmedTime:ct,confirmedStartDate:cs,minutes:mi,
+pfD:pd,pfT:ptm
 };
 }
 function parsePrefs_(v){
@@ -669,10 +673,10 @@ var bookingId=seqId_('Bookings','bookingId','BK','bookingId');
 var secret=rand_(6);
 var p1=prefs[0]||{},wd0=Number(p1.weekday),tm0=String(p1.time||'');
 var pt=p.preferredTeacherId?findTeacherById_(String(p.preferredTeacherId)):null;
-var pref0=pt&&isTrue_(pt.approved)&&isOn_(pt.standby)&&(!p.teacherType||String(pt.type)===String(p.teacherType))&&
+var pref0=pt&&isTrue_(pt.approved)&&(!p.teacherType||String(pt.type)===String(p.teacherType))&&
 hasDay_(wd0)&&tm0&&availAt_(pt,wd0,tm0,minutes)&&!busyAt_(pt.teacherId,wd0,tm0,minutes)
 ?{teacher:pt,pref:{weekday:wd0,time:tm0,rank:1}}:null;
-var match=pref0||matchTeacher_(p.teacherType,p.program,prefs,minutes,p.subjects);
+var match=pref0||(p.preferredTeacherId?null:matchTeacher_(p.teacherType,p.program,prefs,minutes,p.subjects));
 var teacher=match?match.teacher:null;
 var pref=match?match.pref:(prefs[0]||{});
 var basePrice=priceOf_(p.weekly,p.months,minutes,p.teacherType);

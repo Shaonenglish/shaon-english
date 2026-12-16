@@ -2412,17 +2412,21 @@
       if (openTypes.length && !openTypes.some(t => t.id === applyState.teacherType)) applyState.teacherType = openTypes[0].id;
       if (!types.some(t => t.id === applyState.teacherType)) applyState.teacherType = (openTypes[0] || types[0]).id;
       const pickedEtc = applyState.subjectIds.indexOf('etc') >= 0;
+      /* 인터뷰 후 수강신청에서 왔으면 분야와 강사 유형은 테스트 때 정한 값으로 확정입니다. */
+      const ft = applyState.fromTest;
       main.innerHTML = `
         ${allClosed ? `<div class="panel panel-pad">${trackClosedBox()}</div>` : ''}
         <div class="panel panel-pad">
-          <h2 style="font-size:17px;margin-bottom:4px">1. ${L('수업 분야', 'Subject')} <span class="req">*</span></h2>
-          <p style="font-size:13px;color:var(--muted);margin-bottom:14px">${L('여러 분야를 함께 고르셔도 됩니다. (한 개 이상)', 'You can pick more than one subject — choose at least one.')}</p>
+          <h2 style="font-size:17px;margin-bottom:4px">1. ${L('수업 분야', 'Subject')} <span class="req">*</span>${ft ? ` <span class="badge badge-mint">${L('테스트 때 정한 분야 · 확정', 'from your test · confirmed')}</span>` : ''}</h2>
+          <p style="font-size:13px;color:var(--muted);margin-bottom:14px">${ft
+            ? L('테스트 때 정한 분야로 신청됩니다. 분야를 바꾸시려면 1:1 카톡으로 알려 주세요.', 'Your application goes in with the subject set at your test. To change it, message us on KakaoTalk.')
+            : L('여러 분야를 함께 고르셔도 됩니다. (한 개 이상)', 'You can pick more than one subject — choose at least one.')}</p>
           <div class="choose-plans">
             ${visibleSubjects().map(s => `
-              <div class="choose-plan ${applyState.subjectIds.indexOf(s.id) >= 0 ? 'on' : ''}" data-pick-subject="${s.id}" role="checkbox" aria-checked="${applyState.subjectIds.indexOf(s.id) >= 0 ? 'true' : 'false'}" tabindex="0">
+              <div class="choose-plan ${applyState.subjectIds.indexOf(s.id) >= 0 ? 'on' : ''}" data-pick-subject="${s.id}" role="checkbox" aria-checked="${applyState.subjectIds.indexOf(s.id) >= 0 ? 'true' : 'false'}" tabindex="0"${ft ? ' aria-disabled="true"' : ''}>
                 <span class="cp-emoji">${s.emoji}</span>
                 <div>
-                  <strong>${esc(bi(s, 'name'))}${s.korean ? `<span class="badge badge-mint" style="margin-left:6px">${L('한국어', 'Korean')}</span>` : ''}</strong>
+                  <strong>${esc(bi(s, 'name'))}${s.korean ? `<span class="badge badge-mint" style="margin-left:6px">${L('한국어', 'Korean')}</span>` : ''}${ft && applyState.subjectIds.indexOf(s.id) >= 0 ? `<span class="badge badge-teal" style="margin-left:6px">${L('확정', 'confirmed')}</span>` : ''}</strong>
                   <div class="cp-target">${esc(bi(s, 'target'))}</div>
                   <div class="cp-sum">${esc(bi(s, 'summary'))}</div>
                 </div>
@@ -2437,7 +2441,7 @@
           <p class="note-line" style="margin-top:12px">${L('선택한 분야', 'Selected')}: <b>${esc(applySubjectText() || L('아직 없음', 'none yet'))}</b></p>
         </div>
         <div class="panel panel-pad">
-          <h2 style="font-size:17px;margin-bottom:4px">2. ${L('강사 유형', 'Teacher')} <span class="req">*</span></h2>
+          <h2 style="font-size:17px;margin-bottom:4px">2. ${L('강사 유형', 'Teacher')} <span class="req">*</span>${ft ? ` <span class="badge badge-teal">${L('테스트 강사', 'your test teacher')}</span>` : ''}</h2>
           <p style="font-size:13px;color:var(--muted);margin-bottom:14px">${L('강사 유형에 따라 회당 단가가 다릅니다. 수업 내용·교재는 같습니다.', 'The rate per class depends on the teacher type. Class content and materials are the same.')}</p>
           ${isKoreanSubject(applyState.subjectIds) ? `<p class="note-line" style="margin-bottom:12px">🇰🇷 ${esc(isEn() ? CFG.notes.koreanClassEn : CFG.notes.koreanClass)}</p>` : ''}
           <div class="opt-row">
@@ -2447,7 +2451,7 @@
               const testedName = (applyState.fromTest && applyState.fromTest.teacherName && applyState.teacherType === t.id) ? applyState.fromTest.teacherName : '';
               const seeName = testedName || (teacherPicker(t.id) ? (isEn() ? teacherPicker(t.id).name.en : teacherPicker(t.id).name.ko) : '');
               return `
-              <button type="button" class="opt ${applyState.teacherType === t.id ? 'on' : ''}${closed ? ' off' : ''}" data-pick-teacher="${t.id}" ${closed ? 'aria-disabled="true"' : ''}>
+              <button type="button" class="opt ${applyState.teacherType === t.id ? 'on' : ''}${closed ? ' off' : ''}" data-pick-teacher="${t.id}" ${closed ? 'aria-disabled="true"' : ''}${ft ? ' aria-disabled="true"' : ''}>
                 <strong>${t.emoji} ${esc(typeName(t))}</strong><span>${esc(bi(t, 'summary'))}</span>
                 <span class="opt-sub">${L('회당', 'Per class')} 30 ${L('분', 'min')} ${rateHTML(30, t.id)} · 50 ${L('분', 'min')} ${rateHTML(50, t.id)}</span>
                 ${closed
@@ -2506,12 +2510,16 @@
         if (!list.some(t => t.id === applyState.teacherType)) applyState.teacherType = list[0].id;
         renderApply();
       };
-      $$('[data-pick-subject]').forEach(el => el.addEventListener('click', () => toggleSubject(el.dataset.pickSubject)));
+      $$('[data-pick-subject]').forEach(el => el.addEventListener('click', () => {
+        if (applyState.fromTest) { toast(L('분야는 테스트 때 정한 값으로 확정되어 있습니다. 바꾸시려면 1:1 카톡으로 알려 주세요.', 'Your subject is fixed from your test. To change it, message us on KakaoTalk.'), 'err'); return; }
+        toggleSubject(el.dataset.pickSubject);
+      }));
       $$('[data-pick-subject]').forEach(el => el.addEventListener('keydown', ev => {
-        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggleSubject(el.dataset.pickSubject); }
+        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); if (!applyState.fromTest) toggleSubject(el.dataset.pickSubject); }
       }));
       $$('[data-pick-teacher]').forEach(el => el.addEventListener('click', () => {
         grabCustom();
+        if (applyState.fromTest) { toast(L('선생님은 테스트를 본 선생님으로 확정되어 있습니다. 바꾸시려면 1:1 카톡으로 알려 주세요.', 'Your teacher is the one who tested you. To change it, message us on KakaoTalk.'), 'err'); return; }
         if (trackClosed(el.dataset.pickTeacher, applyState.subjectIds)) {
           toast(L('현재 이 수업은 강사 준비 중입니다. 1:1 카카오톡 채널로 문의해 주세요.', 'A teacher for this class is being prepared — please message us on KakaoTalk 1:1 chat.'), 'err');
           return;
@@ -2593,7 +2601,7 @@
           </div>
         </div>
         <div class="panel panel-pad">
-          <h2 style="font-size:17px;margin-bottom:4px">${L('희망 수업 시간', 'Preferred class times')} <span class="req">*</span></h2>
+          <h2 style="font-size:17px;margin-bottom:4px">${L('희망 수업 시간', 'Preferred class times')} <span class="req">*</span>${applyState.fromTest && applyState.fromTest.fixed ? ` <span class="badge badge-mint">${L('확정', 'confirmed')}</span>` : ''}</h2>
           <p style="font-size:13px;color:var(--muted);margin-bottom:16px">${L(`가능한 요일과 시간을 1·2·3순위까지 적어 주세요. 선생님이 확인 후 확정 시간을 정해 드립니다. (30분 간격 · ${applyState.minutes}분 수업)`,
             `Give up to three days and times that suit you. Your teacher confirms one of them. (30-minute slots · ${applyState.minutes}-minute class)`)}</p>
           <div class="pref-block">
@@ -2907,11 +2915,21 @@
     });
   }
   /* 테스트 때 이미 정한 정규 수업 일정 — 있으면 시간표 대신 이 일정을 보여 줍니다. */
+  /*   · 강사가 결과지에서 정한 확정 일정(confirmed)이 먼저,
+         없으면 레벨테스트 신청 때 학생이 적은 희망 정규 수업 요일·시간(pref)을 ‘확정’으로 씁니다. */
   function ptFixed(r) {
-    const days = (r && r.confirmedDays) || [];
-    const time = String((r && r.confirmedTime) || '');
-    if (!days.length || !time) return null;
-    return { weekday: Number(days[0]), time: time, start: String((r && r.confirmedStartDate) || '').slice(0, 10) };
+    const cd = ((r && r.confirmedDays) || []).map(Number).filter(d => hasDay(d));
+    const ct = String((r && r.confirmedTime) || '');
+    if (cd.length && ct) return { weekday: cd[0], days: cd, time: ct, start: String((r && r.confirmedStartDate) || '').slice(0, 10), src: 'teacher' };
+    const pd = ((r && r.pfD) || []).map(Number).filter(d => hasDay(d));
+    const ptm = String((r && r.pfT) || '');
+    if (pd.length && ptm) return { weekday: pd[0], days: pd, time: ptm, start: String((r && r.pfS) || '').slice(0, 10), src: 'test' };
+    return null;
+  }
+  /* 요일 여러 개 → ‘화 · 목’ */
+  function ptDayText(fx) {
+    const days = (fx && fx.days && fx.days.length) ? fx.days : [fx && fx.weekday];
+    return days.filter(d => hasDay(d)).map(d => weekdayLabel(d)).join(' · ');
   }
 
   function ptAllTimes(minutes) {
@@ -2997,9 +3015,10 @@
     applyState.weekly = 2;
     applyState.months = 1;
     applyState.teacherType = ty;
-    applyState.prefs = fx
-      ? [{ weekday: fx.weekday, time: fx.time }, { weekday: '', time: '' }, { weekday: '', time: '' }]
-      : ptPrefs(p);
+    /* 확정 일정은 요일이 여럿일 수 있습니다(예: 화·목 18:00) — 그 요일을 1·2·3순위로 채웁니다. */
+    const fxPrefs = fx ? fx.days.map(d => ({ weekday: Number(d), time: fx.time })) : [];
+    while (fxPrefs.length < 3) fxPrefs.push({ weekday: '', time: '' });
+    applyState.prefs = fx ? fxPrefs.slice(0, 3) : ptPrefs(p);
     applyState.student = {};
     applyState.agreed = false;
     applyState.agreedChange = false;
@@ -3011,7 +3030,8 @@
     /* 수강신청 화면에서 ‘인터뷰 결과로 채웠다’는 안내와 담당 선생님 지정에 씁니다. */
     applyState.fromTest = {
       name: r.n || '', teacherId: t ? t.id : '', teacherName: t ? t.n : '', due: r.due || '',
-      fixed: fx ? { weekday: fx.weekday, time: fx.time, start: fx.start } : null
+      subject: subjectNameOfId(program || ''),
+      fixed: fx ? { weekday: fx.weekday, days: fx.days, time: fx.time, start: fx.start, src: fx.src } : null
     };
     applyState.step = 1;
     location.hash = '#/apply';
@@ -3021,11 +3041,18 @@
   /* 수강신청 화면 위에 붙는 안내 — 인터뷰 결과로 채웠다는 것과 7일 기한 */
   function ptFromTestBox() {
     const f = applyState.fromTest || {};
+    const fx = f.fixed;
+    const when = fx ? `${ptDayText(fx)} ${fx.time}` : '';
+    const start = fx && fx.start ? ' · ' + fx.start.replace(/-/g, '.') + L(' 시작', ' start') : '';
+    const subj = f.subject ? `${L('분야', 'Subject')} <b>${esc(f.subject)}</b> <span class="badge badge-mint">${L('확정', 'confirmed')}</span>${fx ? ' · ' : ''}` : '';
     return `<div class="notice-box ok pt-from-test">
       <strong>${L('인터뷰 결과로 채웠습니다', 'Filled in from your interview')}${f.teacherName ? ` — ${esc(f.teacherName)}` : ''}</strong>
-      <p>${f.fixed
-        ? L(`${f.name || '수강생'} 님은 테스트 때 ${weekdayLabel(f.fixed.weekday)} ${f.fixed.time}${f.fixed.start ? ' · ' + f.fixed.start.replace(/-/g, '.') + ' 시작' : ''}으로 일정이 정해져 있습니다. 그 일정 그대로 신청서를 채웠습니다. 이름과 연락처만 확인해 주세요.`,
-          `Your schedule is already set — ${weekdayLabel(f.fixed.weekday)} ${f.fixed.time}${f.fixed.start ? ', starting ' + f.fixed.start : ''}. The form is filled in with it; please check your name and phone number.`)
+      <p>${subj}${fx
+        ? (fx.src === 'test'
+          ? L(`테스트 신청 때 적으신 희망 수업일 <b>${when}</b>${start}으로 확정되어 있습니다. 그 일정 그대로 신청서를 채웠습니다. 이름과 연락처만 확인해 주세요.`,
+            `Your preferred class time from your level-test application — <b>${when}</b>${start} — is confirmed. The form is filled in with it; please check your name and phone number.`)
+          : L(`${f.name || '수강생'} 님은 테스트 때 <b>${when}</b>${start}으로 일정이 정해져 있습니다. 그 일정 그대로 신청서를 채웠습니다. 이름과 연락처만 확인해 주세요.`,
+            `Your schedule is already set — <b>${when}</b>${start}. The form is filled in with it; please check your name and phone number.`))
         : L(`${f.name || '수강생'} 님의 레벨테스트 기록으로 분야와 담당 선생님, 희망 시간을 채워 두었습니다. 이름과 연락처만 확인해 주세요.`,
           `Your level test record filled in the subject, teacher and preferred time. Please check your name and phone number.`)}</p>
       <p class="nb-extra"><a href="#/posttest">${f.fixed ? L('← 조회 화면으로', '← Back to the look-up') : L('← 시간표 다시 고르기', '← Pick another time')}</a>${f.due ? ` · ${L('결과지 7일 기한', 'Result deadline')} ${esc(ptDateText(f.due))}` : ''}</p>
@@ -3137,7 +3164,7 @@
               </div>
               <h2>${esc(r.n)} ${L('님의 인터뷰 기록', '— your interview record')}</h2>
               <p class="pt-record-sub">
-                ${L('분야', 'Subject')} <b>${esc(subjectNameOfId(r.pg || ''))}</b>
+                ${L('분야', 'Subject')} <b>${esc(subjectNameOfId(r.pg || ''))}</b> <span class="badge badge-mint">${L('테스트 때 정한 분야 · 확정', 'from your test · confirmed')}</span>
                 ${t ? ` · <b>${esc(t.n)}</b>` : ''}
               </p>
               ${left !== null && left < 0 ? `<p class="pt-record-warn">${L('결과지 수령 후 7일이 지나 재신청은 유료 테스트(5,000원)로 진행됩니다. 아래에서 계속 신청하시면 원장님이 확인합니다.',
@@ -3153,28 +3180,32 @@
               <div>
                 <h3>${t ? esc(t.n) : L('선생님 배정 중', 'Teacher to be assigned')}</h3>
                 <p>${t ? `${esc(typeName(teacherOf(t.ty)))} · ${L('테스트를 함께 본 담당 선생님', 'the teacher who ran your test')}` : esc(typeName(rate))}</p>
-                ${t && t.st === 0 ? `<p class="pt-teacher-note">${L('이 선생님은 지금 새 학생 자동 배정을 쉬는 중입니다. 신청은 그대로 접수되고 원장님이 확인해 배정합니다.', 'This teacher is not taking new automatic placements right now. Your request is still received — the director will confirm it.')}</p>` : ''}
+                ${t ? `<p class="pt-teacher-lock"><span class="badge badge-teal">${L('테스트 강사 = 수업 강사 확정', 'the teacher who tested you becomes your class teacher')}</span></p>` : ''}
+                ${t && t.st === 0 ? `<p class="pt-teacher-note">${L('이 선생님은 지금 새 학생 자동 배정을 쉬는 중이지만, 테스트를 함께 본 학생이라 이 선생님으로 신청이 들어갑니다.', 'This teacher has paused new automatic placements, but as she tested you your application goes to her.')}</p>` : ''}
               </div>
             </div>
           </div>
 
           ${fixed ? `
           <div class="panel panel-pad pt-fixed" id="pt-fixed">
-            <div class="pt-fixed-badge">✓ ${L('이미 정해진 수업 일정', 'Your class schedule is already set')}</div>
+            <div class="pt-fixed-badge">✓ ${fixed.src === 'test' ? L('테스트 신청 때 적으신 희망 수업일', 'The class time you asked for when you applied for the test') : L('이미 정해진 수업 일정', 'Your class schedule is already set')}</div>
             <div class="pt-fixed-grid">
-              <div><span>${L('요일·시간', 'Day & time')}</span><b>${esc(weekdayLabel(fixed.weekday))} ${esc(fixed.time)}${L(' (KST)', ' (KST)')}</b></div>
+              <div><span>${L('요일·시간', 'Day & time')}</span><b>${esc(ptDayText(fixed))} ${esc(fixed.time)}${L(' (KST)', ' (KST)')}</b></div>
               <div><span>${L('시작일', 'Start date')}</span><b>${fixed.start ? esc(fixed.start.replace(/-/g, '.')) : L('입금 확인 후 안내', 'after payment')}</b></div>
               <div><span>${L('담당 강사', 'Teacher')}</span><b>${t ? esc(t.n) : L('배정 중', 'to be assigned')}</b></div>
               <div><span>${L('수업 길이', 'Class length')}</span><b>${postTest.minutes}${L('분', ' min')}</b></div>
             </div>
-            <p class="note-line">${L('테스트 때 선생님과 정한 일정입니다. 그대로 수강신청하시면 이 요일·시간으로 첫 수업이 잡힙니다. 시간을 바꾸시려면 1:1 카톡으로 알려 주세요.', 'This is the schedule you agreed with your teacher during the test. Enrol with it and your first class is set at this day and time. To change it, message us on KakaoTalk.')}</p>
+            <p class="note-line">${fixed.src === 'test'
+              ? L('레벨테스트 신청 때 적으신 희망 수업일입니다. 그대로 수강신청하시면 이 요일·시간으로 첫 수업이 잡힙니다. 시간을 바꾸시려면 1:1 카톡으로 알려 주세요.', 'This is the class time you gave when you applied for the level test. Enrol with it and your first class is set at this day and time. To change it, message us on KakaoTalk.')
+              : L('테스트 때 선생님과 정한 일정입니다. 그대로 수강신청하시면 이 요일·시간으로 첫 수업이 잡힙니다. 시간을 바꾸시려면 1:1 카톡으로 알려 주세요.', 'This is the schedule you agreed with your teacher during the test. Enrol with it and your first class is set at this day and time. To change it, message us on KakaoTalk.')}</p>
           </div>` : `
           <div class="panel panel-pad pt-tt">
             <div class="pt-tt-head">
               <div>
                 <h2>${L('가능한 시간표', 'Available times')}</h2>
                 <p class="note-line">${t
-                  ? L('이미 예약된 시간은 빼 두었습니다. 쓰고 싶은 시간을 누르면 아래 신청서에 그대로 채워집니다.', 'Times already booked are hidden. Tap a time and it fills in the enrolment form below.')
+                  ? L(`테스트를 본 <b>${t.n}</b> 선생님의 가능한 시간입니다. 이미 예약된 시간은 빼 두었습니다. 쓰고 싶은 시간을 누르면 아래 신청서에 그대로 채워집니다.`,
+                    `These are the free times of <b>${t.n}</b>, the teacher who tested you. Booked times are hidden. Tap a time and it fills in the enrolment form below.`)
                   : L('선생님이 정해지기 전이라 전체 시간대를 보여 드립니다.', 'A teacher is not assigned yet, so the full timetable is shown.')}</p>
               </div>
               <div class="pt-len" role="group" aria-label="${L('수업 길이', 'Class length')}">
@@ -3204,7 +3235,7 @@
             <div>
               <div class="pt-cta-lbl">${fixed ? L('정해진 수업 일정', 'Fixed class schedule') : L('선택한 시간', 'Selected time')}</div>
               <div class="pt-cta-val">${fixed
-                ? `${esc(weekdayLabel(fixed.weekday))} <b>${esc(fixed.time)}</b>${fixed.start ? ' · ' + esc(fixed.start.replace(/-/g, '.')) + ' ' + L('시작', 'start') : ''}`
+                ? `${esc(ptDayText(fixed))} <b>${esc(fixed.time)}</b>${fixed.start ? ' · ' + esc(fixed.start.replace(/-/g, '.')) + ' ' + L('시작', 'start') : ''}`
                 : hasPick ? `${esc(weekdayLabel(pick.weekday))} <b>${esc(pick.time)}</b> · ${postTest.minutes}${L('분', ' min')}` : L('시간표에서 시간을 눌러 주세요', 'Tap a time in the timetable')}</div>
             </div>
             <button type="button" class="btn btn-primary btn-lg" id="pt-enroll" ${(!hasPick || closed) ? 'disabled' : ''}>${fixed ? L('이 일정으로 확정 · 수강신청', 'Confirm this schedule · enrol') : L('이 시간으로 수강신청', 'Enrol at this time')} <span aria-hidden="true">→</span></button>

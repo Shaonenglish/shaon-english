@@ -35,7 +35,7 @@ var PROP_SS_ID = 'SS_ID';
 var PROP_ADMIN_PIN = 'ADMIN_PIN';     // 관리자 비밀번호를 담는 속성 이름
 var PROP_INVITE = 'INVITE_CODE';       // 지인 강사가 스스로 등록할 때 쓰는 초대코드
 var ROOM_PREFIX = 'shaon';
-var VERSION = '2026-12-17-live-24';
+var VERSION = '2026-12-17-live-25';
 /* 수강료 표 — config.js 의 teacherTypes.rate · termOptions · rules.monthlyWeeks 와 같은 값입니다.
    서버에서도 같은 금액을 계산해 쿠폰 할인을 검증합니다(클라이언트가 보낸 금액을 그대로 믿지 않음).
    config.js 의 단가·기간 할인을 고치면 이 표도 함께 고쳐 주세요. */
@@ -799,11 +799,17 @@ function postTestLookup_(p) {
   /* 테스트 때 학생과 이미 정한 정규 수업 일정·시작일 — 있으면 화면이 시간표 대신 이 일정을 보여 줍니다. */
   /* 시트는 '18:00' 을 시간 값으로 저장해 날짜가 붙어 옵니다(1899-12-30T18:00:00) — 시:분만 골라 냅니다. */
   var ctMat = /([0-2][0-9]):([0-5][0-9])/.exec(String(l.confirmedTime || ''));
-  var cd = list_(l.confirmedDays).map(Number), ct = ctMat ? ctMat[1] + ':' + ctMat[2] : '', cs = String(l.prefStart || '');
+  var cd = list_(l.confirmedDays).map(Number), ct = ctMat ? ctMat[1] + ':' + ctMat[2] : '', cs = String(l.prefStart || '').slice(0, 10);
+  /* 레벨테스트 신청 때 학생이 적은 희망 정규 수업 요일·시간 — 강사가 결과지에서 확정하지
+     않았더라도 화면은 이 값을 ‘확정’으로 보여 줍니다(2026-12-17 대표님 지시). */
+  var ptMat = /([0-2][0-9]):([0-5][0-9])/.exec(String(l.prefTime || ''));
+  var pd = list_(l.prefDays).map(Number).filter(function (n) { return n >= 0 && n <= 6; });
+  var ptm = ptMat ? ptMat[1] + ':' + ptMat[2] : '';
   var rp = parseReport_(l.reportJson), mi = Number(rp && rp.minutes) === 50 ? 50 : (rp && rp.minutes ? 30 : 0);
   return {
     ok: true, found: true, n: ptMask_(l.name), pg: String(l.program || ''), due: due, t: ty,
-    confirmedDays: cd, confirmedTime: ct, confirmedStartDate: cs, minutes: mi
+    confirmedDays: cd, confirmedTime: ct, confirmedStartDate: cs, minutes: mi,
+    pfD: pd, pfT: ptm
   };
 }
 
@@ -839,10 +845,13 @@ function submitBooking_(p) {
        그 시간이 비어 있지 않으면 평소처럼 자동 매칭으로 넘깁니다. */
     var p1 = prefs[0] || {}, wd0 = Number(p1.weekday), tm0 = String(p1.time || '');
     var pt = p.preferredTeacherId ? findTeacherById_(String(p.preferredTeacherId)) : null;
-    var pref0 = pt && isTrue_(pt.approved) && isOn_(pt.standby) && (!p.teacherType || String(pt.type) === String(p.teacherType)) &&
+    /* 테스트 강사 = 수업 강사(2026-12-17 대표님 지시). 새 학생 자동 배정을 쉬는 중(OFF)인
+       선생님이라도 이 학생은 테스트를 함께 본 선생님으로 배정합니다. 그 시간이 이미
+       예약됐거나 가능 시간이 아니면 다른 선생님으로 바꾸지 않고 배정 대기로 접수합니다. */
+    var pref0 = pt && isTrue_(pt.approved) && (!p.teacherType || String(pt.type) === String(p.teacherType)) &&
       hasDay_(wd0) && tm0 && availAt_(pt, wd0, tm0, minutes) && !busyAt_(pt.teacherId, wd0, tm0, minutes)
       ? { teacher: pt, pref: { weekday: wd0, time: tm0, rank: 1 } } : null;
-    var match = pref0 || matchTeacher_(p.teacherType, p.program, prefs, minutes, p.subjects);
+    var match = pref0 || (p.preferredTeacherId ? null : matchTeacher_(p.teacherType, p.program, prefs, minutes, p.subjects));
     var teacher = match ? match.teacher : null;
     var pref = match ? match.pref : (prefs[0] || {});
 
