@@ -35,7 +35,7 @@ var PROP_SS_ID = 'SS_ID';
 var PROP_ADMIN_PIN = 'ADMIN_PIN';     // 관리자 비밀번호를 담는 속성 이름
 var PROP_INVITE = 'INVITE_CODE';       // 지인 강사가 스스로 등록할 때 쓰는 초대코드
 var ROOM_PREFIX = 'shaon';
-var VERSION = '2026-12-16-live-21';
+var VERSION = '2026-12-17-live-22';
 /* 수강료 표 — config.js 의 teacherTypes.rate · termOptions · rules.monthlyWeeks 와 같은 값입니다.
    서버에서도 같은 금액을 계산해 쿠폰 할인을 검증합니다(클라이언트가 보낸 금액을 그대로 믿지 않음).
    config.js 의 단가·기간 할인을 고치면 이 표도 함께 고쳐 주세요. */
@@ -130,8 +130,6 @@ var SHEETS = {
 
 var ACTIVE_STATUS = { matched: 1, confirmed: 1, active: 1 };
 var DAY_LABEL = { 1: '월', 2: '화', 3: '수', 4: '목', 5: '금', 6: '토', 0: '일' };
-/* 강사에게 가는 영문 메일에 쓰는 요일 이름 */
-var DAY_LABEL_EN = { 1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri', 6: 'Sat', 0: 'Sun' };
 /* 요일 값이 실제로 골라졌는지 — 일요일은 0이라 거짓으로 판정되므로 따로 봅니다. */
 function hasDay_(v) { return v !== '' && v !== null && v !== undefined && !isNaN(Number(v)); }
 function dayLabel_(v) { return hasDay_(v) ? (DAY_LABEL[Number(v)] || '') : ''; }
@@ -168,6 +166,8 @@ function handle_(action, p) {
     case 'submitBooking': return submitBooking_(p);
     case 'submitLevelTest': return submitLevelTest_(p);
     case 'studentLookup': return studentLookup_(p);
+    /* 인터뷰(레벨테스트) 후 수강신청 — 휴대폰 뒷자리 4자리로 담당 강사·가능 시간표 조회 */
+    case 'postTestLookup': return postTestLookup_(p);
     case 'inviteRegisterTeacher': return inviteRegisterTeacher_(p);
 
     /* --- 강사 포털 --- */
@@ -480,8 +480,10 @@ function busyList_(teacherId) {
     if (!ACTIVE_STATUS[String(b.status)]) return;
     var mins = Number(b.duration || 30);
     list_(b.days).forEach(function (d) {
-      if (!hasDay_(d)) return;
-      out.push({ weekday: Number(d), time: String(b.time), minutes: mins });
+      /* 시트에는 요일이 숫자(2)로도, 이름(‘화’)으로도 들어 있습니다 — 둘 다 읽습니다. */
+      var wd = hasDay_(d) ? Number(d) : '일월화수목금토'.indexOf(String(d).trim());
+      if (wd < 0) return;
+      out.push({ weekday: wd, time: String(b.time), minutes: mins });
     });
   });
   return out;
@@ -744,6 +746,38 @@ function publicTest_(l) {
   };
 }
 
+/* ------------------------------------------------------------------ */
+/* 인터뷰(레벨테스트) 후 수강신청 조회 — 휴대폰 뒷자리 4자리           */
+/*   · 결과지를 받은 학생이 ‘인터뷰 후 수강신청’ 코너에서 조회합니다.    */
+/*   · 나가는 것: 담당 강사 이름·가능 시간·이미 예약된 시간·7일 기한.    */
+/*   · 나가지 않는 것: 연락처 전체, 이메일, 학생 이름 전체(첫 글자만).   */
+/*   · 같은 뒷자리로 여러 명이면 이름을 함께 받아 한 명만 고릅니다.      */
+/*   · api.js 100KB 한도 때문에 응답 키를 짧게 씁니다(app.js 가 풀어 씀). */
+/* ------------------------------------------------------------------ */
+var PT_DAYS_ = 7;   // 결과지 수령 후 7일 이내 정상 수강신청
+function ptMask_(s) {
+  s = String(s || '').trim();
+  if (!s) return '';
+  return /[가-힣]/.test(s) ? s.charAt(0) + s.slice(1).replace(/./g, '○') : s.slice(0, 2) + '***';
+}
+function postTestLookup_(p) {
+  var pin = digits_(p.pin).slice(-4);
+  if (pin.length !== 4) return { ok: false, error: 'pin' };
+  var nm = String(p.name || '').replace(/\s/g, '');
+  var rs = readRows_('LevelTests').filter(function (l) {
+    return String(digits_(l.studentPin)) === pin && (!nm || String(l.name || '').replace(/\s/g, '') === nm);
+  });
+  if (!rs.length) return { ok: true, found: false };
+  if (!nm && rs.some(function (x) { return String(x.name) !== String(rs[0].name); })) return { ok: true, found: false, needName: true };
+  var l = rs[0];
+  rs.forEach(function (x) { if (String(x.createdAt) > String(l.createdAt)) l = x; });
+  var t = l.matchedTeacherId ? findTeacherById_(l.matchedTeacherId) : null;
+  var b = String(l.reportSentAt || l.createdAt || '').slice(0, 10);
+  var due = b ? new Date(Date.parse(b + 'T00:00:00Z') + PT_DAYS_ * 864e5).toISOString().slice(0, 10) : '';
+  var ty = t ? { id: String(t.teacherId), n: String(t.name || ''), ty: String(t.type || ''), av: availabilityOf_(t), bz: busyList_(t.teacherId), st: isOn_(t.standby) ? 1 : 0 } : null;
+  return { ok: true, found: true, n: ptMask_(l.name), pg: String(l.program || ''), due: due, t: ty };
+}
+
 function parsePrefs_(v) {
   if (!v) return [];
   /* 사이트는 배열을 그대로 보냅니다(JSONP·POST 모두). 예전에는 시트에 적힌 문자열만
@@ -773,7 +807,15 @@ function submitBooking_(p) {
 
     var bookingId = seqId_('Bookings', 'bookingId', 'BK', 'bookingId');
     var secret = rand_(6);
-    var match = matchTeacher_(p.teacherType, p.program, prefs, minutes, p.subjects);
+    /* ‘인터뷰 후 수강신청’에서 온 신청 — 테스트를 본 담당 강사가 그 시간에 비어 있으면
+       그 선생님으로 바로 배정합니다(자동 매칭보다 우선). 쉬는 중(OFF)·미승인이거나
+       그 시간이 비어 있지 않으면 평소처럼 자동 매칭으로 넘깁니다. */
+    var p1 = prefs[0] || {}, wd0 = Number(p1.weekday), tm0 = String(p1.time || '');
+    var pt = p.preferredTeacherId ? findTeacherById_(String(p.preferredTeacherId)) : null;
+    var pref0 = pt && isTrue_(pt.approved) && isOn_(pt.standby) && (!p.teacherType || String(pt.type) === String(p.teacherType)) &&
+      hasDay_(wd0) && tm0 && availAt_(pt, wd0, tm0, minutes) && !busyAt_(pt.teacherId, wd0, tm0, minutes)
+      ? { teacher: pt, pref: { weekday: wd0, time: tm0, rank: 1 } } : null;
+    var match = pref0 || matchTeacher_(p.teacherType, p.program, prefs, minutes, p.subjects);
     var teacher = match ? match.teacher : null;
     var pref = match ? match.pref : (prefs[0] || {});
 
@@ -2579,11 +2621,11 @@ function setup() {
   info.getRange(1, 1, 12, 2).setValues([
     ['샤온잉글리쉬 실시간 운영 DB', ''],
     ['만든 날', nowIso_()],
-    ['Teachers', '강사 명부 — 관리자 화면에서 등재한 강사(approved=TRUE)와 초대코드로 직접 등록한 강사(승인 대기 approved=FALSE → 관리자 [승인] 후 홈페이지·시간표 노출)'],
-    ['Bookings', '학생 수강 신청과 자동 매칭 결과 (status: matched 자동배정 / confirmed 관리자 확정 / waiting 매칭 대기 / cancelled)'],
+    ['Teachers', '강사 명부 — 관리자 등재(approved=TRUE) / 초대코드 등록은 승인 대기(FALSE) → 관리자 [승인] 후 노출'],
+    ['Bookings', '학생 수강 신청과 자동 매칭 결과 (matched 자동배정 / confirmed 관리자 확정 / waiting 매칭 대기 / cancelled)'],
     ['LevelTests', '무료 레벨테스트 신청과 자동 매칭 결과'],
     ['매칭 규칙', 'approved=TRUE + standby=ON + 강사유형 일치 + 분야 일치 + 희망 1·2·3순위 중 가능 시간 + 그 시간에 미배정 → 배정 건수(activeCount)가 가장 적은 강사'],
-    ['강사 승인', '초대코드로 등록하면 approved=FALSE(승인 대기)로 명부·관리자 화면에 바로 올라가고 대표님께 알림 메일이 갑니다. 관리자 화면 🧑‍🏫 강사 등재·대기에서 [✅ 승인]을 누르면 홈페이지·시간표 노출과 함께 수업용 교재(와우파닉스 1~5권)·파닉스 수업가이드가 일괄 개방됩니다.'],
+    ['강사 승인', '초대코드 등록은 승인 대기로 올라가고 대표님께 알림 메일이 갑니다. 관리자 화면에서 [✅ 승인]을 누르면 홈페이지·시간표와 수업용 교재(와우파닉스·수업가이드)가 함께 열립니다.'],
     ['비밀값', '관리자 비밀번호(ADMIN_PIN)·초대코드(INVITE_CODE)는 코드·시트에 적지 않습니다. Apps Script > 프로젝트 설정 > 스크립트 속성에만 저장합니다.'],
     ['시간 기준', '모든 수업·대기 시간은 한국 시간(KST, UTC+9) 기준입니다.'],
     ['웹앱', '배포 > 웹앱 > 실행 계정: 나 / 액세스: 모든 사용자'],

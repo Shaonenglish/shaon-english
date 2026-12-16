@@ -22,7 +22,7 @@
   <meta name="twitter:image" content="https://shaonenglish.github.io/shaon-english/assets/og-shaon-2026-12.jpg" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23ff6a4d'/%3E%3Cpath d='M18 24h28a4 4 0 0 1 4 4v12a4 4 0 0 1-4 4H32l-8 7v-7h-6a4 4 0 0 1-4-4V28a4 4 0 0 1 4-4z' fill='white'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-  <link rel="stylesheet" href="styles.css?v=20261217b" />
+  <link rel="stylesheet" href="styles.css?v=20261217c" />
 
   <!-- 홈 화면 앱(PWA) -->
   <link rel="manifest" href="manifest.webmanifest" />
@@ -60,6 +60,7 @@
         <button class="nav-link" data-scroll="#bookstore" data-en="Bookstore">온라인서점</button>
         <button class="nav-link" data-scroll="#process" data-en="How it works">수업 진행</button>
         <button class="nav-link" data-scroll="#faq" data-en="FAQ">FAQ</button>
+        <a class="nav-link nav-hot" href="#/posttest" data-en="After your test">인터뷰 후 수강신청</a>
         <a class="nav-link" href="#/teacher" id="nav-teacher" data-en="Teacher login">강사 로그인</a>
       </nav>
       <div class="hdr-actions">
@@ -145,6 +146,20 @@
             <li><strong data-en="2·3·5 a week">주 2·3·5회</strong><span data-en="Choose your frequency">횟수 선택</span></li>
             <li><strong data-en="One day before">하루 전</strong><span data-en="Move or postpone (not on the day)">변경·연기 가능 (당일 불가)</span></li>
           </ul>
+        </div>
+      </section>
+
+      <!-- 인터뷰(레벨테스트) 후 수강신청 — 눈에 잘 띄는 코너 (2026-12-17) -->
+      <section class="pt-band" id="post-test">
+        <div class="wrap">
+          <div class="pt-band-in">
+            <div class="pt-band-copy">
+              <span class="pt-band-badge">🎓 <span data-en="Enrol after your interview">인터뷰 후 수강신청</span></span>
+              <h2 data-en="Already had your free level test?">무료 레벨테스트·인터뷰를 마치셨나요?</h2>
+              <p data-en="Enter the last four digits of your phone number — the teacher who tested you and the times they are free open right up. Pick a time and go straight to enrolment.">휴대폰 뒷자리 4자리만 넣으면 테스트를 본 선생님과 지금 비어 있는 시간표가 바로 열립니다. 시간을 고르면 수강신청까지 이어집니다.</p>
+            </div>
+            <a class="btn btn-primary btn-lg" href="#/posttest"><span data-en="Look up with 4 digits">뒷자리 4자리로 조회</span> <span aria-hidden="true">→</span></a>
+          </div>
         </div>
       </section>
 
@@ -551,6 +566,9 @@
     <!-- ===================== 수강 신청 ===================== -->
     <section class="view" id="view-apply" hidden></section>
 
+    <!-- 인터뷰(레벨테스트) 후 수강신청 -->
+    <section class="view" id="view-posttest" hidden></section>
+
     <!-- ===================== 내 강의실 ===================== -->
     <section class="view" id="view-mypage" hidden></section>
 
@@ -614,6 +632,7 @@
     <button type="button" class="cb-main" data-action="leveltest"><span class="cb-ico" aria-hidden="true">🎓</span><em data-en="Free level test">무료 레벨테스트 신청</em></button>
     <a class="cb-kakao" href="https://pf.kakao.com/_WTkxmX/chat" target="_blank" rel="noopener" data-kakao-chat><span class="cb-ico" aria-hidden="true">💬</span><em data-en="1:1 Kakao chat">1:1 카톡 문의</em></a>
     <a class="cb-mini" href="#/mypage" aria-label="내 강의실" data-en-aria="My Classroom" title="내 강의실" data-en-title="My Classroom"><span aria-hidden="true">🏫</span></a>
+    <a class="cb-mini cb-mini-post" href="#/posttest" aria-label="인터뷰 후 수강신청" data-en-aria="Enrol after your interview" title="인터뷰 후 수강신청" data-en-title="Enrol after your interview"><span aria-hidden="true">🎫</span></a>
     <a class="cb-mini cb-mini-apply" href="#/apply" aria-label="수강 신청" data-en-aria="Enrol" title="수강 신청" data-en-title="Enrol"><span aria-hidden="true">✍️</span></a>
   </div>
 
@@ -626,6 +645,6 @@
   <div id="modal-root"></div>
 
   <script src="config.js?v=20261216b"></script>
-  <script src="app.js?v=20261217b"></script>
+  <script src="app.js?v=20261217c"></script>
 </body>
 </html>

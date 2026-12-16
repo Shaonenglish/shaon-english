@@ -119,6 +119,7 @@
     if (route === 'mypage') return L('내 강의실', 'My Classroom') + ' | ' + b;
     if (route === 'admin') return L('관리자', 'Admin') + ' | ' + b;
     if (route === 'teacher') return L('강사 포털', 'Teacher Portal') + ' | ' + b;
+    if (route === 'posttest') return L('인터뷰 후 수강신청', 'Enrol after interview') + ' | ' + b;
     return isEn()
       ? `${CFG.brand.en} | 1:1 Korean & English online classes`
       : `${CFG.brand.ko} | 원어민 1:1 화상영어`;
@@ -1399,6 +1400,7 @@
     applyState.couponCode = '';
     applyState.couponInput = '';
     applyState.couponError = '';
+    applyState.fromTest = null;
   }
 
   /* 수강 신청에서 쓸 수 있는 1,000원 할인 쿠폰 (로그인한 수강생 기준) */
@@ -2026,6 +2028,9 @@
       } else if (route === 'admin') {
         $('#view-admin').hidden = false;
         renderAdmin();
+      } else if (route === 'posttest') {
+        $('#view-posttest').hidden = false;
+        renderPostTest();
       } else {
         $('#view-home').hidden = false;
         renderHome();
@@ -2300,6 +2305,7 @@
       applyState.teacherType = b.dataset.applyTeacher || CFG.defaultTeacherType;
       applyState.step = 1;
       applyState.student = {};
+      applyState.fromTest = null;
       location.hash = '#/apply';
     }));
   }
@@ -2338,6 +2344,7 @@
       <div class="page">
         <div class="wrap">
           <div class="breadcrumb"><a href="#/home">${L('홈', 'Home')}</a> · ${L('수강 신청', 'Enrolment')}</div>
+          ${applyState.fromTest ? ptFromTestBox() : ''}
           <div class="page-head">
             <div>
               <h1>${L('수강 신청', 'Enrolment')}</h1>
@@ -2787,6 +2794,8 @@
       teacherType: applyState.teacherType,
       teacherTypeName: teacherOf(applyState.teacherType).name,
       teacherId: assignedTeacher ? assignedTeacher.id : '',
+      /* 인터뷰 후 수강신청에서 왔으면 테스트를 본 담당 선생님을 지정합니다. */
+      preferredTeacherId: (applyState.fromTest && applyState.fromTest.teacherId) || '',
       minutes: applyState.minutes,
       weekly: applyState.weekly,
       months: applyState.months,
@@ -2855,6 +2864,345 @@
           </div>
         </div>
       </div>`;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 인터뷰(레벨테스트) 후 수강신청                                      */
+  /*   · 휴대폰 뒷자리 4자리로 내 레벨테스트 기록을 찾고,               */
+  /*   · 담당 선생님이 실제로 비어 있는 시간표에서 시간을 골라          */
+  /*   · 강사·요일·시간·수강권이 채워진 수강신청으로 넘어갑니다.        */
+  /*   · 서버(postTestLookup)는 이름을 가리고 연락처·이메일을 보내지     */
+  /*     않습니다. 같은 뒷자리가 여러 명이면 이름을 함께 받습니다.       */
+  /* ------------------------------------------------------------------ */
+  const postTest = {
+    pin: '', name: '', busy: false, res: null, err: '', minutes: CFG.rules.lessonMinutes,
+    pick: { weekday: '', time: '' }
+  };
+  function ptMin(t) { const p = String(t || '0:0').split(':'); return (Number(p[0]) || 0) * 60 + (Number(p[1]) || 0); }
+  /* 결과지 기준 7일 기한까지 남은 날 (지난 날은 음수) */
+  function ptLeftDays(due) {
+    const t = Date.parse(String(due || '') + 'T00:00:00Z');
+    return isNaN(t) ? null : Math.ceil((t - Date.now()) / 864e5);
+  }
+  function ptDateText(s) {
+    const p = String(s || '').split('-');
+    return p.length === 3 ? `${Number(p[1])}/${Number(p[2])}` : '';
+  }
+  /* 그 요일에서 이 수업 길이로 시작할 수 있는 시간 — 가능 시간이 연달아 있고, 이미 예약된 시간은 뺍니다. */
+  function ptTimes(t, wd, minutes) {
+    const slots = (((t && t.av) || {})[String(wd)] || []).slice().sort((a, b) => ptMin(a) - ptMin(b));
+    const busy = ((t && t.bz) || []).filter(b => Number(b.weekday) === Number(wd));
+    const limit = CFG.rules.closeHour * 60 + 60;
+    return slots.filter(tm => {
+      const s = ptMin(tm);
+      if (s + minutes > limit) return false;
+      for (let m = s; m < s + minutes; m += 30) {
+        if (slots.indexOf(`${pad2(Math.floor(m / 60))}:${pad2(m % 60)}`) < 0) return false;
+      }
+      return !busy.some(b => s < ptMin(b.time) + Number(b.minutes || 30) && ptMin(b.time) < s + minutes);
+    });
+  }
+  function ptAllTimes(minutes) {
+    const t = postTest.res && postTest.res.found ? postTest.res.t : null;
+    const out = [];
+    for (let wd = 0; wd < 7; wd++) {
+      const times = t ? ptTimes(t, wd, minutes)
+        : timeSlots().filter(tm => ptMin(tm) + minutes <= CFG.rules.closeHour * 60 + 60);
+      if (times.length) out.push({ weekday: wd, times: times });
+    }
+    return out;
+  }
+  /* 고른 시간 + 같은 선생님의 다른 가능 시간 두 개를 2·3순위로 채웁니다. */
+  function ptPrefs(pick) {
+    const out = [{ weekday: Number(pick.weekday), time: pick.time }];
+    const all = [];
+    ptAllTimes(postTest.minutes).forEach(d => d.times.forEach(tm => all.push({ weekday: d.weekday, time: tm })));
+    const i = all.findIndex(x => x.weekday === Number(pick.weekday) && x.time === pick.time);
+    for (let k = 1; i >= 0 && k < all.length && out.length < 3; k++) {
+      const c = all[(i + k) % all.length];
+      if (!out.some(o => o.weekday === c.weekday && o.time === c.time)) out.push(c);
+    }
+    while (out.length < 3) out.push({ weekday: '', time: '' });
+    return out;
+  }
+
+  async function ptLookup() {
+    const pinEl = $('#pt-pin'), nameEl = $('#pt-name');
+    const pin = String(pinEl ? pinEl.value : '').replace(/[^0-9]/g, '').slice(-4);
+    postTest.pin = pin;
+    postTest.name = String(nameEl ? nameEl.value : '').trim();
+    if (pin.length !== 4) {
+      toast(L('휴대폰 뒷자리 4자리를 넣어 주세요.', 'Please enter the last four digits of your phone number.'), 'err');
+      if (pinEl) pinEl.focus();
+      return;
+    }
+    postTest.res = null;
+    postTest.err = '';
+    postTest.pick = { weekday: '', time: '' };
+    if (!liveOn()) {
+      postTest.err = 'offline';
+      renderPostTest();
+      return;
+    }
+    postTest.busy = true;
+    renderPostTest();
+    try {
+      const res = await liveCall('postTestLookup', { pin: pin, name: postTest.name }, { timeout: 15000 });
+      if (res && res.ok) postTest.res = res;
+      else postTest.err = (res && res.error) || 'network';
+    } catch (e) {
+      postTest.err = 'network';
+    }
+    postTest.busy = false;
+    renderPostTest();
+    const focusEl = postTest.res && postTest.res.needName ? $('#pt-name') : null;
+    if (focusEl) focusEl.focus();
+  }
+
+  function ptStartEnroll() {
+    const r = postTest.res;
+    const p = postTest.pick;
+    if (!r || !r.found || !hasDay(p.weekday) || !p.time) {
+      toast(L('시간표에서 희망 시간을 먼저 눌러 주세요.', 'Please pick a time in the timetable first.'), 'err');
+      return;
+    }
+    const t = r.t || null;
+    const ty = (t && t.ty) || CFG.defaultTeacherType;
+    if ((CFG.studentClosedTypes || []).indexOf(ty) >= 0) {
+      toast(L('지금은 이 선생님 유형의 신청이 닫혀 있습니다. 1:1 카톡으로 문의해 주세요.', 'Enrolment for this teacher type is closed right now — please message us on KakaoTalk 1:1 chat.'), 'err');
+      return;
+    }
+    const program = String(r.pg || '');
+    const subj = visibleSubjects().some(s => s.id === program) ? program : 'conv';
+    applyState.subjectIds = [subj];
+    applyState.subjectId = subj;
+    applyState.subjectCustom = '';
+    applyState.minutes = postTest.minutes;
+    applyState.weekly = 2;
+    applyState.months = 1;
+    applyState.teacherType = ty;
+    applyState.prefs = ptPrefs(p);
+    applyState.student = {};
+    applyState.agreed = false;
+    applyState.agreedChange = false;
+    applyState.done = false;
+    applyState.useCoupon = false;
+    applyState.couponCode = '';
+    applyState.couponInput = '';
+    applyState.couponError = '';
+    /* 수강신청 화면에서 ‘인터뷰 결과로 채웠다’는 안내와 담당 선생님 지정에 씁니다. */
+    applyState.fromTest = {
+      name: r.n || '', teacherId: t ? t.id : '', teacherName: t ? t.n : '', due: r.due || ''
+    };
+    applyState.step = 1;
+    location.hash = '#/apply';
+    if (currentRoute() === 'apply') router();
+  }
+
+  /* 수강신청 화면 위에 붙는 안내 — 인터뷰 결과로 채웠다는 것과 7일 기한 */
+  function ptFromTestBox() {
+    const f = applyState.fromTest || {};
+    return `<div class="notice-box ok pt-from-test">
+      <strong>${L('인터뷰 결과로 채웠습니다', 'Filled in from your interview')}${f.teacherName ? ` — ${esc(f.teacherName)}` : ''}</strong>
+      <p>${L(`${f.name || '수강생'} 님의 레벨테스트 기록으로 분야와 담당 선생님, 희망 시간을 채워 두었습니다. 이름과 연락처만 확인해 주세요.`,
+        `Your level test record filled in the subject, teacher and preferred time. Please check your name and phone number.`)}</p>
+      <p class="nb-extra"><a href="#/posttest">${L('← 시간표 다시 고르기', '← Pick another time')}</a>${f.due ? ` · ${L('결과지 7일 기한', 'Result deadline')} ${esc(ptDateText(f.due))}` : ''}</p>
+    </div>`;
+  }
+
+  function ptErrorBox() {
+    const e = postTest.err;
+    const msg = e === 'too_many'
+      ? L('조회가 너무 잦습니다. 10분 뒤에 다시 시도해 주세요.', 'Too many look-ups — please try again in ten minutes.')
+      : e === 'pin'
+        ? L('휴대폰 뒷자리 4자리를 넣어 주세요.', 'Please enter the last four digits of your phone number.')
+        : e === 'offline'
+          ? L('지금은 서버에 연결되지 않아 조회할 수 없습니다. 잠시 뒤 다시 시도해 주세요.', 'We cannot reach the server right now — please try again shortly.')
+          : L('조회에 실패했습니다. 잠시 뒤 다시 시도해 주세요.', 'The look-up failed — please try again shortly.');
+    return `<div class="notice-box"><strong>${L('조회하지 못했습니다', 'Could not look it up')}</strong>
+      <p>${msg}</p>
+      <p class="nb-extra">${L('계속 안 되면 1:1 카톡으로 이름과 테스트 날짜를 알려 주세요.', 'If it keeps failing, message us on KakaoTalk with your name and test date.')}
+        <a href="${esc(CFG.brand.kakaoChat)}" target="_blank" rel="noopener" data-kakao-chat>${L('1:1 카톡 문의', 'KakaoTalk chat')} →</a></p></div>`;
+  }
+
+  function renderPostTest() {
+    const view = $('#view-posttest');
+    if (!view) return;
+    const r = postTest.res;
+    const found = !!(r && r.found);
+    const needName = !!(r && r.needName);
+    const left = found ? ptLeftDays(r.due) : null;
+    const t = found ? r.t : null;
+    const ty = (t && t.ty) || CFG.defaultTeacherType;
+    const closed = (CFG.studentClosedTypes || []).indexOf(ty) >= 0;
+    const pick = postTest.pick;
+    const hasPick = hasDay(pick.weekday) && !!pick.time;
+    const days = found ? ptAllTimes(postTest.minutes) : [];
+    const dueTxt = found ? ptDateText(r.due) : '';
+    const dueBadge = !found ? '' : left === null ? '' : (left < 0
+      ? `<span class="badge badge-red">${L('7일 기한이 지났습니다', 'The 7-day window has passed')}</span>`
+      : `<span class="badge ${left <= 2 ? 'badge-yellow' : 'badge-mint'}">${left === 0
+        ? L('오늘이 마지막 날', 'Last day today')
+        : L(`D-${left} · ${dueTxt}까지`, `${left} day${left > 1 ? 's' : ''} left · until ${dueTxt}`)}</span>`);
+    const slotsHtml = days.map(d => `
+      <div class="pt-day">
+        <div class="pt-day-h">${esc(weekdayLabel(d.weekday))}</div>
+        <div class="pt-slots">
+          ${d.times.map(tm => `<button type="button" class="pt-slot${pick.weekday === d.weekday && pick.time === tm ? ' on' : ''}" data-pt-slot="${d.weekday}|${tm}">${esc(tm)}</button>`).join('')}
+        </div>
+      </div>`).join('');
+    const rate = teacherOf(ty);
+
+    view.innerHTML = `
+      <div class="page pt-page">
+        <div class="wrap">
+          <div class="breadcrumb"><a href="#/home">${L('홈', 'Home')}</a> · ${L('인터뷰 후 수강신청', 'Enrol after interview')}</div>
+          <div class="page-head">
+            <div>
+              <h1>${L('인터뷰(테스트) 후 수강신청', 'Enrol after your level test')}</h1>
+              <p>${L('무료 레벨테스트·인터뷰를 마치셨다면 휴대폰 뒷자리 4자리로 조회하세요. 테스트를 본 선생님과 지금 비어 있는 시간표가 열리고, 고르신 시간 그대로 수강신청까지 이어집니다.',
+                'Finished your free level test? Enter the last four digits of your phone number. We show the teacher who tested you and the times they are free — pick one and go straight on to enrolment.')}</p>
+            </div>
+            <div class="tag-row">
+              <span class="badge badge-mint">${L('결과지 수령 후 7일 이내', 'Within 7 days of your result')}</span>
+              <span class="badge badge-gray">${L('계좌이체 · 1개월부터', 'Bank transfer · from one month')}</span>
+            </div>
+          </div>
+
+          <div class="panel panel-pad pt-lookup">
+            <div class="pt-steps">
+              <span class="pt-step on"><b>1</b>${L('뒷자리 4자리로 조회', 'Look up with 4 digits')}</span>
+              <span class="pt-step"><b>2</b>${L('선생님 시간표에서 선택', 'Pick a free time')}</span>
+              <span class="pt-step"><b>3</b>${L('수강신청 · 입금', 'Enrol and pay')}</span>
+            </div>
+            <div class="pt-form">
+              <div class="field pt-pin-field">
+                <label for="pt-pin">${L('휴대폰 뒷자리 4자리', 'Last 4 digits of your phone')} <span class="req">*</span></label>
+                <input id="pt-pin" type="tel" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000" value="${esc(postTest.pin)}" />
+              </div>
+              <div class="field">
+                <label for="pt-name">${L('이름 (같은 뒷자리가 여러 명일 때만)', 'Name (only if several share the number)')}</label>
+                <input id="pt-name" type="text" autocomplete="name" placeholder="${L('예) 김민준', 'e.g. Minjun Kim')}" value="${esc(postTest.name)}" />
+              </div>
+              <button type="button" class="btn btn-primary btn-lg" id="pt-go" ${postTest.busy ? 'disabled' : ''}>${postTest.busy
+                ? L('조회 중…', 'Looking up…')
+                : L('조회하기', 'Look up')}</button>
+            </div>
+            <p class="note-line">${L('연락처 전체와 이메일은 결과에 표시하지 않습니다. 이름은 첫 글자만 보여 드리고, 같은 뒷자리가 여러 명이면 이름을 함께 확인합니다.',
+              'We never show your full phone number or email. Only the first letter of your name appears; if several people share the number we ask for your name.')}</p>
+          </div>
+
+          ${postTest.err ? ptErrorBox() : ''}
+
+          ${needName ? `<div class="notice-box info"><strong>${L('이름을 함께 넣어 주세요', 'Please add your name')}</strong>
+            <p>${L('같은 뒷자리로 여러 건이 있습니다. 위 이름 칸에 수강생 이름을 넣고 다시 조회해 주세요.', 'Several records share those four digits. Type the student name above and look up again.')}</p></div>` : ''}
+
+          ${(!found && !needName && !postTest.err && postTest.res) ? `<div class="notice-box info"><strong>${L('기록을 찾지 못했습니다', 'No record found')}</strong>
+            <p>${L('아직 레벨테스트를 신청하지 않으셨다면 먼저 무료 레벨테스트를 신청해 주세요. 이미 보셨다면 휴대폰 뒷자리를 다시 확인하시고, 그래도 안 되면 1:1 카톡으로 이름과 테스트 날짜를 알려 주세요.',
+              'If you have not taken the level test yet, book a free one first. If you have, check the four digits and message us on KakaoTalk with your name and test date.')}</p>
+            <div class="pt-help-row">
+              <button type="button" class="btn btn-primary" data-action="leveltest">${L('무료 레벨테스트 신청', 'Book a free level test')}</button>
+              <a class="btn btn-line" href="${esc(CFG.brand.kakaoChat)}" target="_blank" rel="noopener" data-kakao-chat>${L('1:1 카톡 문의', 'KakaoTalk chat')}</a>
+            </div></div>` : ''}
+
+          ${found ? `
+          <div class="pt-record panel">
+            <div class="pt-record-main">
+              <div class="pt-record-top">
+                <span class="badge badge-teal">${L('조회 완료', 'Found')}</span>
+                ${dueBadge}
+              </div>
+              <h2>${esc(r.n)} ${L('님의 인터뷰 기록', '— your interview record')}</h2>
+              <p class="pt-record-sub">
+                ${L('분야', 'Subject')} <b>${esc(subjectNameOfId(r.pg || ''))}</b>
+                ${t ? ` · ${L('담당', 'Teacher')} <b>${esc(t.n)}</b>` : ''}
+              </p>
+              ${left !== null && left < 0 ? `<p class="pt-record-warn">${L('결과지 수령 후 7일이 지나 재신청은 유료 테스트(5,000원)로 진행됩니다. 아래에서 계속 신청하시면 원장님이 확인합니다.',
+                'More than seven days have passed since your result, so re-application carries a ₩5,000 test fee. You can still continue below and the director will confirm.')}</p>` : ''}
+              ${!t ? `<p class="pt-record-warn">${L('담당 선생님이 아직 정해지지 않았습니다. 시간을 고르시면 원장님이 선생님을 정해 연락드립니다.',
+                'A teacher has not been assigned yet. Pick a time and the director will assign one and contact you.')}</p>` : ''}
+            </div>
+          </div>
+
+          <div class="panel panel-pad pt-teacher">
+            <div class="pt-teacher-row">
+              <div class="pt-avatar" aria-hidden="true">👩‍🏫</div>
+              <div>
+                <h3>${t ? esc(t.n) : L('선생님 배정 중', 'Teacher to be assigned')}</h3>
+                <p>${t ? `${esc(typeName(teacherOf(t.ty)))} · ${L('테스트를 함께 본 담당 선생님', 'the teacher who ran your test')}` : esc(typeName(rate))}</p>
+                ${t && t.st === 0 ? `<p class="pt-teacher-note">${L('이 선생님은 지금 새 학생 자동 배정을 쉬는 중입니다. 신청은 그대로 접수되고 원장님이 확인해 배정합니다.', 'This teacher is not taking new automatic placements right now. Your request is still received — the director will confirm it.')}</p>` : ''}
+              </div>
+            </div>
+          </div>
+
+          <div class="panel panel-pad pt-tt">
+            <div class="pt-tt-head">
+              <div>
+                <h2>${L('가능한 시간표', 'Available times')}</h2>
+                <p class="note-line">${t
+                  ? L('이미 예약된 시간은 빼 두었습니다. 쓰고 싶은 시간을 누르면 아래 신청서에 그대로 채워집니다.', 'Times already booked are hidden. Tap a time and it fills in the enrolment form below.')
+                  : L('선생님이 정해지기 전이라 전체 시간대를 보여 드립니다.', 'A teacher is not assigned yet, so the full timetable is shown.')}</p>
+              </div>
+              <div class="pt-len" role="group" aria-label="${L('수업 길이', 'Class length')}">
+                ${LENGTHS.map(Ln => `<button type="button" class="pt-len-btn${postTest.minutes === Ln.minutes ? ' on' : ''}" data-pt-min="${Ln.minutes}">${esc(lengthLabel(Ln))}</button>`).join('')}
+              </div>
+            </div>
+            ${slotsHtml ? `<div class="pt-days">${slotsHtml}</div>` : `<p class="note-line">${L('이 수업 길이로 가능한 시간이 없습니다. 다른 길이를 골라 보시거나 1:1 카톡으로 문의해 주세요.', 'No free time for this class length. Try the other length or message us on KakaoTalk.')}</p>`}
+          </div>
+
+          <div class="panel panel-pad pt-pay">
+            <h2>${L('수강료와 입금 계좌', 'Tuition and bank transfer')}</h2>
+            <div class="bank-box">
+              <span class="bank-name">${esc(isEn() ? CFG.bank.bankEn : CFG.bank.bank)} · ${L('입금 계좌', 'account')}</span>
+              <div class="bank-acct">${esc(CFG.bank.account)} <button type="button" class="copy-btn" data-copy-text="${esc(CFG.bank.account.replace(/-/g, ''))}">${L('복사', 'Copy')}</button></div>
+              <span class="bank-holder">${L('예금주', 'Holder')} ${esc(isEn() ? CFG.bank.holderEn : CFG.bank.holder)}${CFG.bank.biz ? ` · ${esc(isEn() ? (CFG.bank.bizEn || CFG.bank.biz) : CFG.bank.biz)}` : ''}</span>
+            </div>
+            <ul class="pt-price-list">
+              <li><span>${L('회당', 'Per class')} 30${L('분', ' min')}</span><b>${won(rate.rate[30])}</b></li>
+              <li><span>${L('회당', 'Per class')} 50${L('분', ' min')}</span><b>${won(rate.rate[50])}</b></li>
+              <li class="pt-price-sum"><span>${L('주 2회 · 1개월', 'Twice a week · 1 month')} ${postTest.minutes}${L('분', ' min')}</span><b>${won(priceFor(2, 1, postTest.minutes, ty))}</b></li>
+            </ul>
+            <p class="note-line">${L('입금이 확인되면 수업권이 활성화되고, 확인된 요일·시간에 첫 수업이 잡힙니다. 3개월·6개월은 기간 할인이 있습니다.',
+              'Once the transfer is confirmed your credits activate and the first class is set at the confirmed day and time. Three- and six-month plans carry a term discount.')}</p>
+          </div>
+
+          <div class="pt-cta">
+            <div>
+              <div class="pt-cta-lbl">${L('선택한 시간', 'Selected time')}</div>
+              <div class="pt-cta-val">${hasPick ? `${esc(weekdayLabel(pick.weekday))} <b>${esc(pick.time)}</b> · ${postTest.minutes}${L('분', ' min')}` : L('시간표에서 시간을 눌러 주세요', 'Tap a time in the timetable')}</div>
+            </div>
+            <button type="button" class="btn btn-primary btn-lg" id="pt-enroll" ${(!hasPick || closed) ? 'disabled' : ''}>${L('이 시간으로 수강신청', 'Enrol at this time')} <span aria-hidden="true">→</span></button>
+          </div>
+          ${closed ? `<div class="notice-box" style="margin-top:14px"><strong>${L('지금은 이 선생님 유형의 신청이 닫혀 있습니다', 'Enrolment for this teacher type is closed')}</strong>
+            <p>${L('1:1 카톡으로 문의해 주시면 안내드립니다.', 'Message us on KakaoTalk 1:1 chat and we will help.')}</p></div>` : ''}
+          ` : ''}
+        </div>
+      </div>`;
+
+    const goBtn = $('#pt-go');
+    if (goBtn) goBtn.addEventListener('click', ptLookup);
+    $$('#pt-pin, #pt-name').forEach(el => {
+      if (!el) return;
+      el.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); ptLookup(); } });
+      el.addEventListener('input', () => {
+        if (el.id === 'pt-pin') postTest.pin = String(el.value || '').replace(/[^0-9]/g, '').slice(-4);
+        else postTest.name = el.value;
+      });
+    });
+    $$('[data-pt-min]').forEach(b => b.addEventListener('click', () => {
+      postTest.minutes = Number(b.dataset.ptMin) === 50 ? 50 : 30;
+      postTest.pick = { weekday: '', time: '' };
+      renderPostTest();
+    }));
+    $$('[data-pt-slot]').forEach(b => b.addEventListener('click', () => {
+      const parts = String(b.dataset.ptSlot || '').split('|');
+      postTest.pick = { weekday: Number(parts[0]), time: parts[1] || '' };
+      const y = window.scrollY;
+      renderPostTest();
+      window.scrollTo({ top: y, behavior: 'auto' });
+    }));
+    const enrollBtn = $('#pt-enroll');
+    if (enrollBtn) enrollBtn.addEventListener('click', ptStartEnroll);
   }
 
   /* ------------------------------------------------------------------ */
@@ -9499,6 +9847,7 @@
   function handleAction(action) {
     switch (action) {
       case 'leveltest': openLevelTest(); break;
+      case 'posttest': location.hash = '#/posttest'; break;
       case 'login': openLogin('student'); break;
       case 'admin-login': openLogin('admin'); break;
       case 'teacher-login': openLogin('teacher'); break;
@@ -9757,6 +10106,7 @@
       subjects: e.subjectIds || [],
       duration: minutesOf(e),
       teacherType: e.teacherType,
+      preferredTeacherId: e.preferredTeacherId || '',
       prefs: (e.prefs || []).map(p => ({ weekday: Number(p.weekday), time: p.time })),
       weekly: e.weekly,
       months: e.months,

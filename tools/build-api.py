@@ -23,10 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 SRC = os.path.join(ROOT, "backend", "api.src.js")
 OUT = os.path.join(ROOT, "api.js")
-BANNER = (
-    "/* 자동 생성 파일 — 원본은 api.src.js 입니다. "
-    "api.src.js 를 고친 뒤 python3 tools/build-api.py 로 다시 만드세요. */\n"
-)
+BANNER = "/* 자동 생성 — 원본 backend/api.src.js · python3 tools/build-api.py */\n"
 
 
 def strip_comments(text: str) -> str:
