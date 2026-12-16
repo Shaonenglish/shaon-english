@@ -814,12 +814,12 @@ slots.forEach(function(s,i){rows.push(['Preferred time '+(i+1),s]);});
 rows.push(['Preferred time','To be arranged with the student']);
 }
 rows.push(['Note',note||'(none)']);
-var text=subject+'\n\n'+plainOf_(bodyHtml)+'\n\nTeacher Portal: '+portalUrl;
 var bodyHtml='<p style="margin:0 0 10px">'+(teacherName?('Hello, <b>'+esc_(teacherName)+'</b>.'):'Hello.')+'</p>'+
 '<p style="'+S3_+'">A student has booked a <b>free level test</b> with you.</p>'+
 tbRows_(rows)+
 '<div style="margin:16px 0 0;background:#fff8e8;border:1px solid #f0dfb6;border-radius:12px;padding:13px 15px;color:#8a6410;line-height:1.6">'+
 esc_(ask)+'</div>';
+var text=subject+'\n\n'+plainOf_(bodyHtml)+'\n\nTeacher Portal: '+portalUrl;
 return sendNoticeMail_(to,subject,text,bodyHtml,'Open Teacher Portal','',portalUrl);
 }catch(err){
 return{sent:false,reason:'mail',error:String((err&&err.message)||err)};
@@ -1135,10 +1135,10 @@ var rows=[
 ['결과지','테스트 직후 담당 강사가 이메일로 보내 드립니다.'],
 ['안내','결과지 수령 후 7일 이내에 등록해 주세요. 이후 재신청은 유료 테스트(5,000원)입니다.']
 ];
-var text=subject+'\n\n'+plainOf_(bodyHtml)+'\n\n'+SITE_URL;
 var bodyHtml='<p style="margin:0 0 12px"><b>'+esc_(name)+'</b> 님, 레벨테스트 시간이 확정되었습니다.</p>'+
 tbRows_(rows)+
 '<p style="margin:14px 0 0;color:#8a6410;font-size:12.5px;background:#fff8ea;border:1px solid #f3e2bd;border-radius:10px;padding:9px 12px">'+REPORT_48H_KO+'</p>';
+var text=subject+'\n\n'+plainOf_(bodyHtml)+'\n\n'+SITE_URL;
 return sendNoticeMail_(to,subject,text,bodyHtml,'사이트 열기',TEACHER_NOTIFY_TO+','+NOTIFY_CC);
 }catch(err){
 return{sent:false,reason:'mail',error:String((err&&err.message)||err)};
@@ -1410,12 +1410,12 @@ function inquiryReplyMail_(row){
 var to=emailOk_(row.email);
 if(!to)return{sent:false,reason:'no_email'};
 var subject='[샤온 답변] '+String(row.title||'');
-var text=subject+'\n\n'+plainOf_(bodyHtml)+'\n\n'+SITE_URL+'#/home';
 var bodyHtml='<p style="margin:0 0 12px"><b>'+esc_(String(row.name||''))+'</b> 님, 문의하신 내용에 답변이 등록되었습니다.</p>'+
 tbRows_([['문의',String(row.title||'')],['내용',String(row.body||'').slice(0,600)]])+
 '<div style="'+S1_+'">'+
 esc_(String(row.reply||'')).split('\n').join('<br />')+'</div>'+
 '<p style="'+S4_+'">사이트 문의 게시판에서도 비밀번호로 다시 보실 수 있습니다.</p>';
+var text=subject+'\n\n'+plainOf_(bodyHtml)+'\n\n'+SITE_URL+'#/home';
 return send1_(to,subject,text,{htmlBody:mailShell_(subject,bodyHtml,'사이트 열기',SITE_URL+'#/home'),name:BRAND.ko,replyTo:BRAND.email});
 }
 var AGREEMENT_VERSION='2026-12-17';
@@ -1453,10 +1453,10 @@ var rows=[
 ['Class time (KST)',when||'To be confirmed'],
 ['Class length',String(b.duration||'')+' min']
 ];
-var text=subject+'\n\n'+plainOf_(bodyHtml)+'\n\nTeacher Portal: '+SITE_URL+'#/teacher';
 var bodyHtml='<p style="margin:0 0 12px">Hello <b>'+esc_(name)+'</b>,</p>'+
 '<p style="'+S3_+'">Congratulations — your <b>first regular class is booked</b>. Please read the rules and sign the class agreement before class.</p>'+
 tbRows_(rows)+'<div style="margin:14px 0 0">'+tb2_(CLASS_RULES_EN_)+'</div>';
+var text=subject+'\n\n'+plainOf_(bodyHtml)+'\n\nTeacher Portal: '+SITE_URL+'#/teacher';
 return send1_(to,subject,text,{
 htmlBody:mailShell_(subject,bodyHtml,'Open Class Agreement',SITE_URL+'#/teacher'),
 name:BRAND.ko,replyTo:BRAND.email
