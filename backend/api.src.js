@@ -796,7 +796,13 @@ function postTestLookup_(p) {
   var b = String(l.reportSentAt || l.createdAt || '').slice(0, 10);
   var due = b ? new Date(Date.parse(b + 'T00:00:00Z') + PT_DAYS_ * 864e5).toISOString().slice(0, 10) : '';
   var ty = t ? { id: String(t.teacherId), n: String(t.name || ''), ty: String(t.type || ''), av: availabilityOf_(t), bz: busyList_(t.teacherId), st: isOn_(t.standby) ? 1 : 0 } : null;
-  return { ok: true, found: true, n: ptMask_(l.name), pg: String(l.program || ''), due: due, t: ty };
+  /* 테스트 때 학생과 이미 정한 정규 수업 일정·시작일 — 있으면 화면이 시간표 대신 이 일정을 보여 줍니다. */
+  var cd = list_(l.confirmedDays).map(Number), ct = String(l.confirmedTime || ''), cs = String(l.prefStart || '');
+  var rp = parseReport_(l.reportJson), mi = Number(rp && rp.minutes) === 50 ? 50 : (rp && rp.minutes ? 30 : 0);
+  return {
+    ok: true, found: true, n: ptMask_(l.name), pg: String(l.program || ''), due: due, t: ty,
+    confirmedDays: cd, confirmedTime: ct, confirmedStartDate: cs, minutes: mi
+  };
 }
 
 function parsePrefs_(v) {
