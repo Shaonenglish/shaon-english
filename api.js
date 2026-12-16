@@ -640,7 +640,8 @@ var t=l.matchedTeacherId?findTeacherById_(l.matchedTeacherId):null;
 var b=String(l.reportSentAt||l.createdAt||'').slice(0,10);
 var due=b?new Date(Date.parse(b+'T00:00:00Z')+PT_DAYS_*864e5).toISOString().slice(0,10):'';
 var ty=t?{id:String(t.teacherId),n:String(t.name||''),ty:String(t.type||''),av:availabilityOf_(t),bz:busyList_(t.teacherId),st:isOn_(t.standby)?1:0}:null;
-var cd=list_(l.confirmedDays).map(Number),ct=String(l.confirmedTime||''),cs=String(l.prefStart||'');
+var ctMat=/([0-2][0-9]):([0-5][0-9])/.exec(String(l.confirmedTime||''));
+var cd=list_(l.confirmedDays).map(Number),ct=ctMat?ctMat[1]+':'+ctMat[2]:'',cs=String(l.prefStart||'');
 var rp=parseReport_(l.reportJson),mi=Number(rp&&rp.minutes)===50?50:(rp&&rp.minutes?30:0);
 return{
 ok:true,found:true,n:ptMask_(l.name),pg:String(l.program||''),due:due,t:ty,
@@ -1398,7 +1399,7 @@ var rows=[
 var bodyHtml='<p style="margin:0 0 12px">샤온잉글리쉬에 <b>새 1:1 문의</b>가 들어왔습니다.</p>'+tbRows_(rows)+
 '<div style="'+S1_+'">'+
 String(row.body||'').split('\n').join('<br />')+'</div>'+
-'<p style="'+S4_+'">관리자 화면 → 💬 1:1 문의 에서 답변을 적으면 글쓴이가 비밀번호(강사는 로그인)로 확인합니다.</p>';
+'<p style="'+S4_+'">글쓴이는 비밀번호(강사는 로그인)로 답변을 확인합니다.</p>';
 var text=subject+'\n\n'+plainOf_(bodyHtml)+'\n\n'+ADMIN_INQUIRIES_URL;
 return send1_(INQUIRY_NOTIFY_TO,subject,text,{
 htmlBody:mailShell_(subject,bodyHtml,'관리자 화면에서 답변하기',ADMIN_INQUIRIES_URL),
