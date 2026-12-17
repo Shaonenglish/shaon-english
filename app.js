@@ -10245,6 +10245,12 @@
   function teacherFaqHtml() {
     return `<div class="panel panel-pad">
       <div class="tp-sec-head"><div><h2>❓ Teacher FAQ</h2><p>Level test, result sheet, payday and class rules — the answers to what teachers ask most.</p></div></div>
+      <figure class="guide-map tp-guide-map">
+        <a href="assets/teacher-guide-map.png?v=20261218b" target="_blank" rel="noopener" aria-label="Open the teacher quick-start map full size">
+          <img src="assets/teacher-guide-map.png?v=20261218b" alt="ShaOn English teacher quick-start map — free level test (trial), level test flow, regular classes, payout &amp; schedule rules, 1:1 inquiry" width="2400" height="5316" loading="lazy" decoding="async" />
+        </a>
+        <figcaption>Tap the image to open it full size.</figcaption>
+      </figure>
       <div class="faq tp-faq">${TEACHER_FAQ.map(f => `
         <details><summary>${esc(f.q)}</summary><p style="white-space:pre-line">${esc(f.a)}</p></details>`).join('')}</div>
     </div>`;
