@@ -10210,6 +10210,10 @@
       a: 'The free level test is a 10–15 minute first meeting with a new student — you check level, goal and schedule. A regular class is the paid 30 or 50 minute class that runs every week. The free test leads to the regular class; it is not a paid class.'
     },
     {
+      q: 'I can’t see my free level test (trial). Where can I find it?',
+      a: '1) The 📅 Today tab — the tab that opens when you sign in — shows only paid regular classes (📘 Regular class). A free level test is not listed there, so an empty 📅 Today does not mean you have no test.\n2) Open the first tab, 🎯 Standby & matches, and scroll down to the “Classes assigned to me” section. Every free level test is there with a yellow 🎫 Free level test badge — a 10–15 minute test with a new student. Confirm the time there within 6 hours of the request email.\n3) If something is still unclear, leave a message in the 💬 1:1 inquiry tab rather than KakaoTalk. The director answers there.'
+    },
+    {
       q: 'What are the four steps from level test to the first regular class?',
       a: '1) A student books a free level test with you — an email arrives, confirm the time within 6 hours in [Standby & matches].\n2) Run the test for 10–15 minutes using the Free Level Test Guide.\n3) Send the result sheet right after the test ([📝 Write & send result]) — the student enrols within 7 days.\n4) Once payment is confirmed, the first regular class is booked and you receive a congratulations email with the Class Agreement.'
     },
