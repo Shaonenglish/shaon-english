@@ -1311,6 +1311,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px;min-width:720px}
 .lt-confirmed small { color: #3c8567; font-weight: 700; }
 .lt-confirmed-rank { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: #0b7a4b; color: #fff; font-size: 11.5px; font-weight: 800; }
 .lt-choices-title { margin: 9px 0 5px; font-size: 12px; font-weight: 800; color: #4a5568; }
+.lt-choices-hidden { margin-top: 8px; font-size: 11.5px; font-weight: 700; color: #7a859c; }
 .lt-choices { display: grid; gap: 6px; }
 .lt-choice { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; padding: 7px 10px; border: 1px solid #e3e8f2; border-radius: 10px; background: #fbfcfe; }
 .lt-choice.picked { border-color: #9fdcbc; background: #f1fbf6; }

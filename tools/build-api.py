@@ -10,6 +10,12 @@
   · 토큰 단위(esprima)로 판단하므로 문자열·정규식·주석 안의 공백은 건드리지 않습니다.
   · 줄바꿈은 그대로 둡니다 — 자동 세미콜론 삽입(ASI)이 바뀌지 않게 하기 위해서입니다.
   · 압축 뒤 토큰 목록이 원본과 완전히 같은지 확인하고, 다르면 빌드를 멈춥니다.
+
+2026-12-18: 99.9KB → 99.7KB. 중복 신청 정리 코드를 넣자 다시 100KB 에 닿아서,
+  · // 한줄 주석을 버리고,
+  · 줄 끝이 ( [ { , = && || ? : + . * % < > ! | & ^ 일 때만 다음 줄을 붙입니다
+    (그 자리에서는 문장이 끝날 수 없어 ASI 가 일어나지 않습니다).
+  두 단계 모두 뒤에 토큰 목록이 그대로인지 확인합니다.
   · esprima 가 없으면 예전 방식(주석·들여쓰기만 제거)으로 빌드하고 경고합니다.
     `pip install esprima` 를 하면 공백 압축까지 됩니다.
 
@@ -56,7 +62,7 @@ def _needs_space(prev_value: str, next_value: str) -> bool:
 
 
 def compress_spaces(text: str) -> str:
-    """같은 줄 안의 불필요한 공백만 지웁니다(줄바꿈은 그대로)."""
+    """같은 줄 안의 불필요한 공백과 // 한줄 주석을 지웁니다(줄바꿈은 그대로)."""
     import esprima
 
     tokens = esprima.tokenize(text, {"range": True, "comment": True})
@@ -64,6 +70,10 @@ def compress_spaces(text: str) -> str:
     prev = None
     prev_end = 0
     for tok in tokens:
+        if tok.type == "LineComment":
+            # 주석은 통째로 버립니다(토큰이 늘던 자리만 남김) — 문자열 안의 // 는 건드리지 않습니다.
+            prev_end = tok.range[1]
+            continue
         gap = text[prev_end:tok.range[0]]
         keep_gap = (
             prev is None
@@ -81,12 +91,39 @@ def compress_spaces(text: str) -> str:
     out.append(text[prev_end:])
     packed = "".join(out)
 
-    # 압축이 코드를 바꾸지 않았는지 토큰 목록으로 확인합니다.
-    before = [(t.type, t.value) for t in tokens]
-    after = [(t.type, t.value) for t in esprima.tokenize(packed, {"comment": True})]
+    # 압축이 코드를 바꾸지 않았는지 토큰 목록으로 확인합니다(주석은 빼고 비교).
+    def code_tokens(t): return [(x.type, x.value) for x in t if not x.type.endswith("Comment")]
+    before = code_tokens(tokens)
+    after = code_tokens(esprima.tokenize(packed, {"comment": True}))
     if before != after:
         raise SystemExit("FAIL: 공백 압축이 토큰을 바꿨습니다 — 빌드를 멈춥니다.")
     return packed
+
+
+def tighten_lines(text: str) -> str:
+    """줄 끝이 ‘아직 식이 끝나지 않은’ 토큰일 때 다음 줄을 붙입다(2026-12-18).
+
+    ( [ { , = && || ? : + . * % < > ! | & ^ 로 끝나는 줄은 그 자리에서 문장이 끝날 수 없어
+    자동 세미콜론 삽입(ASI)이 일어나지 않습니다. ++/-- 로 끝나는 줄은 뺍니다.
+    다음 줄이 // 주석이면 붙이지 않습니다 — 뒤 문장이 주석에 먹힐 수 있습니다.
+    """
+    lines = text.split("\n")
+    out = []
+    for i, line in enumerate(lines):
+        out.append(line)
+        if i == len(lines) - 1:
+            break
+        tail = line.rstrip()
+        nxt = lines[i + 1].lstrip()
+        joinable = (
+            tail.endswith(("(", "[", "{", ",", "=", "&&", "||", "?", ":", "+",
+                           ".", "*", "%", "<", ">", "!", "|", "&", "^"))
+            and not tail.endswith(("++", "--"))
+            and not nxt.startswith("//")
+        )
+        if not joinable:
+            out.append("\n")
+    return "".join(out)
 
 
 def build(src_text: str) -> str:
@@ -95,6 +132,17 @@ def build(src_text: str) -> str:
         body = compress_spaces(body)
     except ImportError:
         print("경고: esprima 가 없어 공백 압축을 건너뜁니다(pip install esprima).")
+    body = tighten_lines(body)
+    # 붙이기 단계가 코드를 바꾸지 않았는지 토큰 목록으로 확인합니다(주석은 빼고).
+    try:
+        import esprima
+        def code_tokens(t): return [(x.type, x.value) for x in t if not x.type.endswith("Comment")]
+        before = code_tokens(esprima.tokenize(strip_comments(src_text), {"comment": True}))
+        after = code_tokens(esprima.tokenize(body, {"comment": True}))
+        if before != after:
+            raise SystemExit("FAIL: 줄 붙이기가 토큰을 바꿨습니다 — 빌드를 멈춥니다.")
+    except ImportError:
+        pass
     return BANNER + body
 
 

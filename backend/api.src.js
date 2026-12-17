@@ -35,7 +35,7 @@ var PROP_SS_ID = 'SS_ID';
 var PROP_ADMIN_PIN = 'ADMIN_PIN';     // 관리자 비밀번호를 담는 속성 이름
 var PROP_INVITE = 'INVITE_CODE';       // 지인 강사가 스스로 등록할 때 쓰는 초대코드
 var ROOM_PREFIX = 'shaon';
-var VERSION = '2026-12-17-live-25';
+var VERSION = '2026-12-18-live-26';
 /* 수강료 표 — config.js 의 teacherTypes.rate · termOptions · rules.monthlyWeeks 와 같은 값입니다.
    서버에서도 같은 금액을 계산해 쿠폰 할인을 검증합니다(클라이언트가 보낸 금액을 그대로 믿지 않음).
    config.js 의 단가·기간 할인을 고치면 이 표도 함께 고쳐 주세요. */
@@ -1387,10 +1387,35 @@ function teacherConfirmTest_(p) {
   if (rank >= 1 && rank <= 3) patch.confirmedRank = rank;
   if (slot) patch.confirmedSlot = slot;
   var saved = updateById_('LevelTests', 'testId', testId, patch) || lt;
+  /* 2026-12-18 대표님 지시: 한 시간을 확정하면 같은 학생의 미확정 중복 신청은 함께 정리합니다.
+     · 같은 이름 + 같은 연락처(숫자만) 이거나 같은 이메일이면 같은 학생으로 봅니다.
+     · 아직 확정 전(waiting·matched)인 건만 'merged' 로 바꿉니다 — 확정된 건은 원장님이 직접 정리합니다.
+     · 7일 안에 들어온 신청만 봅니다(한참 뒤 새로 낸 신청을 지우지 않도록). */
+  var merged = 0;
+  var nm = String(lt.name || '').replace(/\s+/g, '');
+  var ct = digits_(lt.contact);
+  var em = String(emailOk_(lt.email) || '').toLowerCase();
+  var nowAt = Date.parse(nowIso_().replace(' ', 'T'));
+  readRows_('LevelTests').forEach(function (l) {
+    if (merged > 9 || String(l.testId) === testId) return;
+    if (String(l.status) !== 'waiting' && String(l.status) !== 'matched') return;
+    var same = (!!ct && digits_(l.contact) === ct && String(l.name || '').replace(/\s+/g, '') === nm) ||
+      (!!em && String(emailOk_(l.email) || '').toLowerCase() === em);
+    if (!same) return;
+    var at = Date.parse(String(l.createdAt || '').replace(' ', 'T'));
+    if (!isNaN(at) && !isNaN(nowAt) && Math.abs(nowAt - at) > 7 * 864e5) return;
+    var note = String(l.note || '');
+    updateById_('LevelTests', 'testId', l.testId, {
+      status: 'merged',
+      note: (note ? note + ' ' : '') + '[' + testId + ' 확정으로 중복 정리]'
+    });
+    merged++;
+  });
+  if (merged) refreshCounts_();
   var mail = null;
   var to = emailOk_(lt.email);
   if (to) mail = levelTestConfirmMail_(saved, t, to);
-  return { ok: true, levelTest: publicTest_(saved), mail: mail, message: '레벨테스트 시간을 확정했습니다.' };
+  return { ok: true, merged: merged, levelTest: publicTest_(saved), mail: mail, message: '레벨테스트 시간을 확정했습니다.' + (merged ? ' 같은 학생의 미확정 중복 신청 ' + merged + '건도 함께 정리했습니다.' : '') };
 }
 
 /* 레벨테스트 확정 안내 — 학생에게, 대표님 두 주소에 사본. */

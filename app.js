@@ -9397,19 +9397,26 @@
       </div>`;
     }
 
-    const prefRow = (i, keepDate) => {
+    /* 2·3순위 시간 칸 — 날짜가 ‘선택 없음’이면 시간 칸을 잠그고 ‘선택 없음’만 보여 줍니다. */
+    const prefTimeHtml = (dateValue, pickTime) => {
+      if (!dateValue) return `<option value="">${L('선택 없음', 'None')}</option>`;
+      const sl = slotsForDate(dateValue);
+      if (!sl.length) return `<option value="">${L('가능한 시간 없음', 'No time available')}</option>`;
+      const def = (pickTime && sl.includes(pickTime)) ? pickTime : (sl.includes('19:00') ? '19:00' : sl[0]);
+      return sl.map(t => `<option value="${t}" ${t === def ? 'selected' : ''}>${fmtTime(t)}</option>`).join('');
+    };
+    /* 2026-12-18 대표님 지시: 1순위만 가능한 학생이 2·3순위를 억지로 고르지 않도록
+       첫 칸에 ‘선택 없음’을 두고 기본값으로 둡니다(날짜를 고르면 시간 칸이 열립니다). */
+    const prefRow = (i) => {
       const dates = dateList();
-      const sel = (keepDate && dates.indexOf(keepDate) >= 0) ? keepDate : (dates[Math.min(i, Math.max(0, dates.length - 1))] || '');
-      const sl = sel ? slotsForDate(sel) : [];
-      const def = sl.includes('19:00') ? '19:00' : (sl[0] || '');
-      const slHtml = sl.length
-        ? sl.map(t => `<option value="${t}" ${t === def ? 'selected' : ''}>${fmtTime(t)}</option>`).join('')
-        : `<option value="">${L('가능한 시간 없음', 'No time available')}</option>`;
       return `
       <div class="pref-row" data-pref-row="${i}">
-        <span class="pref-rank">${isEn() ? `${i + 1}${['st', 'nd', 'rd'][i]} choice` : `${i + 1}순위`}${i === 0 ? ' <span class="req">*</span>' : ''}</span>
-        <select id="lt-date-${i}">${dates.map(d => `<option value="${d}" ${d === sel ? 'selected' : ''}>${fmtDate(d)}</option>`).join('')}</select>
-        <select id="lt-time-${i}">${slHtml}</select>
+        <span class="pref-rank">${isEn() ? `${i + 1}${['st', 'nd', 'rd'][i]} choice` : `${i + 1}순위`}</span>
+        <select id="lt-date-${i}">
+          <option value="" selected>${L(`${i + 1}순위 선택 없음`, `None — no ${i + 1}${['st', 'nd', 'rd'][i]} choice`)}</option>
+          ${dates.map(d => `<option value="${d}">${fmtDate(d)}</option>`).join('')}
+        </select>
+        <select id="lt-time-${i}" disabled>${prefTimeHtml('')}</select>
       </div>`;
     };
 
@@ -9498,7 +9505,7 @@
       }
       return `${kstLine()}
         ${firstPickHtml()}
-        <div class="pref-block"><div class="lt-first-label" style="margin-top:14px"><b>${L('2·3순위 (선택)', '2nd & 3rd choice (optional)')}</b> <span class="hint">${L('다른 시간도 가능하면 함께 남겨 주세요. 확정이 더 빨라집니다.', 'Leave another time if it also works — it speeds up confirmation.')}</span></div>${[1, 2].map(i => prefRow(i)).join('')}</div>
+        <div class="pref-block"><div class="lt-first-label" style="margin-top:14px"><b>${L('2·3순위 (선택)', '2nd & 3rd choice (optional)')}</b> <span class="hint">${L('1순위만 가능해도 됩니다. 다른 시간도 가능하면 함께 남겨 주세요 — 고르지 않으려면 ‘선택 없음’ 그대로 두세요.', 'Your first choice alone is fine. Add another time if it also works — or leave it on “None”.')}</span></div>${[1, 2].map(i => prefRow(i)).join('')}</div>
         <p class="note-line" style="margin-top:10px">${timesHintHtml()}</p>`;
     }
     /* 희망 강사 칸 + 시간표를 한 덩어리로 — 유형·선생님·분야를 바꾸면 이 부분만 다시 그립니다. */
@@ -9596,14 +9603,11 @@
         const p = prev[i - 1];
         const d = $(`#lt-date-${i}`, root);
         const t = $(`#lt-time-${i}`, root);
-        if (!p || !d || !t) return;
+        if (!p || !d || !t || !p.date) return;   /* ‘선택 없음’으로 둔 칸은 그대로 */
         if (!Array.prototype.some.call(d.options, o => o.value === p.date)) return;
         d.value = p.date;
-        const sl = slotsForDate(p.date);
-        t.innerHTML = sl.length
-          ? sl.map(x => `<option value="${x}">${fmtTime(x)}</option>`).join('')
-          : `<option value="">${L('가능한 시간 없음', 'No time available')}</option>`;
-        if (sl.includes(p.time)) t.value = p.time;
+        t.disabled = !slotsForDate(p.date).length;
+        t.innerHTML = prefTimeHtml(p.date, p.time);
       });
     }
     ltRepaint = paint;
@@ -9660,12 +9664,9 @@
       if (!m) return;
       const tSel = $(`#lt-time-${m[1]}`, root);
       if (!tSel) return;
-      const sl = slotsForDate(el.value);
-      const old = tSel.value;
-      tSel.innerHTML = sl.length
-        ? sl.map(x => `<option value="${x}">${fmtTime(x)}</option>`).join('')
-        : `<option value="">${L('가능한 시간 없음', 'No time available')}</option>`;
-      if (sl.includes(old)) tSel.value = old;
+      /* ‘선택 없음’을 고르면 시간 칸을 잠그고, 날짜를 고르면 그 날 가능한 시간을 채웁니다. */
+      tSel.disabled = !el.value || !slotsForDate(el.value).length;
+      tSel.innerHTML = prefTimeHtml(el.value, tSel.value);
     });
 
     $('#lt-form', root).addEventListener('submit', ev => {
@@ -10904,24 +10905,24 @@
       const reportLine = l.reportSentAt
         ? `<span class="sub" style="display:block;font-size:11.5px;color:#0b7a4b;margin-top:3px">${`Result sent · ${String(l.reportSentAt).slice(0, 10)} · ${esc(l.reportTo || '')}`}</span>`
         : '';
-      const choices = prefs.length
-        ? `<div class="lt-choices-title">${confirmed
-          ? 'Times the student asked for (for reference)'
-          : 'Preferred slots — tap a slot below to confirm (KST)'}</div>
+      /* 2026-12-18 대표님 지시: 시간을 확정한 뒤에는 확정된 1개 시간만 카드에 또렷하게 남기고,
+         나머지 1·2·3지망 후보는 카드에서 감춥니다 — 확정 시간과 후보가 한 카드에 섞여
+         강사가 어느 시간으로 확정된 것인지 헷갈리던 문제(이어인 님 12/22 건)를 정리했습니다. */
+      const choices = confirmed
+        ? `<div class="lt-choices-hidden">Other times the student offered are hidden — this test is confirmed.</div>`
+        : (prefs.length
+          ? `<div class="lt-choices-title">Preferred slots — tap a slot below to confirm (KST)</div>
         <div class="lt-choices">
           ${prefs.map((p, i) => {
             const slot = ltSlotText(p, l.createdAt);
-            const isPick = confirmed && pickRank === i + 1;
-            return `<div class="lt-choice${isPick ? ' picked' : ''}">
+            return `<div class="lt-choice">
               <span class="lt-choice-rank">${esc(ltRankChip(i))}</span>
               <span class="lt-choice-when">${esc(slot)} <small>KST</small></span>
-              <span class="lt-choice-act">${confirmed
-                ? (isPick ? `<span class="badge badge-mint">✓ Confirmed</span>` : '')
-                : `<button type="button" class="btn btn-primary btn-sm" data-lt-confirm="${esc(l.testId)}" data-lt-rank="${i + 1}" data-lt-slot="${esc(slot)}">✅ Confirm this time</button>`}</span>
+              <span class="lt-choice-act"><button type="button" class="btn btn-primary btn-sm" data-lt-confirm="${esc(l.testId)}" data-lt-rank="${i + 1}" data-lt-slot="${esc(slot)}">✅ Confirm this time</button></span>
             </div>`;
           }).join('')}
         </div>`
-        : `<span class="sub" style="display:block;font-size:12px;color:#8a6410;margin-top:5px">No preferred time was recorded — please check with the student.</span>`;
+          : `<span class="sub" style="display:block;font-size:12px;color:#8a6410;margin-top:5px">No preferred time was recorded — please check with the student.</span>`);
       return `<div class="live-class-card lt-card${confirmed ? ' done' : ''}">
       <div style="flex:1 1 260px;min-width:0">
         <strong style="font-size:14.5px">${esc(l.name)} <span class="badge badge-yellow kind-badge" style="margin-left:6px">🎫 Free level test</span>${dupRest ? ` <span class="badge badge-gray">${dupRest + 1} duplicate requests merged</span>` : ''}</strong>
@@ -10934,7 +10935,7 @@
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         <span class="badge ${confirmed ? 'badge-mint' : 'badge-blue'}">${confirmed ? 'Confirmed' : 'Auto-matched'}</span>
         <button type="button" class="btn ${l.reportSentAt ? 'btn-line' : 'btn-primary'} btn-sm" data-report-open="${esc(l.testId)}">${l.reportSentAt ? '📄 Result sheet' : '📝 Write & send result'}</button>
-        ${confirmed ? `<span class="badge badge-mint">✓ Confirmed</span>` : (prefs.length ? '' : `<button type="button" class="btn btn-primary btn-sm" data-lt-confirm="${esc(l.testId)}" data-lt-rank="0" data-lt-slot="">✅ Confirm time</button>`)}
+        ${confirmed ? '' : (prefs.length ? '' : `<button type="button" class="btn btn-primary btn-sm" data-lt-confirm="${esc(l.testId)}" data-lt-rank="0" data-lt-slot="">✅ Confirm time</button>`)}
         <button type="button" class="btn btn-line btn-sm" data-lt-schedule="1">📅 Schedule</button>
       </div>
     </div>`;
@@ -11147,11 +11148,15 @@
         }, { timeout: 30000 });
         if (res && res.ok) {
           const mail = res.mail || {};
-          toast(res.already
+          const mrg = Number(res.merged) || 0;
+          const dupMsg = mrg
+            ? L(` 같은 학생의 미확정 중복 신청 ${mrg}건도 함께 정리했습니다.`, ` ${mrg} unconfirmed duplicate request${mrg > 1 ? 's' : ''} for this student ${mrg > 1 ? 'were' : 'was'} cleaned up too.`)
+            : '';
+          toast((res.already
             ? L('이미 확정된 레벨테스트입니다. 메일은 다시 보내지 않았습니다.', 'This level test was already confirmed — no second email was sent.')
             : (mail.sent
               ? L('확정했습니다. 학생에게 확정 안내 메일도 보냈습니다.', 'Confirmed, and the student has been emailed.')
-              : L('확정했습니다. (학생 이메일이 없어 안내 메일은 못 보냈습니다)', 'Confirmed — no student email, so no notice was sent.')), 'ok');
+              : L('확정했습니다. (학생 이메일이 없어 안내 메일은 못 보냈습니다)', 'Confirmed — no student email, so no notice was sent.'))) + dupMsg, 'ok');
           const st = await liveCall('teacherStatus', { login: liveCache.cred.login, pin: liveCache.cred.pin }).catch(() => null);
           if (st && st.ok) {
             liveCache.me = { teacher: st.teacher, bookings: st.bookings || [], levelTests: st.levelTests || [], pending: !!st.pending };
@@ -11412,14 +11417,18 @@
         <div class="panel-head"><div><h2>무료 레벨테스트 · 자동 매칭</h2><p>레벨테스트도 같은 규칙으로 대기 강사에게 배정됩니다.</p></div></div>
         <div class="panel-pad" style="padding-top:12px">
           ${tests.length ? tests.map(l => `
-            <div class="live-row" style="grid-template-columns:1.5fr 1fr 1fr auto" data-test-row="${esc(l.testId)}">
+            <div class="live-row" style="grid-template-columns:1.5fr 1fr 1fr auto${l.status === 'merged' || l.status === 'cancelled' ? ';opacity:.55' : ''}" data-test-row="${esc(l.testId)}">
               <div><b>${esc(l.name)}</b> <span class="sub">📞 ${esc(l.contact)}</span>
                 <button type="button" class="btn btn-line btn-sm" data-copy-text="${esc(l.contact)}">📋</button>
                 <span class="sub">✉️ ${esc(l.email || L('없음', 'none'))}</span>
                 ${l.email ? `<button type="button" class="btn btn-line btn-sm" data-copy-text="${esc(l.email)}">📋</button>` : ''}
                 <span class="sub" style="display:block">${esc(l.program || '')}${l.reportSentAt ? ' · 📄 ' + L('결과지 전송', 'result sent') : ''}</span>
                 ${((l.prefDays || []).length || l.prefTime || l.prefStart || (l.confirmedDays || []).length || l.confirmedTime) ? `<span class="sub" style="display:block;color:#41506b">${[((l.prefDays || []).length || l.prefTime) ? `${L('희망 정규 수업', 'Wanted regular')} <b>${esc(regularWhen(l.prefDays, l.prefTime))}</b>` : '', l.prefStart ? `${L('희망 수업 시작일', 'start')} <b>${fmtDate(l.prefStart)}</b>` : '', ((l.confirmedDays || []).length || l.confirmedTime) ? `✅ ${L('확정 희망 시간', 'confirmed')} <b>${esc(regularWhen(l.confirmedDays, l.confirmedTime))}</b>` : ''].filter(Boolean).join(' · ')}</span>` : ''}</div>
-              <div>${l.status === 'waiting' ? '<span class="badge badge-yellow">매칭 대기</span>' : `<span class="badge badge-mint">${esc(l.matchedTeacherName)}</span>`}<span class="sub" style="display:block">${esc(l.confirmedSlot || l.preferredTime || '')} (KST)${l.confirmedSlot ? ' · ✅ ' + L('강사 확정', 'confirmed') : ''}</span></div>
+              <div>${l.status === 'merged'
+                  ? `<span class="badge badge-gray">${L('정리됨 · 중복', 'Cleaned up · duplicate')}</span>`
+                  : (l.status === 'cancelled'
+                    ? `<span class="badge badge-gray">${L('취소', 'Cancelled')}</span>`
+                    : (l.status === 'waiting' ? '<span class="badge badge-yellow">매칭 대기</span>' : `<span class="badge badge-mint">${esc(l.matchedTeacherName)}</span>`))}<span class="sub" style="display:block">${esc(l.confirmedSlot || l.preferredTime || '')} (KST)${l.confirmedSlot ? ' · ✅ ' + L('강사 확정', 'confirmed') : ''}</span></div>
               <div class="sub">${esc(l.note || '')}</div>
               <div style="display:flex;gap:6px;flex-wrap:wrap">
                 <select data-live-assign="${esc(l.testId)}" data-kind="leveltest" style="font-size:12.5px;padding:6px">
