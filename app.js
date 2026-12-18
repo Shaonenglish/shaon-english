@@ -6692,12 +6692,59 @@
     });
   }
 
+  /* ------------------------------------------------------------------ */
+  /* 서버(Bookings 시트)에 저장된 정규 수업 — 📅 Today 가 함께 읽습니다.  */
+  /*   2026-12-18 대표님 지시: 이 브라우저에 저장된 예약(state.bookings)만  */
+  /*   읽던 때는 강사가 서버에서 실제로 배정받은 유료 정규 수업이 Today 에  */
+  /*   뜨지 않았습니다. 서버 예약은 ‘매주 같은 요일·시간’으로 반복되므로   */
+  /*   오늘·앞으로 7일 날짜를 계산해 수업 줄로 바꿉니다.                    */
+  /* ------------------------------------------------------------------ */
+  /* 예약의 요일 — ‘화’(요일 한 글자) 또는 0~6 숫자(일=0) */
+  function liveLessonWeekday(b) {
+    const s = String((b && b.days) || '').trim();
+    if (!s) return -1;
+    const i = DAYS.indexOf(s.charAt(0));
+    if (i >= 0) return i;
+    return /^\d$/.test(s.charAt(0)) ? Number(s.charAt(0)) : -1;
+  }
+  /* 이 예약의 ‘다음 수업 날짜’ — 신청 시각보다 앞선 날짜는 건너뛰고 다음 주 같은 요일로 봅니다. */
+  function liveLessonNextDate(b) {
+    const wd = liveLessonWeekday(b);
+    if (wd < 0) return '';
+    const base = parseDate(todayISO());
+    let out = iso(addDays(base, (wd - base.getDay() + 7) % 7));
+    const time = /^\d{2}:\d{2}$/.test(String((b && b.time) || '')) ? String(b.time) : '';
+    const made = kstStampOf((b && (b.matchedAt || b.createdAt)) || '');
+    if (made && time && `${out}T${time}` < made) out = iso(addDays(parseDate(out), 7));
+    return out;
+  }
+  /* 오늘~7일 안에 오는 서버 정규 수업만 — [{ b, date }] */
+  function liveTeacherLessons(t) {
+    const me = liveMe();
+    if (!me || !me.bookings) return [];
+    const today = todayISO();
+    const weekEnd = iso(addDays(new Date(), 7));
+    /* 이 브라우저에 저장된 예약이 이미 그 수업을 그리고 있으면 두 번 보이지 않게 건너뜁니다. */
+    const mine = {};
+    teacherBookingsOf(t).forEach(b => {
+      const e = state.enrollments.find(x => x.id === b.enrollmentId);
+      if (e && e.live && e.live.bookingId) mine[String(e.live.bookingId)] = 1;
+    });
+    return me.bookings
+      .filter(b => b && b.bookingId && !looksLikeTestStudent(b.studentName) && !mine[String(b.bookingId)])
+      .map(b => ({ b, date: liveLessonNextDate(b) }))
+      .filter(x => x.date && x.date >= today && x.date <= weekEnd);
+  }
+
   function teacherTodayTab(t) {
     const enr = teacherEnrollments(t);
     const booked = teacherBookingsOf(t).filter(b => b.status === 'booked');
+    const liveLessons = liveTeacherLessons(t);
     const todayList = booked.filter(b => b.date === todayISO()).sort((a, b) => a.time.localeCompare(b.time));
+    const liveToday = liveLessons.filter(x => x.date === todayISO());
     const weekEnd = iso(addDays(new Date(), 7));
     const weekList = booked.filter(b => b.date > todayISO() && b.date <= weekEnd);
+    const liveWeek = liveLessons.filter(x => x.date > todayISO() && x.date <= weekEnd);
     const upcoming = booked.filter(b => b.date > todayISO()).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)).slice(0, 6);
     /* 지난 2주 수업 — 피드백을 작성·수정하는 자리입니다. */
     const pastFrom = iso(addDays(new Date(), -14));
@@ -6727,6 +6774,26 @@
             : '<span class="badge badge-mint">' + T('statusBooked') + '</span>'}
         </div>`;
     };
+    /* 서버 예약 한 줄 — 날짜가 붙은 정규 수업. 수업방 입장은 서버 예약 번호로 엽니다. */
+    const liveRow = x => {
+      const b = x.b;
+      return `
+        <div class="tp-lesson">
+          <div class="tpl-time"><strong>${fmtTimeLang(b.time)}</strong><span>${Number(b.duration) || 30}min</span></div>
+          <div class="tpl-main">
+            <strong>${esc(b.studentName)}</strong>
+            <span>${esc(b.subject || b.program || '')} · ${fmtDateLang(x.date)}</span>
+          </div>
+          <span class="badge ${b.status === 'confirmed' ? 'badge-mint' : 'badge-blue'}">${b.status === 'confirmed' ? L('확정', 'Confirmed') : L('자동 배정', 'Auto-matched')}</span>
+          <button class="btn btn-primary btn-sm" data-live-join="${esc(b.bookingId)}">🎥 ${L('수업방 입장', 'Join classroom')}</button>
+        </div>`;
+    };
+    /* 오늘 · 다가오는 수업 — 이 브라우저 예약과 서버 예약을 시간 순으로 합칩니다. */
+    const merged = (list, live) => list.map(b => ({ key: String(b.time || ''), html: row(b) }))
+      .concat(live.map(x => ({ key: String((x.b && x.b.time) || ''), html: liveRow(x) })))
+      .sort((a, b) => a.key.localeCompare(b.key));
+    const todayRows = merged(todayList, liveToday);
+    const upcomingRows = merged(upcoming, liveWeek).slice(0, 6);
     const pastRow = b => {
       const e = state.enrollments.find(x => x.id === b.enrollmentId) || { student: { name: '?' } };
       return `
@@ -6744,8 +6811,8 @@
 
     return `
       <div class="tp-kpis">
-        <div class="tp-kpi"><span>${T('todayStat')}</span><strong>${todayList.length}<small>${classSuffix(todayList.length)}</small></strong></div>
-        <div class="tp-kpi"><span>${T('weekStat')}</span><strong>${weekList.length}<small>${classSuffix(weekList.length)}</small></strong></div>
+        <div class="tp-kpi"><span>${T('todayStat')}</span><strong>${todayRows.length}<small>${classSuffix(todayRows.length)}</small></strong></div>
+        <div class="tp-kpi"><span>${T('weekStat')}</span><strong>${weekList.length + liveWeek.length}<small>${classSuffix(weekList.length + liveWeek.length)}</small></strong></div>
         <div class="tp-kpi"><span>${T('monthStat')}</span><strong>${money(monthPayout)}</strong></div>
         <div class="tp-kpi"><span>${T('couponStat')}</span><strong>${myCoupons}<small>${classSuffix(myCoupons)}</small></strong></div>
       </div>
@@ -6758,14 +6825,14 @@
       <div class="panel">
         <div class="panel-head"><div><h2>${T('todayClasses')}</h2><p>${T('cancelNote')}</p></div><span class="badge badge-gray">${fmtDateLang(todayISO())}</span></div>
         <div class="panel-pad" style="padding-top:14px">
-          ${todayList.length ? `<div class="tp-lessons">${todayList.map(row).join('')}</div>` : `<div class="empty"><span class="empty-ico">☀️</span>${T('noToday')}</div>`}
+          ${todayRows.length ? `<div class="tp-lessons">${todayRows.map(x => x.html).join('')}</div>` : `<div class="empty"><span class="empty-ico">☀️</span>${T('noToday')}</div>`}
         </div>
       </div>
 
       <div class="panel">
         <div class="panel-head"><div><h2>${T('upcoming')}</h2><p>${T('upcomingNote')}</p></div></div>
         <div class="panel-pad" style="padding-top:14px">
-          ${upcoming.length ? `<div class="tp-lessons">${upcoming.map(row).join('')}</div>` : `<div class="empty"><span class="empty-ico">📅</span>${T('noUpcoming')}</div>`}
+          ${upcomingRows.length ? `<div class="tp-lessons">${upcomingRows.map(x => x.html).join('')}</div>` : `<div class="empty"><span class="empty-ico">📅</span>${T('noUpcoming')}</div>`}
         </div>
       </div>
 
