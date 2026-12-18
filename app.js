@@ -120,6 +120,7 @@
     if (route === 'admin') return L('관리자', 'Admin') + ' | ' + b;
     if (route === 'teacher') return L('강사 포털', 'Teacher Portal') + ' | ' + b;
     if (route === 'posttest') return L('인터뷰 후 수강신청', 'Enrol after interview') + ' | ' + b;
+    if (route === 'library') return L('학생 자료실', 'Student Library') + ' | ' + b;
     return isEn()
       ? `${CFG.brand.en} | 1:1 Korean & English online classes`
       : `${CFG.brand.ko} | 원어민 1:1 화상영어`;
@@ -2031,6 +2032,9 @@
       } else if (route === 'posttest') {
         $('#view-posttest').hidden = false;
         renderPostTest();
+      } else if (route === 'library') {
+        $('#view-library').hidden = false;
+        renderLibrary();
       } else {
         $('#view-home').hidden = false;
         renderHome();
@@ -3433,6 +3437,8 @@
           setSession({ role: 'student', enrollmentId: found.id });
           closeModal();
           toast(L(`${found.student.name} 님, 반갑습니다.`, `Welcome, ${found.student.name}.`), 'ok');
+          /* 학생 자료실에서 로그인했다면 그 자리에서 열린 목록으로 돌아갑니다. */
+          if (currentRoute() === 'library') { router(); return; }
           location.hash = '#/mypage';
           if (currentRoute() === 'mypage') router();
         });
@@ -7956,7 +7962,7 @@
           </div>
           <div class="tp-mat-card">
             <b>📘 ${L('교재별 가이드', 'Book guides')}</b>
-            <span>${L('와우파닉스 · 안녕, 한글! 교재별 수업가이드', 'Teaching guides for Wow! Phonics and Annyeong, Hangeul!')}</span>
+            <span>${L('와우파닉스 · 안녕, 한글! · 샤온 리딩 교재별 수업가이드', 'Teaching guides for Wow! Phonics, Annyeong Hangeul! and Shaon Reading')}</span>
             <button type="button" class="btn btn-line btn-sm" data-ttab-go="books">📚 ${L('수업 교재에서 보기', 'Open in Class textbooks')}</button>
           </div>
           <div class="tp-mat-card">
@@ -7968,8 +7974,262 @@
             <span>${L('아래에서 학생별로 올리면 학생 ‘내 강의실’에서 내려받기·인쇄합니다. PDF는 📖 판서 뷰어로 열어 수업합니다.', 'Upload below for a student — they download or print it in My Classroom. PDFs open in the 📖 annotation viewer.')}</span>
           </div>
         </div>
+        ${teacherLibraryHTML()}
         ${teacherSharedGuidesHTML()}
         <p class="note-line">${L('자사 교재(와우파닉스 · 안녕, 한글!)는 📚 수업 교재에서 화면 열람 전용으로 열립니다. 강사님이 올린 PDF는 강사님 원본이라 판서·내려받기·인쇄가 모두 열려 있습니다.', 'Our own textbooks stay view-only in Class textbooks. A PDF you upload is yours, so annotating, downloading and printing are all open.')}</p>
+      </div>`;
+  }
+
+  /* ================================================================== */
+  /* 📚 공용 자료실 — 『샤온 리딩』 1~4단계 · 1·2단계 보충 교재 · 프리토킹 토픽 카드 */
+  /*   · 강사룸(📁 수업 자료)의 강사용 목록과 홈페이지 공개 ‘학생 자료실’(#/library)이 */
+  /*     같은 데이터를 씁니다.                                                    */
+  /*   · PDF 는 공용 드라이브(4tutors2@gmail.com)의 인쇄용 완성본(링크 있는 사용자 보기), */
+  /*     음원은 maeumtodak GitHub Pages 의 QR 웹페이지(reading/{권}/)입니다.          */
+  /*   · 목록은 누구나 보고, 로그인한 수강생·강사·관리자만 실제 링크가 열립니다.       */
+  /* ================================================================== */
+  const driveViewHref = id => `https://drive.google.com/file/d/${id}/view`;
+  const driveDownloadHref = id => `https://drive.google.com/uc?export=download&id=${id}`;
+  const audioHref = vol => `https://shaonenglish.github.io/maeumtodak/reading/${vol}/`;
+
+  const LIBRARY_LEVELS = [
+    { level: 1, ko: '샤온 리딩 1단계', en: 'Shaon Reading Level 1',
+      descKo: '파닉스 직후 ~ 초등 2·3학년 · 지문 35~55단어 · AR 1.0~1.6 · 권마다 12유닛',
+      descEn: 'Right after phonics – Grades 2–3 · 35–55-word passages · AR 1.0–1.6 · 12 units per book' },
+    { level: 2, ko: '샤온 리딩 2단계', en: 'Shaon Reading Level 2',
+      descKo: '초등 3~5학년 · 지문 65~100단어 · AR 1.6~2.5 · 권마다 12유닛',
+      descEn: 'Grades 3–5 · 65–100-word passages · AR 1.6–2.5 · 12 units per book' },
+    { level: 3, ko: '샤온 리딩 3단계', en: 'Shaon Reading Level 3',
+      descKo: '초등 고학년 ~ 중학생 · 지문 110~150단어 · AR 3.0~3.9 · 권마다 12유닛',
+      descEn: 'Upper elementary – middle school · 110–150-word passages · AR 3.0–3.9 · 12 units per book' },
+    { level: 4, ko: '샤온 리딩 4단계', en: 'Shaon Reading Level 4',
+      descKo: '중학생 ~ 성인 · 지문 160~210단어 · AR 3.6~5.4 · 권마다 12유닛',
+      descEn: 'Middle school – adult · 160–210-word passages · AR 3.6–5.4 · 12 units per book' }
+  ];
+
+  const LIBRARY_READING = [
+    { id: 'sr-1-1', level: 1, vol: '1-1', title: '샤온 리딩 1-1', titleEn: 'Shaon Reading 1-1', sub: '파닉스를 읽기로', subEn: 'From phonics to reading', meta: '지문 35~45단어 · AR 1.0~1.2', metaEn: '35–45-word passages · AR 1.0–1.2', driveId: '1uTZB7Ks-du4y03jJSOCNhwnwm4CRrIC1' },
+    { id: 'sr-1-2', level: 1, vol: '1-2', title: '샤온 리딩 1-2', titleEn: 'Shaon Reading 1-2', sub: '짧은 글에서 정보 찾기', subEn: 'Finding information in short texts', meta: '지문 40~50단어 · AR 1.2~1.4', metaEn: '40–50-word passages · AR 1.2–1.4', driveId: '1SsSVIt7zItkD5Tolgcs2RQx_f1z41L94' },
+    { id: 'sr-1-3', level: 1, vol: '1-3', title: '샤온 리딩 1-3', titleEn: 'Shaon Reading 1-3', sub: '이유와 순서를 말한다', subEn: 'Explaining why and in what order', meta: '지문 45~55단어 · AR 1.4~1.6', metaEn: '45–55-word passages · AR 1.4–1.6', driveId: '181XlLD5w_er7-YNGryxRN2_q5thfK1Nr' },
+    { id: 'sr-2-1', level: 2, vol: '2-1', title: '샤온 리딩 2-1', titleEn: 'Shaon Reading 2-1', sub: '지난 일을 읽는다', subEn: 'Reading about the past', meta: '지문 65~75단어 · AR 1.6~1.9', metaEn: '65–75-word passages · AR 1.6–1.9', driveId: '1pujPh8b5aQd82aH7hVY1fSIGn4zO6bbj' },
+    { id: 'sr-2-2', level: 2, vol: '2-2', title: '샤온 리딩 2-2', titleEn: 'Shaon Reading 2-2', sub: '둘을 비교하고 이유를 붙인다', subEn: 'Comparing two things and giving reasons', meta: '지문 75~90단어 · AR 1.9~2.2', metaEn: '75–90-word passages · AR 1.9–2.2', driveId: '1fp1Bt3Vg6Z685bj6yjYS6NmZEBDh5hKI' },
+    { id: 'sr-2-3', level: 2, vol: '2-3', title: '샤온 리딩 2-3', titleEn: 'Shaon Reading 2-3', sub: '짧은 문단을 스스로 정리한다', subEn: 'Summarising a short paragraph on your own', meta: '지문 85~100단어 · AR 2.2~2.5', metaEn: '85–100-word passages · AR 2.2–2.5', driveId: '1Gmmf6VNHczF5DrHZIatZn7QioK9TY1J_' },
+    { id: 'sr-3-1', level: 3, vol: '3-1', title: '샤온 리딩 3-1', titleEn: 'Shaon Reading 3-1', sub: '중심 생각을 찾아 읽는다', subEn: 'Finding the main idea', meta: '지문 110~125단어 · AR 3.0~3.2', metaEn: '110–125-word passages · AR 3.0–3.2', driveId: '11y3oSaQFUWRn8S5FRI0aDv_Glmcb2AOA' },
+    { id: 'sr-3-2', level: 3, vol: '3-2', title: '샤온 리딩 3-2', titleEn: 'Shaon Reading 3-2', sub: '근거를 찾아 추론한다', subEn: 'Finding evidence to infer', meta: '지문 120~135단어 · AR 3.2~3.5', metaEn: '120–135-word passages · AR 3.2–3.5', driveId: '1UTjj89U7LrUoJKLoGvDIRaDxQEni_C01' },
+    { id: 'sr-3-3', level: 3, vol: '3-3', title: '샤온 리딩 3-3', titleEn: 'Shaon Reading 3-3', sub: '글쓴이의 생각을 읽는다', subEn: 'Reading the writer’s thoughts', meta: '지문 130~150단어 · AR 3.5~3.9', metaEn: '130–150-word passages · AR 3.5–3.9', driveId: '15xkXuXENFDRbp1CPXd4uAeBlJfgryXlg' },
+    { id: 'sr-4-1', level: 4, vol: '4-1', title: '샤온 리딩 4-1', titleEn: 'Shaon Reading 4-1', sub: '사실과 생각을 가려 읽는다', subEn: 'Telling fact from opinion', meta: '지문 160~210단어 · AR 3.6~4.2', metaEn: '160–210-word passages · AR 3.6–4.2', driveId: '14mBiWTuYB2HeryVdk5ljKwNBWtA7WFu5' },
+    { id: 'sr-4-2', level: 4, vol: '4-2', title: '샤온 리딩 4-2', titleEn: 'Shaon Reading 4-2', sub: '글의 구조를 따라가며 읽는다', subEn: 'Following the structure of a text', meta: '지문 160~210단어 · AR 4.2~4.8', metaEn: '160–210-word passages · AR 4.2–4.8', driveId: '1ZjDx1xPFQMMmBAsthwfHqPlesc99piNU' },
+    { id: 'sr-4-3', level: 4, vol: '4-3', title: '샤온 리딩 4-3', titleEn: 'Shaon Reading 4-3', sub: '필자의 의도와 관점을 읽는다', subEn: 'Reading the writer’s purpose and point of view', meta: '지문 190~210단어 · AR 4.8~5.4', metaEn: '190–210-word passages · AR 4.8–5.4', driveId: '14Jxfmy0-HxzcxsetArpWv-bPdufOYYQq' }
+  ];
+
+  const LIBRARY_SUPPLEMENTS = [
+    { id: 'sr-guide-12', icon: '📘', badge: { ko: '티칭 가이드', en: 'Teaching guide' }, tone: 'badge-mint',
+      title: { ko: '샤온 리딩 1·2단계 60분 티칭가이드', en: 'Shaon Reading Levels 1–2 — 60-minute teaching guide' },
+      desc: { ko: '6권 공통 교사용 지침서 · 60분 표준 타임라인(6단계) · 6권 × 12유닛 지도 포인트·발음·흔한 오답·확장 질문 (26쪽)',
+        en: 'Teacher guide for all six books · 60-minute timeline · guidance, pronunciation and extension questions for 72 units (26 pages)' },
+      pages: 26, driveId: '1_XoIHeZWOcNwsDd5_stWX55M7i_FUK20' },
+    { id: 'sr-ws-1', icon: '✏️', badge: { ko: '추가 워크시트', en: 'Extra worksheets' }, tone: 'badge-blue',
+      title: { ko: '샤온 리딩 1단계 추가 워크시트', en: 'Shaon Reading Level 1 — Extra worksheets' },
+      desc: { ko: '1-1~1-3 · 9세트(Set A·B·C × 3권) × 30문항 — 스펠링·같은 뜻·빈칸·문장 배열·한 줄 문해력·말하기 + 정답 (25쪽)',
+        en: 'Books 1-1 to 1-3 · 9 sets × 30 items — spelling, meaning, context blanks, sentence order, one-line literacy, speaking + answer key (25 pages)' },
+      pages: 25, driveId: '1LqcGuzHwrgXfUq3dH-RvfvjUj9AzFyMd' },
+    { id: 'sr-ws-2', icon: '✏️', badge: { ko: '추가 워크시트', en: 'Extra worksheets' }, tone: 'badge-blue',
+      title: { ko: '샤온 리딩 2단계 추가 워크시트', en: 'Shaon Reading Level 2 — Extra worksheets' },
+      desc: { ko: '2-1~2-3 · 9세트(Set A·B·C × 3권) × 30문항 — 스펠링·같은 뜻·빈칸·문장 배열·한 줄 문해력·말하기 + 정답 (25쪽)',
+        en: 'Books 2-1 to 2-3 · 9 sets × 30 items — spelling, meaning, context blanks, sentence order, one-line literacy, speaking + answer key (25 pages)' },
+      pages: 25, driveId: '1RRnN2Q4ahmwC2aSCSypyuXlfr_UT3rMt' },
+    { id: 'sr-ft-1', icon: '🏁', badge: { ko: 'Final Test', en: 'Final Test' }, tone: 'badge-blue',
+      title: { ko: '샤온 리딩 1단계 Final Test', en: 'Shaon Reading Level 1 — Final Test' },
+      desc: { ko: '1-1~1-3 수료용 시험 · 어휘 20 · 음운/어법 10 · 새 지문 독해 24 · 한 줄 문해력 16 · 1:1 구술 30 = 100점 + TEACHER’S KEY·루브릭 (24쪽)',
+        en: 'Completion tests for 1-1 to 1-3 · vocabulary 20 · phonics/grammar 10 · new-passage reading 24 · one-line literacy 16 · 1:1 oral 30 = 100 + teacher’s key and rubric (24 pages)' },
+      pages: 24, driveId: '1_ZIfzWqHLHRD2-jbMpDUEpoP7J6cHlbo' },
+    { id: 'sr-ft-2', icon: '🏁', badge: { ko: 'Final Test', en: 'Final Test' }, tone: 'badge-blue',
+      title: { ko: '샤온 리딩 2단계 Final Test', en: 'Shaon Reading Level 2 — Final Test' },
+      desc: { ko: '2-1~2-3 수료용 시험 · 어휘 20 · 음운/어법 10 · 새 지문 독해 24 · 한 줄 문해력 16 · 1:1 구술 30 = 100점 + TEACHER’S KEY·루브릭 (24쪽)',
+        en: 'Completion tests for 2-1 to 2-3 · vocabulary 20 · phonics/grammar 10 · new-passage reading 24 · one-line literacy 16 · 1:1 oral 30 = 100 + teacher’s key and rubric (24 pages)' },
+      pages: 24, driveId: '1aLW_GCdx9ovKuKnauW9vZMyiVMDtdSYy' }
+  ];
+
+  const LIBRARY_FREETALKING = {
+    id: 'ft-topic-30', icon: '🗣️', badge: { ko: '프리토킹', en: 'Free talking' }, tone: 'badge-mint',
+    title: { ko: '샤온잉글리쉬 프리토킹 토픽 카드 30선', en: 'ShaOn English — 30 Free-Talking Topic Cards' },
+    desc: { ko: '일상회화 10 · 여행영어 10 · 비즈니스 10 · 카드마다 Warm-up 2 · Useful Expressions 5 · Role-Play · Discussion 4 · Teacher’s Feedback (34쪽)',
+      en: 'Daily life 10 · Travel 10 · Work & business 10 · each card: Warm-up 2, Useful Expressions 5, Role-Play, Discussion 4, Teacher’s Feedback (34 pages)' },
+    pages: 34, driveId: '1M67pT7pRK0gDFbJw4qNIb3y0r1TNSe2o' };
+
+  /* 자료실 링크를 실제로 열 수 있는 상태인가 — 로그인한 수강생·강사·관리자만. */
+  function libraryAccessOK() {
+    return !!(session && (session.role === 'student' || session.role === 'teacher' || session.role === 'admin'));
+  }
+  function libraryViewerLabel() {
+    if (!session) return '';
+    if (session.role === 'student') { const e = currentEnrollment(); return e && e.student ? String(e.student.name || '') : ''; }
+    if (session.role === 'teacher') { const t = currentTeacher(); return t && t.name ? (isEn() ? (t.name.en || t.name.ko || '') : (t.name.ko || t.name.en || '')) : ''; }
+    if (session.role === 'admin') return L('관리자', 'Admin');
+    return '';
+  }
+  /* 비로그인 방문자가 자료를 누르면 뜨는 ‘수강생 전용’ 안내 — 실제 드라이브 링크는 열지 않습니다. */
+  function openLibraryLocked(itemName) {
+    openModal(`
+      <button class="modal-x" data-close aria-label="${L('닫기', 'Close')}">✕</button>
+      <div class="lib-lock-modal">
+        <div class="done-ico" style="background:var(--brand-soft);color:var(--brand);margin:0 auto 14px">🔒</div>
+        <h2 style="text-align:center">${L('수강생 전용 자료입니다', 'For enrolled students only')}</h2>
+        <p class="modal-sub" style="text-align:center">${L('무료 레벨테스트 및 수강 신청 후 이용하실 수 있습니다.', 'Please take the free level test and enrol to open this material.')}</p>
+        ${itemName ? `<p class="lib-lock-item">📘 ${esc(itemName)}</p>` : ''}
+        <div class="lib-lock-btns">
+          <button type="button" class="btn btn-primary" data-action="leveltest">🎓 ${L('무료 레벨테스트 신청', 'Book a free level test')}</button>
+          <a class="btn btn-line" href="#/apply" data-close>✍️ ${L('수강 신청', 'Enrol now')}</a>
+          <button type="button" class="btn btn-line" data-action="login">🔑 ${L('이미 수강생이신가요? 로그인', 'Already enrolled? Log in')}</button>
+        </div>
+        <p class="note-line" style="text-align:center;margin-top:12px">${L('강사님은 강사 포털 → 📁 수업 자료에서도 같은 자료를 여실 수 있습니다.', 'Teachers can also open these materials in Teacher Portal → 📁 Teaching materials.')}</p>
+      </div>`, { center: true });
+  }
+
+  /* 강사룸 📁 수업 자료 — 샤온 리딩 1~4단계 · 보충 교재 · 프리토킹 토픽 카드 (강사는 바로 열람) */
+  function teacherLibraryHTML() {
+    const txt = o => (isEn() ? (o.en || o.ko) : o.ko);
+    const pdfBtn = id => `<a class="btn btn-primary btn-sm" href="${esc(driveViewHref(id))}" target="_blank" rel="noopener">📄 ${L('PDF 열기', 'Open PDF')}</a>`;
+    const dlBtn = id => `<a class="btn btn-line btn-sm" href="${esc(driveDownloadHref(id))}" target="_blank" rel="noopener">⬇ ${L('다운로드', 'Download')}</a>`;
+    const rows = LIBRARY_READING.map(v => `<li class="file-item file-pdf" data-lib-row="${v.id}">
+      <span class="fi-ico">📘</span>
+      <span class="fi-main"><b>${esc(isEn() ? `${v.titleEn} — ${v.subEn}` : `${v.title} — ${v.sub}`)}</b>
+        <span class="fi-sub"><span class="badge badge-mint">Level ${v.level}</span> ${esc(isEn() ? v.metaEn : v.meta)} · ${L('인쇄용 PDF 74쪽', 'print PDF · 74 pages')}</span></span>
+      ${pdfBtn(v.driveId)}
+      <a class="btn btn-line btn-sm" href="${esc(audioHref(v.vol))}" target="_blank" rel="noopener">🎧 ${L('원어민 음성', 'Native audio')}</a>
+      ${dlBtn(v.driveId)}
+    </li>`).join('');
+    const supps = LIBRARY_SUPPLEMENTS.concat([LIBRARY_FREETALKING]).map(s => `<li class="file-item file-pdf" data-lib-row="${s.id}">
+      <span class="fi-ico">${s.icon}</span>
+      <span class="fi-main"><b>${esc(txt(s.title))}</b>
+        <span class="fi-sub"><span class="badge ${s.tone}">${esc(txt(s.badge))}</span> ${esc(txt(s.desc))}</span></span>
+      ${pdfBtn(s.driveId)}
+      ${dlBtn(s.driveId)}
+    </li>`).join('');
+    return `
+        <div class="tp-guide-block tp-lib-block">
+          <div class="tp-guide-head">
+            <b>📚 ${L('샤온 리딩 시리즈 · 프리토킹 토픽 카드 (최신 교재)', 'Shaon Reading series · Free-talking topic cards (latest)')}</b>
+            <span>${L('모든 강사가 함께 쓰는 최신 교재입니다. 교재 PDF는 공용 드라이브에서 열리고, 🎧 원어민 음성은 QR 음원 웹페이지로 열립니다. 학생에게는 같은 목록이 홈페이지 ‘학생 자료실’에 보입니다.', 'The latest books for every teacher. PDFs open in the shared Drive and 🎧 audio opens the QR audio page. Students see the same list in the public Student Library.')}</span>
+          </div>
+          <div class="tp-lib-sub"><b>📖 ${L('『샤온 리딩』 1~4단계 · 전 12권', 'Shaon Reading · Levels 1–4 · 12 books')}</b></div>
+          <ul class="file-list">${rows}</ul>
+          <div class="tp-lib-sub"><b>📝 ${L('1·2단계 보충 교재 · 프리토킹 토픽 카드 30선', 'Levels 1–2 supplements · 30 free-talking topic cards')}</b></div>
+          <ul class="file-list">${supps}</ul>
+        </div>`;
+  }
+
+  /* 홈페이지 공개 ‘학생 자료실’ (#/library) — 목록은 누구나, 열람은 로그인한 수강생·강사만. */
+  function renderLibrary() {
+    const view = $('#view-library');
+    if (!view) return;
+    const open = libraryAccessOK();
+    const viewer = libraryViewerLabel();
+    const txt = o => (isEn() ? (o.en || o.ko) : o.ko);
+
+    const statusHTML = open
+      ? `<div class="lib-lockbar is-open" role="note">
+          <span class="lib-lockico" aria-hidden="true">🔓</span>
+          <div><b>${esc(viewer ? L(`${viewer}님, 로그인 중입니다.`, `${viewer}, you are signed in.`) : L('로그인 중입니다.', 'You are signed in.'))}</b>
+          <span>${L('아래 자료를 누르면 새 창에서 바로 열람·다운로드됩니다.', 'Tap a material below to open or download it in a new tab.')}</span></div>
+        </div>`
+      : `<div class="lib-lockbar is-locked" role="note">
+          <span class="lib-lockico" aria-hidden="true">🔒</span>
+          <div><b>${L('지금은 목록만 보실 수 있습니다.', 'You can browse the list only for now.')}</b>
+          <span>${L('자료를 누르면 ‘수강생 전용 자료’ 안내가 뜹니다. 무료 레벨테스트와 수강 신청 후 로그인하시면 교재 PDF와 원어민 음성을 바로 이용하실 수 있습니다.', 'Tap any item and you will see the “for enrolled students” notice. After your free level test and enrolment, sign in to open the PDFs and native audio.')}</span>
+          <div class="lib-lock-actions">
+            <button type="button" class="btn btn-primary btn-sm" data-action="leveltest">🎓 ${L('무료 레벨테스트 신청', 'Book a free level test')}</button>
+            <a class="btn btn-line btn-sm" href="#/apply">✍️ ${L('수강 신청', 'Enrol')}</a>
+            <button type="button" class="btn btn-line btn-sm" data-action="login">🔑 ${L('수강생 로그인', 'Student log in')}</button>
+          </div>
+        </div></div>`;
+
+    const volCard = v => {
+      const title = isEn() ? `${v.titleEn} — ${v.subEn}` : `${v.title} — ${v.sub}`;
+      const acts = open
+        ? `<a class="btn btn-primary btn-sm" href="${esc(driveViewHref(v.driveId))}" target="_blank" rel="noopener">📄 ${L('교재 PDF', 'Textbook PDF')}</a>
+           <a class="btn btn-line btn-sm" href="${esc(audioHref(v.vol))}" target="_blank" rel="noopener">🎧 ${L('원어민 음성', 'Native audio')}</a>`
+        : `<button type="button" class="btn btn-primary btn-sm" data-lib-locked="1" data-lib-item="${esc(title)}">📄 ${L('교재 PDF', 'Textbook PDF')}</button>
+           <button type="button" class="btn btn-line btn-sm" data-lib-locked="1" data-lib-item="${esc(title)}">🎧 ${L('원어민 음성', 'Native audio')}</button>`;
+      return `<article class="lib-card${open ? '' : ' is-locked'}" data-lib-card="${v.id}"${open ? '' : ` data-lib-locked="1" data-lib-item="${esc(title)}"`}>
+        <div class="lib-card-top"><span class="lib-vol">${esc(v.vol)}</span><span class="badge badge-mint">Level ${v.level}</span></div>
+        <h3>${esc(isEn() ? v.titleEn : v.title)}</h3>
+        <p class="lib-sub">${esc(isEn() ? v.subEn : v.sub)}</p>
+        <p class="lib-meta">${esc(isEn() ? v.metaEn : v.meta)}</p>
+        <div class="lib-actions">${acts}</div>
+      </article>`;
+    };
+
+    const levelsHTML = LIBRARY_LEVELS.map(lv => {
+      const vols = LIBRARY_READING.filter(v => v.level === lv.level);
+      return `<div class="lib-level">
+        <div class="lib-level-head">
+          <span class="lib-level-badge">Level ${lv.level}</span>
+          <div><h3>${esc(isEn() ? lv.en : lv.ko)}</h3><p>${esc(isEn() ? lv.descEn : lv.descKo)}</p></div>
+        </div>
+        <div class="lib-grid">${vols.map(volCard).join('')}</div>
+      </div>`;
+    }).join('');
+
+    const suppRows = LIBRARY_SUPPLEMENTS.concat([LIBRARY_FREETALKING]).map(s => {
+      const title = txt(s.title);
+      const acts = open
+        ? `<a class="btn btn-primary btn-sm" href="${esc(driveViewHref(s.driveId))}" target="_blank" rel="noopener">📄 ${L('PDF 열기', 'Open PDF')}</a>
+           <a class="btn btn-line btn-sm" href="${esc(driveDownloadHref(s.driveId))}" target="_blank" rel="noopener">⬇ ${L('다운로드', 'Download')}</a>`
+        : `<button type="button" class="btn btn-primary btn-sm" data-lib-locked="1" data-lib-item="${esc(title)}">📄 ${L('PDF 열기', 'Open PDF')}</button>
+           <button type="button" class="btn btn-line btn-sm" data-lib-locked="1" data-lib-item="${esc(title)}">⬇ ${L('다운로드', 'Download')}</button>`;
+      return `<article class="lib-row${open ? '' : ' is-locked'}" data-lib-card="${s.id}"${open ? '' : ` data-lib-locked="1" data-lib-item="${esc(title)}"`}>
+        <span class="lib-row-ico" aria-hidden="true">${s.icon}</span>
+        <div class="lib-row-main">
+          <div class="lib-row-title"><b>${esc(title)}</b><span class="badge ${s.tone}">${esc(txt(s.badge))}</span></div>
+          <p class="lib-row-desc">${esc(txt(s.desc))}</p>
+        </div>
+        <div class="lib-actions">${acts}</div>
+      </article>`;
+    }).join('');
+
+    view.innerHTML = `
+      <div class="page lib-page">
+        <div class="wrap">
+          <header class="lib-hero">
+            <span class="eyebrow"><span class="pulse"></span>${L('STUDENT LIBRARY', 'STUDENT LIBRARY')}</span>
+            <h1>📚 ${L('학생 자료실', 'Student Library')}</h1>
+            <p class="lib-lead">${L('샤온잉글리쉬 수강생과 선생님이 함께 쓰는 교재와 보충 자료입니다. 자료 목록은 누구나 볼 수 있고, 교재 PDF·원어민 음성 열람은 수강생 전용입니다.', 'Books and supplements for ShaOn English students and teachers. Anyone can browse the list; the PDFs and native audio are for enrolled students.')}</p>
+            <div class="lib-stats">
+              <span><b>${LIBRARY_READING.length}</b> ${L('권 · 샤온 리딩 1~4단계', 'books · Shaon Reading Levels 1–4')}</span>
+              <span><b>${LIBRARY_SUPPLEMENTS.length}</b> ${L('종 · 1·2단계 보충 교재', 'supplements · Levels 1–2')}</span>
+              <span><b>30</b> ${L('주제 · 프리토킹 토픽 카드', 'topics · free-talking cards')}</span>
+            </div>
+            ${statusHTML}
+          </header>
+
+          <section class="lib-sec" id="lib-reading">
+            <div class="lib-sec-head">
+              <h2>📖 ${L('『샤온 리딩』 1~4단계', 'Shaon Reading · Levels 1–4')}</h2>
+              <p>${L('파닉스를 끝낸 학생을 위한 1:1 수업용 리딩 시리즈 · 전 12권 · 권마다 12유닛 · 원어민 음성 QR 웹페이지 수록', 'A 1:1 reading series for students who have finished phonics · 12 books · 12 units each · native audio QR web pages included')}</p>
+            </div>
+            ${levelsHTML}
+          </section>
+
+          <section class="lib-sec" id="lib-supplements">
+            <div class="lib-sec-head">
+              <h2>📝 ${L('보충 교재 · 프리토킹 토픽 카드', 'Supplements & free-talking topic cards')}</h2>
+              <p>${L('1·2단계 60분 티칭가이드 · 추가 워크시트 · Final Test 5종과 프리토킹 토픽 카드 30선(34쪽)입니다.', 'The Levels 1–2 60-minute teaching guide, extra worksheets and Final Tests (5 PDFs), plus the 34-page 30-topic free-talking card pack.')}</p>
+            </div>
+            <div class="lib-rows">${suppRows}</div>
+          </section>
+
+          ${open ? '' : `<div class="lib-cta">
+            <div>
+              <b>${L('자료를 열람하고 싶으신가요?', 'Would you like to open the materials?')}</b>
+              <p>${L('10~15분 무료 레벨테스트로 시작해 보세요. 수강 신청 후 로그인하면 모든 교재 PDF와 원어민 음성을 이용하실 수 있습니다.', 'Start with a free 10–15-minute level test. After enrolment and sign-in, every PDF and native audio track is available.')}</p>
+            </div>
+            <div class="lib-actions">
+              <button type="button" class="btn btn-primary" data-action="leveltest">🎓 ${L('무료 레벨테스트 신청', 'Book a free level test')}</button>
+              <a class="btn btn-line" href="#/apply">✍️ ${L('수강 신청', 'Enrol')}</a>
+            </div>
+          </div>`}
+        </div>
       </div>`;
   }
 
@@ -11997,6 +12257,9 @@
     $$('[data-book-buy]').forEach(el => { el.innerHTML = phonicsVolumeGridHTML(); });
 
     document.addEventListener('click', ev => {
+      /* 공개 ‘학생 자료실’ — 비로그인 방문자가 자료를 누르면 수강생 전용 안내만 띄웁니다(드라이브 링크는 열지 않음). */
+      const libLocked = ev.target.closest('[data-lib-locked]');
+      if (libLocked) { ev.preventDefault(); openLibraryLocked(libLocked.dataset.libItem || ''); return; }
       const scrollEl = ev.target.closest('[data-scroll]');
       if (scrollEl) { ev.preventDefault(); goScroll(scrollEl.dataset.scroll); return; }
       const actionEl = ev.target.closest('[data-action]');

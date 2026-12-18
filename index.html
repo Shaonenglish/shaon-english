@@ -22,7 +22,7 @@
   <meta name="twitter:image" content="https://shaonenglish.github.io/shaon-english/assets/og-shaon-2026-12.jpg" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23ff6a4d'/%3E%3Cpath d='M18 24h28a4 4 0 0 1 4 4v12a4 4 0 0 1-4 4H32l-8 7v-7h-6a4 4 0 0 1-4-4V28a4 4 0 0 1 4-4z' fill='white'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-  <link rel="stylesheet" href="styles.css?v=20261218c" />
+  <link rel="stylesheet" href="styles.css?v=20261219a" />
 
   <!-- 홈 화면 앱(PWA) -->
   <link rel="manifest" href="manifest.webmanifest" />
@@ -59,6 +59,7 @@
         <button class="nav-link" data-scroll="#plans" data-en="Plans &amp; pricing">수강권·요금</button>
         <button class="nav-link" data-scroll="#bookstore" data-en="Bookstore">온라인서점</button>
         <button class="nav-link" data-scroll="#process" data-en="How it works">수업 진행</button>
+        <a class="nav-link" href="#/library" id="nav-library" data-en="Library">📚 자료실</a>
         <button class="nav-link" data-scroll="#faq" data-en="FAQ">FAQ</button>
         <button class="nav-link" data-scroll="#qna" data-en="1:1 inquiry">1:1 문의</button>
         <a class="nav-link nav-hot" href="#/posttest" data-en="After your test">인터뷰 후 수강신청</a>
@@ -446,6 +447,20 @@
         </div>
       </section>
 
+      <!-- 학생 자료실 안내 (2026-12-19) — 목록은 누구나, 열람은 수강생 전용 -->
+      <section class="section section-soft" id="library-band">
+        <div class="wrap">
+          <div class="lib-band">
+            <div class="lib-band-copy">
+              <span class="sec-tag" data-en="Student library">📚 학생 자료실</span>
+              <h2 data-en="Shaon Reading Levels 1–4, worksheets, Final Tests and 30 free-talking topic cards">『샤온 리딩』 1~4단계 · 보충 교재 · 프리토킹 토픽 카드 30선</h2>
+              <p data-en="Anyone can browse the full list of 12 Shaon Reading books, five Levels 1–2 supplements and the 34-page free-talking card pack. Opening the PDFs and native audio is for enrolled students — sign in after your free level test and enrolment.">샤온 리딩 12권, 1·2단계 보충 교재 5종, 프리토킹 토픽 카드 30선(34쪽)까지 전체 목록을 누구나 볼 수 있습니다. 교재 PDF와 원어민 음성 열람은 수강생 전용 — 무료 레벨테스트와 수강 신청 후 로그인하시면 바로 이용하실 수 있습니다.</p>
+            </div>
+            <a class="btn btn-primary btn-lg" href="#/library" data-en="Open Student Library">📚 학생 자료실 보기</a>
+          </div>
+        </div>
+      </section>
+
       <!-- 학생 필독사항 (2026-12-13 대표님 지시) -->
       <section class="section" id="member-rules">
         <div class="wrap narrow">
@@ -608,6 +623,9 @@
 
     <!-- ===================== 강사 포털 ===================== -->
     <section class="view" id="view-teacher" hidden></section>
+
+    <!-- ===================== 학생 자료실 (공개 목록) ===================== -->
+    <section class="view" id="view-library" hidden></section>
   </main>
 
   <!-- ===================== 푸터 ===================== -->
@@ -629,6 +647,7 @@
         <button data-scroll="#plans" data-en="Plans &amp; pricing">수강권·요금</button>
         <button data-scroll="#process" data-en="How it works">수업 진행</button>
         <button data-scroll="#bookstore" data-en="Bookstore">온라인서점</button>
+        <a href="#/library" data-en="Student library">📚 학생 자료실</a>
         <a href="#/mypage" data-en="My Classroom">내 강의실</a>
       </div>
       <div class="ftr-col">
@@ -676,6 +695,6 @@
   <div id="modal-root"></div>
 
   <script src="config.js?v=20261216b"></script>
-  <script src="app.js?v=20261218d"></script>
+  <script src="app.js?v=20261219a"></script>
 </body>
 </html>
