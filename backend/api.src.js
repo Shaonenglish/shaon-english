@@ -35,7 +35,7 @@ var PROP_SS_ID = 'SS_ID';
 var PROP_ADMIN_PIN = 'ADMIN_PIN';     // 관리자 비밀번호를 담는 속성 이름
 var PROP_INVITE = 'INVITE_CODE';       // 지인 강사가 스스로 등록할 때 쓰는 초대코드
 var ROOM_PREFIX = 'shaon';
-var VERSION = '2026-12-19-live-28';
+var VERSION = '2026-12-19-live-29';
 /* 수강료 표 — config.js 의 teacherTypes.rate · termOptions · rules.monthlyWeeks 와 같은 값입니다.
    서버에서도 같은 금액을 계산해 쿠폰 할인을 검증합니다(클라이언트가 보낸 금액을 그대로 믿지 않음).
    config.js 의 단가·기간 할인을 고치면 이 표도 함께 고쳐 주세요. */
@@ -53,6 +53,20 @@ function priceOf_(weekly, months, minutes, teacherType) {
   var w = Number(weekly) || 0, m = Number(months) || 0;
   if (!rate || !w || !m) return 0;
   return Math.round(rate * w * MONTHLY_WEEKS_ * m * (1 - (TERM_DISCOUNT_[m] || 0)) / 100) * 100;
+}
+/* 첫 달 일할 계산 (2026-12-19 대표님 지시 — 매월 1일 결제·갱신)
+   시작일~그 달 말일의 실제 수업 날짜 수 × 회당 단가. 정규 1개월 수강료를 넘지 않게 합니다.
+   app.js 의 prCalc 와 같은 규칙입니다. */
+function prorate_(start, days, rate, monthly, weekly) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(start || '')), ds = list_(days).map(Number), n = 0;
+  if (!m || !ds.length || !rate) return null;
+  var y = Number(m[1]), mo = Number(m[2]), last = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+  for (var d = Number(m[3]); d <= last; d++) {
+    if (ds.indexOf(new Date(Date.UTC(y, mo - 1, d)).getUTCDay()) >= 0) n++;
+  }
+  var wk = Number(weekly) || ds.length;
+  if (ds.length < wk) n = n * wk;   /* 선택 요일 하나 + 주 n회 (app.js prCalc 와 같은 규칙) */
+  return { count: n, amount: Math.min(n * rate, monthly) };
 }
 /* 무료 레벨테스트 신청 알림 메일 받는 곳 — 대표님 지시(2026-12-12) */
 var LEVELTEST_NOTIFY_TO = '4tutors2@gmail.com';
@@ -108,6 +122,8 @@ var SHEETS = {
     /* 쿠폰 — priceBase 할인 전 정가 / couponCode 사용한 쿠폰 코드(당근 1,000원)
        couponDiscount 코드 할인액 / ownCouponDiscount 보유 쿠폰(강사 당일취소 보상) 할인액 */
     'priceBase', 'couponCode', 'couponDiscount', 'ownCouponDiscount',
+    /* 매월 1일 결제·갱신 — 첫 수업 시작일 / 다음 달 1일부터 낼 월 수강료(기간 할인 반영) */
+    'startDate', 'monthlyPrice',
     /* teacherMailAt — 첫 수업 축하·협약서 안내 메일을 보낸 시각(같은 수업에 두 번 보내지 않기 위해) */
     'teacherMailAt'
   ],
@@ -153,7 +169,7 @@ function route_(action, p, callback) {
   try {
     res = handle_(action, p || {});
   } catch (err) {
-    res = { ok: false, error: String((err && err.message) || err) };
+    res = { ok: false, error: eMsg_(err) };
   }
   res.action = action;
   res.version = VERSION;
@@ -215,7 +231,7 @@ var ROUTES_ = {
   adminDelete: adminDelete_,
   adminInquiries: adminInquiries_,
   adminReply: adminReply_,
-  ping: function (p) { return { ok: true, time: nowIso_(), db: getDb_().getId() }; },
+  ping: function (p) { return { ok: true, time: nw_(), db: getDb_().getId() }; },
   pool: function (p) { return { ok: true, pool: pool_() }; }
 };
 function handle_(action, p) {
@@ -293,7 +309,7 @@ function textCell_(sh, name, rowIndex) {
   } catch (err) { /* 서식 지정이 막혀도 저장 자체는 계속합니다 */ }
 }
 
-function readRows_(name) {
+function rd_(name) {
   var sh = sheet_(name);
   var values = sh.getDataRange().getValues();
   if (!values || values.length < 2) return [];
@@ -334,14 +350,14 @@ function append_(name, obj) {
 function updateById_(name, key, id, patch) {
   var sh = sheet_(name);
   var head = headerOf_(sh);
-  var rows = readRows_(name);
+  var rows = rd_(name);
   var hit = null;
   for (var i = 0; i < rows.length; i++) { if (String(rows[i][key]) === String(id)) { hit = rows[i]; break; } }
   if (!hit) return null;
   var merged = {};
   head.forEach(function (h) { merged[h] = hit[h]; });
   Object.keys(patch).forEach(function (k) { if (head.indexOf(k) >= 0) merged[k] = patch[k]; });
-  merged.updatedAt = nowIso_();
+  merged.updatedAt = nw_();
   /* PIN 을 함께 저장할 때는 그 칸을 텍스트(@)로 먼저 바꿉니다 — 앞자리 0 보존. */
   if (patch && patch.pin !== undefined) textCell_(sh, 'pin', hit._row);
   if (patch && patch.payoutAccount !== undefined) textCell_(sh, 'payoutAccount', hit._row);
@@ -359,13 +375,13 @@ function locked_(fn) {
 /* 시트에서 key 칸이 id 인 행 하나를 찾습니다(없으면 null). */
 function findRow_(name, key, id) {
   var hit = null;
-  readRows_(name).forEach(function (r) { if (String(r[key]) === String(id)) hit = r; });
+  rd_(name).forEach(function (r) { if (String(r[key]) === String(id)) hit = r; });
   return hit;
 }
 
 function deleteById_(name, key, id) {
   var sh = sheet_(name);
-  var rows = readRows_(name);
+  var rows = rd_(name);
   for (var i = 0; i < rows.length; i++) {
     if (String(rows[i][key]) === String(id)) { sh.deleteRow(rows[i]._row); return true; }
   }
@@ -375,10 +391,10 @@ function deleteById_(name, key, id) {
 /* ------------------------------------------------------------------ */
 /* 작은 도구들                                                        */
 /* ------------------------------------------------------------------ */
-function nowIso_() {
-  return Utilities.formatDate(new Date(), 'Asia/Seoul', "yyyy-MM-dd'T'HH:mm:ss");
+function nw_() {
+  return kstNow_("yyyy-MM-dd'T'HH:mm:ss");
 }
-function isTrue_(v) {
+function tr_(v) {
   var s = String(v).toLowerCase();
   return v === true || s === 'true' || s === '1' || s === 'y' || s === 'yes' || s === 'on';
 }
@@ -408,15 +424,15 @@ function rand_(n) {
   for (var i = 0; i < n; i++) s += chars.charAt(Math.floor(Math.random() * chars.length));
   return s;
 }
-function digits_(v) { return String(v || '').replace(/[^0-9]/g, ''); }
+function dg_(v) { return String(v || '').replace(/[^0-9]/g, ''); }
 function pinOf_(contact) {
-  var d = digits_(contact);
+  var d = dg_(contact);
   return d.length >= 4 ? d.slice(-4) : d;
 }
 function seqId_(sheetName, key, prefix, idField) {
-  var rows = readRows_(sheetName);
+  var rows = rd_(sheetName);
   var n = rows.length + 1;
-  var base = prefix + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMdd') + '-';
+  var base = prefix + kstNow_('yyMMdd') + '-';
   var taken = {};
   rows.forEach(function (r) { taken[String(r[idField])] = 1; });
   var id;
@@ -427,7 +443,7 @@ function seqId_(sheetName, key, prefix, idField) {
 /* ------------------------------------------------------------------ */
 /* 강사 가능 시간                                                     */
 /* ------------------------------------------------------------------ */
-function availabilityOf_(t) {
+function av_(t) {
   var out = {};
   if (t.availabilityJson) {
     try {
@@ -461,7 +477,7 @@ function availCols_(a) {
 }
 
 function availAt_(t, weekday, time, minutes) {
-  var av = availabilityOf_(t);
+  var av = av_(t);
   var slots = av[String(weekday)] || [];
   var step = 30;
   var start = toMin_(time);
@@ -473,7 +489,7 @@ function availAt_(t, weekday, time, minutes) {
 }
 
 function busyAt_(teacherId, weekday, time, minutes) {
-  var rows = readRows_('Bookings');
+  var rows = rd_('Bookings');
   var start = toMin_(time);
   var end = start + Number(minutes || 30);
   for (var i = 0; i < rows.length; i++) {
@@ -492,7 +508,7 @@ function busyAt_(teacherId, weekday, time, minutes) {
 /* 첫화면 카드에서 '이미 예약된 시간'을 빼고 보여 주기 위한 목록 — 요일·시작·수업시간. */
 function busyList_(teacherId) {
   var out = [];
-  readRows_('Bookings').forEach(function (b) {
+  rd_('Bookings').forEach(function (b) {
     if (String(b.matchedTeacherId) !== String(teacherId)) return;
     if (!ACTIVE_STATUS[String(b.status)]) return;
     var mins = Number(b.duration || 30);
@@ -548,11 +564,11 @@ function featuredFlag_(t) {
   var s = String(raw == null ? '' : raw).trim().toUpperCase();
   if (s === 'TRUE' || s === 'ON' || s === 'Y' || s === 'YES' || s === '1') return true;
   if (s === 'FALSE' || s === 'OFF' || s === 'N' || s === 'NO' || s === '0') return false;
-  return isTrue_(t && t.approved);
+  return tr_(t && t.approved);
 }
 
 function findTeacherById_(id) {
-  var rows = readRows_('Teachers');
+  var rows = rd_('Teachers');
   for (var i = 0; i < rows.length; i++) {
     if (String(rows[i].teacherId) === String(id)) return rows[i];
   }
@@ -560,7 +576,7 @@ function findTeacherById_(id) {
 }
 
 function activeCountOf_(teacherId) {
-  var rows = readRows_('Bookings');
+  var rows = rd_('Bookings');
   var n = 0;
   for (var i = 0; i < rows.length; i++) {
     if (String(rows[i].matchedTeacherId) === String(teacherId) && ACTIVE_STATUS[String(rows[i].status)]) n++;
@@ -568,10 +584,10 @@ function activeCountOf_(teacherId) {
   return n;
 }
 
-function refreshCounts_() {
-  var teachers = readRows_('Teachers');
+function rf_() {
+  var teachers = rd_('Teachers');
   var counts = {};
-  var rows = readRows_('Bookings');
+  var rows = rd_('Bookings');
   rows.forEach(function (b) {
     if (ACTIVE_STATUS[String(b.status)]) {
       var id = String(b.matchedTeacherId);
@@ -595,9 +611,9 @@ function candidates_(type, subject, subjects) {
   /* subjects 가 오면(수강 신청에서 분야를 여러 개 골랐을 때) 그중 하나라도 가르칠 수 있는 강사를 고릅니다. */
   var wanted = list_(subjects).map(String).filter(function (s) { return s && s !== 'etc'; });
   if (!wanted.length && subject && subject !== 'etc') wanted = [String(subject)];
-  var rows = readRows_('Teachers');
+  var rows = rd_('Teachers');
   return rows.filter(function (t) {
-    if (!isTrue_(t.approved)) return false;
+    if (!tr_(t.approved)) return false;
     if (!isOn_(t.standby)) return false;
     if (String(t.type) !== String(type)) return false;
     var subs = list_(t.subjects);
@@ -646,7 +662,7 @@ function roomNameFor_(bookingId, teacherId, secret) {
 /* 학생 신청 화면에서 '지금 대기 중인 강사가 가능한 시간'을 보여 줄 때 씁니다.
    개인정보(이름·연락처·PIN)는 내보내지 않고 유형·분야·가능 시간만 보냅니다. */
 function pool_() {
-  var rows = readRows_('Teachers');
+  var rows = rd_('Teachers');
   var out = [];
   rows.forEach(function (t) {
     out.push({
@@ -656,11 +672,11 @@ function pool_() {
       name: t.name,
       type: t.type,
       subjects: list_(t.subjects),
-      days: Object.keys(availabilityOf_(t)).map(Number),
+      days: Object.keys(av_(t)).map(Number),
       slots: list_(t.availableSlots),
-      availability: availabilityOf_(t),
+      availability: av_(t),
       standby: isOn_(t.standby) ? 'ON' : 'OFF',
-      approved: isTrue_(t.approved)
+      approved: tr_(t.approved)
     });
   });
   return out;
@@ -672,12 +688,12 @@ function pool_() {
 /*   · 사진 · 강점 · 가능 요일/시간 · 이미 예약된 시간만 돌려줍니다.       */
 /* ------------------------------------------------------------------ */
 function publicTeachers_() {
-  var rows = readRows_('Teachers');
+  var rows = rd_('Teachers');
   var out = [];
   rows.forEach(function (t) {
-    if (!isTrue_(t.approved)) return;
+    if (!tr_(t.approved)) return;
     if (!featuredFlag_(t)) return;
-    var av = availabilityOf_(t);
+    var av = av_(t);
     out.push({
       teacherId: t.teacherId,
       name: t.name,
@@ -704,12 +720,12 @@ function publicTeachers_() {
 
 function studentLookup_(p) {
   var name = String(p.name || '').replace(/\s/g, '');
-  var pin = digits_(p.pin);
+  var pin = dg_(p.pin);
   if (!name || !pin) return NF_('name and pin required');
-  var bookings = readRows_('Bookings').filter(function (b) {
+  var bookings = rd_('Bookings').filter(function (b) {
     return String(b.studentName).replace(/\s/g, '') === name && String(b.studentPin) === pin;
   }).map(publicBooking_);
-  var tests = readRows_('LevelTests').filter(function (l) {
+  var tests = rd_('LevelTests').filter(function (l) {
     return String(l.name).replace(/\s/g, '') === name && String(l.studentPin) === pin;
   }).map(publicTest_);
   return { ok: true, bookings: bookings, levelTests: tests };
@@ -733,6 +749,8 @@ function publicBooking_(b) {
     prefs: parsePrefs_(b.prefs),
     price: b.price === '' || b.price == null ? '' : Number(b.price),
     priceBase: b.priceBase ? Number(b.priceBase) : '',
+    startDate: b.startDate || '',
+    monthlyPrice: b.monthlyPrice ? Number(b.monthlyPrice) : '',
     couponCode: b.couponCode || '',
     couponDiscount: Number(b.couponDiscount) || 0,
     ownCouponDiscount: Number(b.ownCouponDiscount) || 0,
@@ -778,15 +796,15 @@ function ptMask_(s) {
   return /[가-힣]/.test(s) ? s.charAt(0) + s.slice(1).replace(/./g, '○') : s.slice(0, 2) + '***';
 }
 function postTestLookup_(p) {
-  var pin = digits_(p.pin).slice(-4);
+  var pin = dg_(p.pin).slice(-4);
   if (pin.length !== 4) return NF_('pin');
   /* 같은 뒷자리로 짧은 시간에 여러 번 찍어 보는 것을 막습니다(추측 방지). */
   var c = CacheService.getScriptCache(), ck = 'ptq_' + pin, n = Number(c.get(ck) || 0);
   if (n > 9) return NF_('too_many');
   c.put(ck, String(n + 1), 600);
   var nm = String(p.name || '').replace(/\s/g, '');
-  var rs = readRows_('LevelTests').filter(function (l) {
-    return String(digits_(l.studentPin)) === pin && (!nm || String(l.name || '').replace(/\s/g, '') === nm);
+  var rs = rd_('LevelTests').filter(function (l) {
+    return String(dg_(l.studentPin)) === pin && (!nm || String(l.name || '').replace(/\s/g, '') === nm);
   });
   if (!rs.length) return { ok: true, found: false };
   if (!nm && rs.some(function (x) { return String(x.name) !== String(rs[0].name); })) return { ok: true, found: false, needName: true };
@@ -795,7 +813,7 @@ function postTestLookup_(p) {
   var t = l.matchedTeacherId ? findTeacherById_(l.matchedTeacherId) : null;
   var b = String(l.reportSentAt || l.createdAt || '').slice(0, 10);
   var due = b ? new Date(Date.parse(b + 'T00:00:00Z') + PT_DAYS_ * 864e5).toISOString().slice(0, 10) : '';
-  var ty = t ? { id: String(t.teacherId), n: String(t.name || ''), ty: String(t.type || ''), av: availabilityOf_(t), bz: busyList_(t.teacherId), st: isOn_(t.standby) ? 1 : 0 } : null;
+  var ty = t ? { id: String(t.teacherId), n: String(t.name || ''), ty: String(t.type || ''), av: av_(t), bz: busyList_(t.teacherId), st: isOn_(t.standby) ? 1 : 0 } : null;
   /* 테스트 때 학생과 이미 정한 정규 수업 일정·시작일 — 있으면 화면이 시간표 대신 이 일정을 보여 줍니다. */
   /* 시트는 '18:00' 을 시간 값으로 저장해 날짜가 붙어 옵니다(1899-12-30T18:00:00) — 시:분만 골라 냅니다. */
   var ctMat = /([0-2][0-9]):([0-5][0-9])/.exec(String(l.confirmedTime || ''));
@@ -832,7 +850,7 @@ function submitBooking_(p) {
     var name = String(p.studentName || '').trim();
     var contact = String(p.studentContact || '').trim();
     if (name.length < 2) return NF_('studentName required');
-    if (digits_(contact).length < 4) return NF_('studentContact required');
+    if (dg_(contact).length < 4) return NF_('studentContact required');
 
     var prefs = parsePrefs_(p.prefs);
     if (!prefs.length && hasDay_(p.weekday) && p.time) prefs = [{ weekday: Number(p.weekday), time: String(p.time) }];
@@ -848,7 +866,7 @@ function submitBooking_(p) {
     /* 테스트 강사 = 수업 강사(2026-12-17 대표님 지시). 새 학생 자동 배정을 쉬는 중(OFF)인
        선생님이라도 이 학생은 테스트를 함께 본 선생님으로 배정합니다. 그 시간이 이미
        예약됐거나 가능 시간이 아니면 다른 선생님으로 바꾸지 않고 배정 대기로 접수합니다. */
-    var pref0 = pt && isTrue_(pt.approved) && (!p.teacherType || String(pt.type) === String(p.teacherType)) &&
+    var pref0 = pt && tr_(pt.approved) && (!p.teacherType || String(pt.type) === String(p.teacherType)) &&
       hasDay_(wd0) && tm0 && availAt_(pt, wd0, tm0, minutes) && !busyAt_(pt.teacherId, wd0, tm0, minutes)
       ? { teacher: pt, pref: { weekday: wd0, time: tm0, rank: 1 } } : null;
     var match = pref0 || (p.preferredTeacherId ? null : matchTeacher_(p.teacherType, p.program, prefs, minutes, p.subjects));
@@ -857,7 +875,12 @@ function submitBooking_(p) {
 
     /* 금액·쿠폰은 서버에서 다시 계산합니다 — 코드가 맞을 때만 1,000원을 빼고, 최소 0원 밑으로
        내려가지 않게 합니다. 화면이 보낸 price 는 참고용으로만 쓰고 저장은 서버 계산값으로 합니다. */
-    var basePrice = priceOf_(p.weekly, p.months, minutes, p.teacherType);
+    /* 첫 달 일할 계산 — 시작일·수업 요일이 오면 그 달 말일까지의 실제 수업 횟수 × 회당 단가로
+       서버에서 다시 계산합니다(정규 1개월 수강료 상한). 없으면 기존 기간 금액 그대로. */
+    var monthlyOne = priceOf_(p.weekly, 1, minutes, p.teacherType);
+    var rateOne = ((RATE_TABLE_[String(p.teacherType || '')] || {})[minutes]) || 0;
+    var pr = prorate_(p.startDate, p.classDays, rateOne, monthlyOne, p.weekly);
+    var basePrice = pr ? pr.amount : priceOf_(p.weekly, p.months, minutes, p.teacherType);
     if (!basePrice) basePrice = Number(p.priceBase) > 0 ? Number(p.priceBase) : (Number(p.price) || 0);
     var couponCode = couponOf_(p.couponCode);
     var codeDiscount = couponCode ? Math.min(COUPON_AMOUNT_, basePrice) : 0;
@@ -881,22 +904,24 @@ function submitBooking_(p) {
       roomName: teacher ? roomNameFor_(bookingId, teacher.teacherId, secret) : '',
       roomSecret: teacher ? secret : '',
       status: teacher ? 'matched' : 'waiting',
-      createdAt: nowIso_(),
+      createdAt: nw_(),
       studentAge: p.studentAge || '',
       prefs: JSON.stringify(prefs),
       weekly: p.weekly || '',
       months: p.months || '',
+      startDate: pr ? String(p.startDate) : '',
+      monthlyPrice: pr ? Math.round(monthlyOne * (1 - (TERM_DISCOUNT_[Number(p.months) || 1] || 0)) / 100) * 100 : '',
       price: payPrice,
       priceBase: basePrice,
       couponCode: couponCode,
       couponDiscount: codeDiscount,
       ownCouponDiscount: ownDiscount,
-      matchedAt: teacher ? nowIso_() : '',
+      matchedAt: teacher ? nw_() : '',
       note: String(p.note || '').slice(0, 500),
-      updatedAt: nowIso_()
+      updatedAt: nw_()
     };
     append_('Bookings', row);
-    refreshCounts_();
+    rf_();
     /* 첫 정규 수업이 배정된 강사에게 — 축하 + 핵심 규정 + 협약서 링크 메일(수업당 한 번).
        메일이 실패해도 신청·배정은 그대로 둡니다. */
     var teacherMail = null;
@@ -936,7 +961,7 @@ var PROGRAM_NAMES_ = {
 var TEACHER_TYPE_NAMES_ = { ph: '필리핀 현지 원어민', kr: '국내 거주 원어민' };
 
 /* 메일 주소 형식 — 결과지·안내 메일 받을 곳을 확인합니다. */
-function emailOk_(v) {
+function eo_(v) {
   var s = String(v == null ? '' : v).trim();
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s) ? s : '';
 }
@@ -955,7 +980,7 @@ function levelTestMail_(row, prefs, opt) {
   var statusText = (String(row.status) === 'matched')
     ? ('자동 배정 — ' + String(row.matchedTeacherName || ''))
     : '매칭 대기 (관리자 페이지에서 배정)';
-  var timeText = Utilities.formatDate(new Date(String(row.createdAt || nowIso_())), 'Asia/Seoul', 'yyyy-MM-dd HH:mm');
+  var timeText = Utilities.formatDate(new Date(String(row.createdAt || nw_())), 'Asia/Seoul', 'yyyy-MM-dd HH:mm');
   var rows = [
     ['이름', String(row.name || '')],
     ['연락처', String(row.contact || '')],
@@ -1008,7 +1033,7 @@ var PROGRAM_NAMES_EN_ = {
 
 function teacherLevelTestNotifyMail_(row, prefs, teacher) {
   try {
-    var to = emailOk_(teacher && teacher.email);
+    var to = eo_(teacher && teacher.email);
     if (!to) return { sent: false, reason: 'no_email' };
     var teacherName = String((teacher && teacher.name) || '').trim();
     var studentName = String(row.name || '').trim() || 'A student';
@@ -1040,7 +1065,7 @@ function teacherLevelTestNotifyMail_(row, prefs, teacher) {
     var text = subject + '\n\n' + plainOf_(bodyHtml) + '\n\nTeacher Portal: ' + portalUrl;
     return sendNoticeMail_(to, subject, text, bodyHtml, 'Open Teacher Portal', '', portalUrl);
   } catch (err) {
-    return { sent: false, reason: 'mail', error: String((err && err.message) || err) };
+    return { sent: false, reason: 'mail', error: eMsg_(err) };
   }
 }
 /* ------------------------------------------------------------------ */
@@ -1112,7 +1137,10 @@ var S7_ = 'margin:16px 0 0;color:#41506b';
 var S8_ = 'margin:0;padding-left:18px';
 /* 오류 응답 — NF_('code') / NFM_('code', '안내') 로 짧게 씁니다. */
 function NF_(e) { return { ok: false, error: e }; }
+function eMsg_(err) { return String((err && err.message) || err); }
 function NFM_(e, m) { var o = NF_(e); o.message = m; return o; }
+function lp_() { return NF_('login_or_pin'); }
+function NP_() { return NF_('admin_pin'); }
 /* HTML 메일에서 평문 본문을 만듭니다 — 같은 내용을 두 번 적지 않으려고. */
 function plainOf_(html) {
   return String(html).replace(/<br\s*\/?>/g, '\n').replace(/<\/th>/g, ' ').replace(/<\/td>/g, '\n')
@@ -1156,7 +1184,7 @@ function teacherPendingMail_(row, av) {
     var appeal = String(row.appeal || '').slice(0, 1200);
     var strengths = String(row.strengths || '');
     var career = String(row.career || '');
-    var at = Utilities.formatDate(new Date(String(row.createdAt || nowIso_())), 'Asia/Seoul', 'yyyy-MM-dd HH:mm');
+    var at = Utilities.formatDate(new Date(String(row.createdAt || nw_())), 'Asia/Seoul', 'yyyy-MM-dd HH:mm');
     var subject = MAIL_TAG.reg + ' 새 강사 등록 대기 — ' + name + ' (' + String(row.teacherId || '') + ')';
     var rows = [
       ['이름', name],
@@ -1181,7 +1209,7 @@ function teacherPendingMail_(row, av) {
     var text = subject + '\n\n' + plainOf_(bodyHtml) + '\n\n' + ADMIN_TEACHERS_URL;
     return sendNoticeMail_(TEACHER_NOTIFY_TO, subject, text, bodyHtml, '강사 리스트에서 바로 승인', NOTIFY_CC, ADMIN_TEACHERS_URL);
   } catch (err) {
-    return { sent: false, reason: 'mail', error: String((err && err.message) || err) };
+    return { sent: false, reason: 'mail', error: eMsg_(err) };
   }
 }
 
@@ -1206,18 +1234,18 @@ function teacherApprovalMail_(row) {
     var text = subject + '\n\n' + plainOf_(bodyHtml);
     return sendNoticeMail_(to, subject, text, bodyHtml, '강사 포털 열기', '');
   } catch (err) {
-    return { sent: false, reason: 'mail', error: String((err && err.message) || err) };
+    return { sent: false, reason: 'mail', error: eMsg_(err) };
   }
 }
 
 /* 관리자 — 승인된 강사에게 승인 안내 메일을 (다시) 보냅니다. */
 function adminSendTeacherApprovalMail_(p) {
-  if (!checkAdmin_(p)) return NF_('admin_pin');
+  if (!ck_(p)) return NP_();
   var t = findTeacherById_(String(p.teacherId || ''));
   if (!t) return NF_('teacher not found');
-  if (!isTrue_(t.approved)) return NFM_('not_approved', '먼저 [승인]을 눌러 주세요.');
+  if (!tr_(t.approved)) return NFM_('not_approved', '먼저 [승인]을 눌러 주세요.');
   var mail = teacherApprovalMail_(t);
-  return { ok: !!mail.sent, mail: mail, teacher: teacherView_(t) };
+  return { ok: !!mail.sent, mail: mail, teacher: tv_(t) };
 }
 
 /* ------------------------------------------------------------------ */
@@ -1247,14 +1275,14 @@ var REPORT_48H_EN = '※ If you do not enroll within 7 days after receiving your
 /* 수강료 입금 계좌 — config.js 의 bank 와 같게 유지합니다. */
 var BANK_INFO = { bank: '신한은행', account: '110-516-687712', holder: '김은영', biz: '스토어1900' };
 var PAY_NOTICE_KO = '무료 레벨테스트 결과를 보내드립니다. 확인 후 7일 이내 아래 계좌로 수강료 납부 및 수강신청을 부탁드립니다. (7일 이후 재신청 시 유료 테스트 5,000원 부과)';
-var PAY_NOTICE_EN = 'Here is your free level test result. Within 7 days, please pay the tuition to the account below and send your enrolment. (A re-application after 7 days carries a paid test fee of KRW 5,000.)';
+var PAY_NOTICE_EN = 'Here is your free level test result. Within 7 days, please pay the tuition to the account below and send your enrolment. (A re-application after 7 days carries a paid test fee of KRW 5,000.) Tuition is billed and renewed on the 1st of each month; the first month is prorated by the remaining classes.';
 
 function sendLevelTestReport_(p) {
   var t = teacherAuth_(p);
-  var asAdmin = checkAdmin_(p);
+  var asAdmin = ck_(p);
   if (!t && !asAdmin) {
-    var raw = findTeacherByLogin_(p.login, p.pin);
-    if (raw && !isTrue_(raw.approved)) return NFM_('pending', '원장님 승인 후 결과지를 작성할 수 있습니다.');
+    var raw = tLogin_(p);
+    if (raw && !tr_(raw.approved)) return NFM_('pending', '원장님 승인 후 결과지를 작성할 수 있습니다.');
     return NFM_('teacher_login', '강사 로그인 후 결과지를 작성할 수 있습니다.');
   }
   var testId = String(p.testId || '');
@@ -1281,7 +1309,7 @@ function sendLevelTestReport_(p) {
   });
   var comment = String(p.comment || '').trim().slice(0, 300);
   var studentName = String(lt.name || '');
-  var to = emailOk_(p.studentEmail) || emailOk_(lt.email);
+  var to = eo_(p.studentEmail) || eo_(lt.email);
   if (!to) {
     return {
       ok: false, error: 'no_email',
@@ -1309,7 +1337,7 @@ function sendLevelTestReport_(p) {
   }
   /* 결과지 버튼은 인터뷰 후 수강신청(#/posttest)으로 — 학생 휴대폰 뒷자리 4자리를 함께 넘겨
      화면이 바로 조회해 확정 일정·수강료·입금 계좌를 열 수 있게 합니다(2026-12-19 대표님 지시). */
-  var pin4 = digits_(lt.studentPin).slice(-4);
+  var pin4 = dg_(lt.studentPin).slice(-4);
   if (pin4.length !== 4) pin4 = pinOf_(lt.contact);
   var applyUrl = SITE_URL + '#/posttest?pin=' + pin4;
 
@@ -1331,7 +1359,7 @@ function sendLevelTestReport_(p) {
     (cWhen ? rw_('확정 수업 요일·시간', esc_(cWhen), 1) : '') +
     rw_('담당 강사', esc_(teacherName)) + '</table>' +
     (comment ? '<div style="' + FB_ + '">“' + esc_(comment) + '”</div>' : '') +
-    '<p style="margin:16px 0 6px;color:#41506b">' + (cWhen ? '테스트 때 선생님과 정하신 일정으로 바로 수강 신청과 입금 안내를 확인하실 수 있습니다.' : '아래 버튼으로 수강 신청을 바로 하실 수 있습니다. 담당 강사와 시간은 신청 후 확정해 드립니다.') + '</p>' +
+    '<p style="margin:16px 0 6px;color:#41506b">' + (cWhen ? '테스트 때 선생님과 정하신 일정으로 바로 수강 신청과 입금 안내를 확인하실 수 있습니다. 첫 달은 수업 시작일부터 그 달 말일까지 남은 수업 횟수만큼 일할 계산하고, 다음 달부터 매월 1일 결제·갱신합니다.' : '아래 버튼으로 수강 신청을 바로 하실 수 있습니다. 담당 강사와 시간은 신청 후 확정해 드립니다. 매월 1일 결제·갱신이며, 첫 달은 남은 수업 횟수만큼 일할 계산합니다.') + '</p>' +
     '<div style="margin:0 0 14px"><a href="' + applyUrl + '" style="' + BTN_ + '">수강 신청하기 →</a></div>' +
     '<div style="' + FB_ + '">' +
     '<b>입금 계좌</b>　' + esc_(BANK_INFO.bank + ' ' + BANK_INFO.account) +
@@ -1352,10 +1380,10 @@ function sendLevelTestReport_(p) {
   if (!sent.sent) return NFM_('mail', '메일을 보내지 못했습니다. ' + String(sent.error || ''));
 
 
-  var report = { levels: levels, course: courseId, courseName: course.ko, minutes: minutes, comment: comment, teacherName: teacherName, confirmedDays: cDays, confirmedTime: cTime, confirmedWhen: cWhen, sentAt: nowIso_() };
-  var patch = { reportJson: JSON.stringify(report), reportSentAt: nowIso_(), reportTo: to, updatedAt: nowIso_(),
+  var report = { levels: levels, course: courseId, courseName: course.ko, minutes: minutes, comment: comment, teacherName: teacherName, confirmedDays: cDays, confirmedTime: cTime, confirmedWhen: cWhen, sentAt: nw_() };
+  var patch = { reportJson: JSON.stringify(report), reportSentAt: nw_(), reportTo: to, updatedAt: nw_(),
     confirmedDays: cDays.join(','), confirmedTime: cTime };
-  if (emailOk_(p.studentEmail)) patch.email = emailOk_(p.studentEmail);
+  if (eo_(p.studentEmail)) patch.email = eo_(p.studentEmail);
   updateById_('LevelTests', 'testId', testId, patch);
   return {
     ok: true, sent: true, to: to, cc: mailOpts.cc, via: sent.via, report: report,
@@ -1368,9 +1396,9 @@ function sendLevelTestReport_(p) {
 function teacherConfirmTest_(p) {
   var t = teacherAuth_(p);
   if (!t) {
-    var raw = findTeacherByLogin_(p.login, p.pin);
-    if (raw && !isTrue_(raw.approved)) return NFM_('pending', '원장님 승인 후 확정할 수 있습니다.');
-    return NF_('login_or_pin');
+    var raw = tLogin_(p);
+    if (raw && !tr_(raw.approved)) return NFM_('pending', '원장님 승인 후 확정할 수 있습니다.');
+    return lp_();
   }
   var testId = String(p.testId || '');
   var lt = findRow_('LevelTests', 'testId', testId);
@@ -1387,8 +1415,8 @@ function teacherConfirmTest_(p) {
      확정 안내 메일은 이 값으로 나가므로 학생이 보는 시간과 강사가 누른 지망이 같아집니다. */
   var patch = {
     status: 'confirmed',
-    matchedAt: String(lt.matchedAt || '') || nowIso_(),
-    updatedAt: nowIso_()
+    matchedAt: String(lt.matchedAt || '') || nw_(),
+    updatedAt: nw_()
   };
   var rank = Number(p.rank) || 0;
   var slot = String(p.slot || '').slice(0, 40);
@@ -1401,14 +1429,14 @@ function teacherConfirmTest_(p) {
      · 7일 안에 들어온 신청만 봅니다(한참 뒤 새로 낸 신청을 지우지 않도록). */
   var merged = 0;
   var nm = String(lt.name || '').replace(/\s+/g, '');
-  var ct = digits_(lt.contact);
-  var em = String(emailOk_(lt.email) || '').toLowerCase();
-  var nowAt = Date.parse(nowIso_().replace(' ', 'T'));
-  readRows_('LevelTests').forEach(function (l) {
+  var ct = dg_(lt.contact);
+  var em = String(eo_(lt.email) || '').toLowerCase();
+  var nowAt = Date.parse(nw_().replace(' ', 'T'));
+  rd_('LevelTests').forEach(function (l) {
     if (merged > 9 || String(l.testId) === testId) return;
     if (String(l.status) !== 'waiting' && String(l.status) !== 'matched') return;
-    var same = (!!ct && digits_(l.contact) === ct && String(l.name || '').replace(/\s+/g, '') === nm) ||
-      (!!em && String(emailOk_(l.email) || '').toLowerCase() === em);
+    var same = (!!ct && dg_(l.contact) === ct && String(l.name || '').replace(/\s+/g, '') === nm) ||
+      (!!em && String(eo_(l.email) || '').toLowerCase() === em);
     if (!same) return;
     var at = Date.parse(String(l.createdAt || '').replace(' ', 'T'));
     if (!isNaN(at) && !isNaN(nowAt) && Math.abs(nowAt - at) > 7 * 864e5) return;
@@ -1419,9 +1447,9 @@ function teacherConfirmTest_(p) {
     });
     merged++;
   });
-  if (merged) refreshCounts_();
+  if (merged) rf_();
   var mail = null;
-  var to = emailOk_(lt.email);
+  var to = eo_(lt.email);
   if (to) mail = levelTestConfirmMail_(saved, t, to);
   return { ok: true, merged: merged, levelTest: publicTest_(saved), mail: mail, message: '레벨테스트 시간을 확정했습니다.' + (merged ? ' 같은 학생의 미확정 중복 신청 ' + merged + '건도 함께 정리했습니다.' : '') };
 }
@@ -1446,7 +1474,7 @@ function levelTestConfirmMail_(lt, t, to) {
     var text = subject + '\n\n' + plainOf_(bodyHtml) + '\n\n' + SITE_URL;
     return sendNoticeMail_(to, subject, text, bodyHtml, '사이트 열기', TEACHER_NOTIFY_TO + ',' + NOTIFY_CC);
   } catch (err) {
-    return { sent: false, reason: 'mail', error: String((err && err.message) || err) };
+    return { sent: false, reason: 'mail', error: eMsg_(err) };
   }
 }
 
@@ -1454,8 +1482,8 @@ function levelTestConfirmMail_(lt, t, to) {
    · 관리자 화면에서 입금 확인을 누를 때 자동으로 부탁니다.
    · 학생 이메일이 없으면 보내지 않고 이유를 돌려줍니다. */
 function sendStudentWelcome_(p) {
-  if (!checkAdmin_(p)) return NF_('admin_pin');
-  var to = emailOk_(p.studentEmail);
+  if (!ck_(p)) return NP_();
+  var to = eo_(p.studentEmail);
   if (!to) return NFM_('no_email', '학생 이메일이 없어 안내 메일을 보내지 않았습니다. 수강생 정보에 이메일을 넣어 주세요.');
   var name = String(p.studentName || '수강생').slice(0, 40);
   var teacher = String(p.teacherName || '').slice(0, 40);
@@ -1485,7 +1513,7 @@ function submitLevelTest_(p) {
     var name = String(p.name || '').trim();
     var contact = String(p.contact || '').trim();
     if (name.length < 2) return NF_('name required');
-    if (digits_(contact).length < 4) return NF_('contact required');
+    if (dg_(contact).length < 4) return NF_('contact required');
 
     var prefs = parsePrefs_(p.prefs);
     var minutes = Number(p.duration) || 30;
@@ -1494,7 +1522,7 @@ function submitLevelTest_(p) {
     var requested = null;
     if (p.teacherId) {
       var rt = findTeacherById_(p.teacherId);
-      if (rt && isTrue_(rt.approved)) requested = rt;
+      if (rt && tr_(rt.approved)) requested = rt;
     }
     var match = requested ? { teacher: requested, pref: (prefs[0] || {}) } : matchTeacher_(p.teacherType, p.program, prefs, minutes, p.subjects);
     var teacher = match ? match.teacher : null;
@@ -1509,17 +1537,17 @@ function submitLevelTest_(p) {
       matchedTeacherId: teacher ? teacher.teacherId : '',
       matchedTeacherName: teacher ? teacher.name : '',
       status: teacher ? 'matched' : 'waiting',
-      createdAt: nowIso_(),
+      createdAt: nw_(),
       studentPin: pinOf_(contact),
       teacherType: p.teacherType || '',
       prefs: JSON.stringify(prefs),
-      matchedAt: teacher ? nowIso_() : '',
+      matchedAt: teacher ? nw_() : '',
       note: String(p.note || '').slice(0, 500),
-      updatedAt: nowIso_(),
+      updatedAt: nw_(),
       requestedTeacherId: requested ? String(requested.teacherId) : '',
       requestedTeacherName: requested ? String(requested.name || '') : '',
       /* 결과지 받을 학생 이메일 — 비어 있으면 강사가 결과지 화면에서 채울 수 있습니다. */
-      email: emailOk_(p.email || p.studentEmail),
+      email: eo_(p.email || p.studentEmail),
       /* 희망 정규 수업 — 시작일·요일·시간(1개월 고정 시간표의 기준) */
       prefStart: String(p.prefStart || '').slice(0, 10),
       prefDays: list_(p.prefDays).join(','),
@@ -1530,10 +1558,10 @@ function submitLevelTest_(p) {
        대표님 알림 메일도 다시 보내지 않습니다. */
     var dupKey = JSON.stringify(prefs);
     var dup = null;
-    var nowAt = Date.parse(nowIso_().replace(' ', 'T'));
-    readRows_('LevelTests').forEach(function (l) {
+    var nowAt = Date.parse(nw_().replace(' ', 'T'));
+    rd_('LevelTests').forEach(function (l) {
       if (dup) return;
-      if (String(l.name) === name && digits_(l.contact) === digits_(contact) && String(l.prefs || '') === dupKey) {
+      if (String(l.name) === name && dg_(l.contact) === dg_(contact) && String(l.prefs || '') === dupKey) {
         var at = Date.parse(String(l.createdAt || '').replace(' ', 'T'));
         if (!isNaN(at) && !isNaN(nowAt) && Math.abs(nowAt - at) < 12 * 3600 * 1000) dup = l;
       }
@@ -1561,7 +1589,7 @@ function submitLevelTest_(p) {
         lang: String(p.lang || '')
       });
     } catch (err) {
-      notify = { sent: false, reason: 'error', error: String((err && err.message) || err) };
+      notify = { sent: false, reason: 'error', error: eMsg_(err) };
     }
     /* 배정된 강사에게도 즉시 영문 알림 — 6시간 안에 [대기·매칭]에서 시간을 확정하도록.
        학생 연락처·이메일은 넣지 않고 이름·분야·희망 시간(KST)·메모만 보냅니다.
@@ -1574,7 +1602,7 @@ function submitLevelTest_(p) {
         notifyTeacher = { sent: false, reason: 'error', error: String((err2 && err2.message) || err2) };
       }
     }
-    refreshCounts_();
+    rf_();
 
     var saved = publicTest_(row);
     saved.prefRank = pref.rank || '';
@@ -1637,26 +1665,26 @@ function submitInquiry_(p) {
     if (body.length < 5) return NF_('body');
     var t = null, name = '', phone = '', email = '', pw = '', tid = '';
     if (kind === 'teacher') {
-      t = findTeacherByLogin_(p.login, p.pin);
-      if (!t) return NF_('login_or_pin');
+      t = tLogin_(p);
+      if (!t) return lp_();
       name = String(t.name || '').slice(0, 40);
       phone = String(t.phone || '').slice(0, 40);
-      email = emailOk_(t.email);
+      email = eo_(t.email);
       tid = String(t.teacherId || '');
     } else {
       name = String(p.name || '').trim().slice(0, 40);
       phone = String(p.phone || '').trim().slice(0, 40);
-      email = emailOk_(p.email);
+      email = eo_(p.email);
       pw = String(p.pw || '').trim();
       if (!name) return NF_('name');
       if (!/^[0-9]{4}$/.test(pw)) return NF_('pw');
-      if (digits_(phone).length < 4 && !email) return NF_('contact');
+      if (dg_(phone).length < 4 && !email) return NF_('contact');
     }
     /* 버튼 연타 — 같은 사람이 같은 제목·내용을 10분 안에 두 번 올리면 새로 넣지 않습니다. */
     var dup = null, now = Date.now();
-    readRows_('Inquiries').forEach(function (r) {
+    rd_('Inquiries').forEach(function (r) {
       if (dup || String(r.kind || 'student') !== kind || String(r.title) !== title || String(r.body) !== body) return;
-      if (digits_(r.phone) !== digits_(phone) && String(r.email || '') !== String(email || '')) return;
+      if (dg_(r.phone) !== dg_(phone) && String(r.email || '') !== String(email || '')) return;
       var at = Date.parse(String(r.createdAt || '').replace(' ', 'T'));
       if (!isNaN(at) && Math.abs(now + 9 * 3600000 - at) < 600000) dup = r;
     });
@@ -1665,7 +1693,7 @@ function submitInquiry_(p) {
     var row = {
       inquiryId: id, kind: kind, name: name, phone: phone, email: email, title: title, body: body,
       pw: pw ? inquiryPw_(pw, id) : '', status: 'wait', reply: '', replyAt: '',
-      createdAt: nowIso_(), teacherId: tid, teacherName: kind === 'teacher' ? name : '', updatedAt: nowIso_()
+      createdAt: nw_(), teacherId: tid, teacherName: kind === 'teacher' ? name : '', updatedAt: nw_()
     };
     append_('Inquiries', row);
     var mail = null;
@@ -1676,10 +1704,10 @@ function submitInquiry_(p) {
 
 function inquiryList_(p) {
   var kind = String(p.kind || '') === 'teacher' ? 'teacher' : 'student';
-  var rows = readRows_('Inquiries').filter(function (r) { return String(r.kind || 'student') === kind; });
+  var rows = rd_('Inquiries').filter(function (r) { return String(r.kind || 'student') === kind; });
   if (kind === 'teacher') {
-    var t = findTeacherByLogin_(p.login, p.pin);
-    if (!t) return NF_('login_or_pin');
+    var t = tLogin_(p);
+    if (!t) return lp_();
     rows = rows.filter(function (r) { return String(r.teacherId) === String(t.teacherId); });
   }
   rows = rows.slice(-INQUIRY_MAX).reverse();
@@ -1695,8 +1723,8 @@ function inquiryView_(p) {
   var row = findInquiry_(p.inquiryId);
   if (!row) return NF_('not_found');
   if (String(row.kind || 'student') === 'teacher') {
-    var t = findTeacherByLogin_(p.login, p.pin);
-    if (!t || String(row.teacherId) !== String(t.teacherId)) return NF_('login_or_pin');
+    var t = tLogin_(p);
+    if (!t || String(row.teacherId) !== String(t.teacherId)) return lp_();
   } else if (String(row.pw || '') !== inquiryPw_(p.pw, row.inquiryId)) {
     return NF_('pw');
   }
@@ -1705,8 +1733,8 @@ function inquiryView_(p) {
 
 /* 관리자 — 전체 문의(답변 대기 먼저)와 답변 달기. */
 function adminInquiries_(p) {
-  if (!checkAdmin_(p)) return NF_('admin_pin');
-  var all = readRows_('Inquiries').map(function (r) { return inquiryOut_(r, true); });
+  if (!ck_(p)) return NP_();
+  var all = rd_('Inquiries').map(function (r) { return inquiryOut_(r, true); });
   all.sort(function (a, b) {
     if (a.status !== b.status) return a.status === 'wait' ? -1 : 1;
     return String(b.createdAt).localeCompare(String(a.createdAt));
@@ -1718,15 +1746,15 @@ function adminInquiries_(p) {
 }
 
 function adminReply_(p) {
-  if (!checkAdmin_(p)) return NF_('admin_pin');
+  if (!ck_(p)) return NP_();
   var id = String(p.inquiryId || '');
   var reply = String(p.reply || '').trim().slice(0, 2000);
   if (!reply) return NF_('reply');
   var row = findInquiry_(id);
   if (!row) return NF_('not_found');
-  var saved = updateById_('Inquiries', 'inquiryId', id, { reply: reply, status: 'done', replyAt: nowIso_(), updatedAt: nowIso_() }) || row;
+  var saved = updateById_('Inquiries', 'inquiryId', id, { reply: reply, status: 'done', replyAt: nw_(), updatedAt: nw_() }) || row;
   var mail = null;
-  if (emailOk_(saved.email)) {
+  if (eo_(saved.email)) {
     try { mail = inquiryReplyMail_(saved); } catch (err) { mail = { sent: false, reason: 'error' }; }
   }
   return { ok: true, inquiry: inquiryOut_(saved, true), mail: mail };
@@ -1757,7 +1785,7 @@ function inquiryNotifyMail_(row) {
 
 /* 이메일을 남긴 글쓴이에게 답변을 메일로도 알려 줍니다. */
 function inquiryReplyMail_(row) {
-  var to = emailOk_(row.email);
+  var to = eo_(row.email);
   if (!to) return { sent: false, reason: 'no_email' };
   var subject = '[샤온 답변] ' + String(row.title || '');
   var bodyHtml = '<p style="margin:0 0 12px"><b>' + esc_(String(row.name || '')) + '</b> 님, 문의하신 내용에 답변이 등록되었습니다.</p>' +
@@ -1774,11 +1802,11 @@ function inquiryReplyMail_(row) {
 /* ------------------------------------------------------------------ */
 var AGREEMENT_VERSION = '2026-12-17';
 function teacherAgree_(p) {
-  var t = findTeacherByLogin_(p.login, p.pin);
-  if (!t) return NF_('login_or_pin');
+  var t = tLogin_(p);
+  if (!t) return lp_();
   if (!(p.accept === true || String(p.accept) === 'true' || String(p.accept) === '1')) return NF_('accept');
-  var saved = updateById_('Teachers', 'teacherId', t.teacherId, { agreedAt: nowIso_(), agreementVer: AGREEMENT_VERSION }) || t;
-  return { ok: true, teacher: teacherView_(saved), agreementVer: AGREEMENT_VERSION };
+  var saved = upT_(t.teacherId, { agreedAt: nw_(), agreementVer: AGREEMENT_VERSION }) || t;
+  return { ok: true, teacher: tv_(saved), agreementVer: AGREEMENT_VERSION };
 }
 
 /* 규정 표(①~⑤) HTML — 학생 필독 안내와 강사 첫 수업 메일이 함께 씁니다. */
@@ -1802,7 +1830,7 @@ var CLASS_RULES_EN_ = [
 /* 첫 정규 수업이 배정·확정된 강사에게 — 축하 + 핵심 규정 + 협약서 링크. */
 function teacherClassMail_(b, t) {
   try {
-    var to = emailOk_(t && t.email);
+    var to = eo_(t && t.email);
     if (!to) return { sent: false, reason: 'no_email' };
     var name = String(t.name || '');
     var when = (String(b.days || '') + ' ' + String(b.time || '')).trim();
@@ -1822,7 +1850,7 @@ function teacherClassMail_(b, t) {
       name: BRAND.ko, replyTo: BRAND.email
     });
   } catch (err) {
-    return { sent: false, reason: 'mail', error: String((err && err.message) || err) };
+    return { sent: false, reason: 'mail', error: eMsg_(err) };
   }
 }
 
@@ -1832,15 +1860,20 @@ function teacherClassNotify_(b) {
   var t = findTeacherById_(String(b.matchedTeacherId));
   if (!t) return null;
   var mail = teacherClassMail_(b, t);
-  if (mail && mail.sent) updateById_('Bookings', 'bookingId', b.bookingId, { teacherMailAt: nowIso_() });
+  if (mail && mail.sent) updateById_('Bookings', 'bookingId', b.bookingId, { teacherMailAt: nw_() });
   return mail;
 }
 
 /* ------------------------------------------------------------------ */
 /* 강사 포털                                                          */
 /* ------------------------------------------------------------------ */
+/* 같은 인자 반복을 줄이는 짧은 이름 (api.js 100KB 한도) */
+function kstNow_(f) { return Utilities.formatDate(new Date(), 'Asia/Seoul', f); }
+function upT_(id, patch) { return updateById_('Teachers', 'teacherId', id, patch); }
+function tRows_() { return rd_('Teachers'); }
+function tLogin_(p) { return findTeacherByLogin_(p.login, p.pin); }
 function findTeacherByLogin_(login, pin) {
-  var rows = readRows_('Teachers');
+  var rows = tRows_();
   var id = String(login || '').trim().toLowerCase();
   for (var i = 0; i < rows.length; i++) {
     var t = rows[i];
@@ -1849,7 +1882,7 @@ function findTeacherByLogin_(login, pin) {
   return null;
 }
 
-function teacherView_(t) {
+function tv_(t) {
   var pv = payoutOf_(t);
   return {
     teacherId: t.teacherId,
@@ -1859,9 +1892,9 @@ function teacherView_(t) {
     subjects: list_(t.subjects),
     availableDays: list_(t.availableDays),
     availableSlots: list_(t.availableSlots),
-    availability: availabilityOf_(t),
+    availability: av_(t),
     standby: isOn_(t.standby) ? 'ON' : 'OFF',
-    approved: isTrue_(t.approved),
+    approved: tr_(t.approved),
     activeCount: activeCountOf_(t.teacherId),
     login: t.login || '',
     kakaoId: t.kakaoId || '',
@@ -1884,7 +1917,7 @@ function teacherView_(t) {
 }
 
 function teacherBookings_(teacherId) {
-  return readRows_('Bookings').filter(function (b) {
+  return rd_('Bookings').filter(function (b) {
     return String(b.matchedTeacherId) === String(teacherId) && ACTIVE_STATUS[String(b.status)];
   }).map(function (b) {
     var o = publicBooking_(b);
@@ -1895,13 +1928,13 @@ function teacherBookings_(teacherId) {
 }
 
 function teacherTests_(teacherId) {
-  return readRows_('LevelTests').filter(function (l) {
+  return rd_('LevelTests').filter(function (l) {
     return String(l.matchedTeacherId) === String(teacherId) && ACTIVE_STATUS[String(l.status)];
   }).map(function (l) {
     var o = publicTest_(l);
     /* 강사 화면에는 학생 연락처·이메일을 내보내지 않습니다(직거래 방지).
        결과지는 서버가 저장된 이메일로 보내므로 강사는 주소를 몰라도 됩니다. */
-    o.hasEmail = !!emailOk_(l.email);
+    o.hasEmail = !!eo_(l.email);
     o.reportSentAt = String(l.reportSentAt || '');
     o.reportTo = String(l.reportTo || '');
     o.report = parseReport_(l.reportJson);
@@ -1919,14 +1952,14 @@ function parseReport_(v) {
 }
 
 function teacherLogin_(p) {
-  var t = findTeacherByLogin_(p.login, p.pin);
+  var t = tLogin_(p);
   if (!t) return NFM_('login_or_pin', '강사 ID 또는 PIN이 맞지 않습니다.');
   /* 승인 전(대기)에도 로그인은 됩니다 — 포털에 ‘원장님 승인 대기’ 안내만 보이고
      수업·레벨테스트·교재는 열리지 않습니다. (학생 연락처가 담긴 목록은 내보내지 않습니다.) */
-  if (!isTrue_(t.approved)) {
+  if (!tr_(t.approved)) {
     return {
       ok: true, pending: true,
-      teacher: teacherView_(t),
+      teacher: tv_(t),
       bookings: [],
       levelTests: [],
       message: '원장님 승인 대기 중입니다. 승인되면 홈페이지·시간표에 노출되고 수업용 교재와 파닉스 수업가이드가 열립니다.'
@@ -1934,43 +1967,43 @@ function teacherLogin_(p) {
   }
   return {
     ok: true,
-    teacher: teacherView_(t),
+    teacher: tv_(t),
     bookings: teacherBookings_(t.teacherId),
     levelTests: teacherTests_(t.teacherId)
   };
 }
 
 function teacherStatus_(p) {
-  var t = findTeacherByLogin_(p.login, p.pin);
-  if (!t) return NF_('login_or_pin');
-  if (!isTrue_(t.approved)) {
-    return { ok: true, pending: true, teacher: teacherView_(t), bookings: [], levelTests: [] };
+  var t = tLogin_(p);
+  if (!t) return lp_();
+  if (!tr_(t.approved)) {
+    return { ok: true, pending: true, teacher: tv_(t), bookings: [], levelTests: [] };
   }
   return {
     ok: true,
-    teacher: teacherView_(t),
+    teacher: tv_(t),
     bookings: teacherBookings_(t.teacherId),
     levelTests: teacherTests_(t.teacherId)
   };
 }
 
 function setStandby_(p) {
-  var t = findTeacherByLogin_(p.login, p.pin);
-  if (!t) return NF_('login_or_pin');
-  if (!isTrue_(t.approved)) return NF_('not_approved');
+  var t = tLogin_(p);
+  if (!t) return lp_();
+  if (!tr_(t.approved)) return NF_('not_approved');
   var standby = isOn_(p.standby) ? 'ON' : 'OFF';
-  updateById_('Teachers', 'teacherId', t.teacherId, { standby: standby });
-  return { ok: true, standby: standby, teacher: teacherView_(updateById_('Teachers', 'teacherId', t.teacherId, { standby: standby }) || t) };
+  upT_(t.teacherId, { standby: standby });
+  return { ok: true, standby: standby, teacher: tv_(upT_(t.teacherId, { standby: standby }) || t) };
 }
 
 /* 강사가 자기 프로필(사진·강점)을 저장합니다. 첫화면 Best Teacher 카드에 그대로 나옵니다.
    · 사진은 브라우저에서 줄여서 보낸 작은 data URL(또는 주소)입니다. 시트 한 칸 한도(50,000자)를 넘지 않게 막습니다. */
 var PHOTO_LIMIT = 48000;
 function setTeacherProfile_(p) {
-  var t = findTeacherByLogin_(p.login, p.pin);
-  if (!t) return NF_('login_or_pin');
-  if (!isTrue_(t.approved)) return NF_('not_approved');
-  var patch = { updatedAt: nowIso_() };
+  var t = tLogin_(p);
+  if (!t) return lp_();
+  if (!tr_(t.approved)) return NF_('not_approved');
+  var patch = { updatedAt: nw_() };
   if (p.photo !== undefined) {
     var photo = String(p.photo || '').trim();
     if (photo.length > PHOTO_LIMIT) return NFM_('photo_too_large', '사진이 너무 큽니다. 더 작은 사진으로 올려 주세요.');
@@ -1997,24 +2030,24 @@ function setTeacherProfile_(p) {
     patch.name = newName;
   }
   if (p.availability && typeof p.availability === 'object') Object.assign(patch, availCols_(p.availability));
-  var saved = updateById_('Teachers', 'teacherId', t.teacherId, patch) || t;
-  return { ok: true, teacher: teacherView_(saved) };
+  var saved = upT_(t.teacherId, patch) || t;
+  return { ok: true, teacher: tv_(saved) };
 }
 
 /* 강사가 스스로 PIN 을 바꿉니다 — 강사 ID + 지금 쓰는 PIN 이 맞아야 합니다.
    · 새 PIN 은 숫자 4자리. 앞자리 0('0225')이 사라지지 않도록 시트 PIN 칸을 텍스트로 먼저 잡습니다.
    · 관리자(원장님)가 모르는 사이에 바뀌지 않도록 현재 PIN 을 반드시 함께 받습니다. */
 function changeTeacherPin_(p) {
-  var t = findTeacherByLogin_(p.login, p.pin);
+  var t = tLogin_(p);
   if (!t) return NFM_('login_or_pin', '강사 ID 또는 현재 PIN이 맞지 않습니다.');
-  if (!isTrue_(t.approved)) return NFM_('not_approved', '아직 정식 등재가 완료되지 않은 강사입니다. 원장님께 등재를 요청해 주세요.');
+  if (!tr_(t.approved)) return NFM_('not_approved', '아직 정식 등재가 완료되지 않은 강사입니다. 원장님께 등재를 요청해 주세요.');
   var newPin = String(p.newPin === undefined || p.newPin === null ? '' : p.newPin).trim();
   if (!/^[0-9]{4}$/.test(newPin)) return NFM_('pin_format', '새 PIN은 숫자 4자리입니다.');
   if (newPin === String(t.pin === undefined || t.pin === null ? '' : t.pin).trim()) {
     return NFM_('pin_same', '지금 쓰는 PIN과 다른 번호로 바꿔 주세요.');
   }
   return locked_(function () {
-    var saved = updateById_('Teachers', 'teacherId', t.teacherId, { pin: newPin });
+    var saved = upT_(t.teacherId, { pin: newPin });
     if (!saved) return NF_('teacher not found');
     return { ok: true, pinChanged: true, message: 'PIN을 바꿨습니다. 다음 로그인부터 새 PIN으로 들어오세요.' };
   });
@@ -2022,28 +2055,28 @@ function changeTeacherPin_(p) {
 
 /* 관리자가 강사별로 첫화면 노출을 켜고 끕니다. */
 function adminSetFeatured_(p) {
-  if (!checkAdmin_(p)) return NF_('admin_pin');
+  if (!ck_(p)) return NP_();
   var id = String(p.teacherId || '');
   if (!id) return NF_('teacherId required');
-  var on = isTrue_(p.on) || isOn_(p.on) || String(p.on) === 'true';
-  var saved = updateById_('Teachers', 'teacherId', id, { featuredOnHome: on ? 'TRUE' : 'FALSE', updatedAt: nowIso_() });
+  var on = tr_(p.on) || isOn_(p.on) || String(p.on) === 'true';
+  var saved = upT_(id, { featuredOnHome: on ? 'TRUE' : 'FALSE', updatedAt: nw_() });
   if (!saved) return NF_('teacher not found');
-  var v = teacherView_(saved);
+  var v = tv_(saved);
   v.featuredOnHome = on;
   return { ok: true, teacher: v };
 }
 
 function setAvailability_(p) {
-  var t = findTeacherByLogin_(p.login, p.pin);
-  if (!t) return NF_('login_or_pin');
-  if (!isTrue_(t.approved)) return NF_('not_approved');
-  var patch = { updatedAt: nowIso_() };
+  var t = tLogin_(p);
+  if (!t) return lp_();
+  if (!tr_(t.approved)) return NF_('not_approved');
+  var patch = { updatedAt: nw_() };
   if (p.availability && typeof p.availability === 'object') Object.assign(patch, availCols_(p.availability));
   if (p.availableDays) patch.availableDays = list_(p.availableDays).join(',');
   if (p.availableSlots) patch.availableSlots = list_(p.availableSlots).join(',');
   if (p.subjects) patch.subjects = list_(p.subjects).join(',');
-  var saved = updateById_('Teachers', 'teacherId', t.teacherId, patch) || t;
-  return { ok: true, teacher: teacherView_(saved) };
+  var saved = upT_(t.teacherId, patch) || t;
+  return { ok: true, teacher: tv_(saved) };
 }
 
 /* ------------------------------------------------------------------ */
@@ -2060,7 +2093,7 @@ function filesFolder_() {
 }
 
 function samePhone_(a, b) {
-  var x = digits_(a), y = digits_(b);
+  var x = dg_(a), y = dg_(b);
   if (!x || !y) return false;
   if (x === y) return true;
   if (x.length >= 8 && y.length >= 8) return x.slice(-8) === y.slice(-8);
@@ -2079,9 +2112,9 @@ function fileRow_(r) {
 
 /* 학생 화면 — 내 연락처로 올라온 자료 목록 */
 function studentFiles_(p) {
-  var contact = digits_(p.studentContact);
+  var contact = dg_(p.studentContact);
   if (!contact) return NF_('studentContact required');
-  var rows = readRows_('Files').filter(function (r) { return samePhone_(r.studentContact, contact); });
+  var rows = rd_('Files').filter(function (r) { return samePhone_(r.studentContact, contact); });
   rows.sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
   return { ok: true, files: rows.map(fileRow_) };
 }
@@ -2090,7 +2123,7 @@ function studentFiles_(p) {
    · p.bookId 가 있으면 대표님 교재(비공개 드라이브)를 배정합니다. (원본 링크는 내보내지 않음)
    · p.notify 가 켜져 있고 결제 확인된 학생이면 등록된 이메일로 안내 메일을 함께 보냅니다. */
 function uploadStudentFile_(p) {
-  var contact = digits_(p.studentContact);
+  var contact = dg_(p.studentContact);
   if (!contact) return NF_('studentContact required');
   var bookId = String(p.bookId || '').trim();
   var book = bookId ? bookById_(bookId) : null;
@@ -2098,21 +2131,21 @@ function uploadStudentFile_(p) {
   var name = String(book ? book.title : (p.name || 'material')).slice(0, 120);
   var note = String(p.note || '').slice(0, 200);
   var who = String(p.uploadedBy || '').slice(0, 40);
-  var fileId = 'F' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMddHHmmss') + rand_(4);
+  var fileId = 'F' + kstNow_('yyMMddHHmmss') + rand_(4);
   var row = null;
 
   if (book) {
     /* 교재 배정 — 학생은 사이트 ‘내 수업 → 학습자료’에서 화면으로만 열람합니다. */
     row = {
       fileId: fileId, studentContact: contact, enrollmentId: String(p.enrollmentId || ''),
-      name: name, mime: 'application/pdf', size: 0, url: '', note: note, uploadedBy: who, createdAt: nowIso_(),
+      name: name, mime: 'application/pdf', size: 0, url: '', note: note, uploadedBy: who, createdAt: nw_(),
       kind: 'book', bookId: book.id
     };
   } else if (!p.dataUrl && p.url) {
     /* 링크만 올리는 경우 — 파일 저장 없이 주소만 남깁니다. */
     row = {
       fileId: fileId, studentContact: contact, enrollmentId: String(p.enrollmentId || ''),
-      name: name, mime: '', size: 0, url: String(p.url), note: note, uploadedBy: who, createdAt: nowIso_(),
+      name: name, mime: '', size: 0, url: String(p.url), note: note, uploadedBy: who, createdAt: nw_(),
       kind: 'link'
     };
   } else {
@@ -2131,19 +2164,19 @@ function uploadStudentFile_(p) {
         fileId: fileId, studentContact: contact, enrollmentId: String(p.enrollmentId || ''),
         name: name, mime: mime, size: bytes.length,
         url: 'https://drive.google.com/uc?export=download&id=' + file.getId(),
-        note: note, uploadedBy: who, createdAt: nowIso_(), driveId: file.getId(),
+        note: note, uploadedBy: who, createdAt: nw_(), driveId: file.getId(),
         kind: 'file'
       };
     } catch (err) {
-      return NF_(String((err && err.message) || err));
+      return NF_(eMsg_(err));
     }
   }
   append_('Files', row);
   var res = { ok: true, file: fileRow_(row) };
 
   /* 결제 확인된 학생에게만 안내 메일 — 미결제(pending)에게는 보내지 않습니다. */
-  if (isTrue_(p.notify)) {
-    if (!isTrue_(p.paid)) {
+  if (tr_(p.notify)) {
+    if (!tr_(p.paid)) {
       res.email = { sent: false, reason: 'not_paid' };
     } else {
       res.email = sendMaterialMail_(p, row, book);
@@ -2177,10 +2210,10 @@ function sendMaterialMail_(p, row, book) {
       htmlBody: mailShell_(subject, body, ko ? '학습자료 열기' : 'Open my materials'),
       name: BRAND.ko, replyTo: BRAND.email, bcc: BRAND.email
     });
-    updateById_('Files', 'fileId', row.fileId, { emailSentAt: nowIso_(), emailTo: to });
+    updateById_('Files', 'fileId', row.fileId, { emailSentAt: nw_(), emailTo: to });
     return { sent: true, to: to };
   } catch (err) {
-    return { sent: false, reason: 'gmail', error: String((err && err.message) || err) };
+    return { sent: false, reason: 'gmail', error: eMsg_(err) };
   }
 }
 
@@ -2224,7 +2257,7 @@ function esc_(s) {
 function deleteStudentFile_(p) {
   var id = String(p.fileId || '');
   if (!id) return NF_('fileId required');
-  var rows = readRows_('Files');
+  var rows = rd_('Files');
   var hit = null;
   for (var i = 0; i < rows.length; i++) { if (String(rows[i].fileId) === id) { hit = rows[i]; break; } }
   if (!hit) return NF_('not found');
@@ -2287,17 +2320,17 @@ function bookFile_(book) {
 
 /* 강사 확인 — 승인된 강사만 교재를 열 수 있습니다. */
 function teacherAuth_(p) {
-  var t = findTeacherByLogin_(p.login, p.pin);
+  var t = tLogin_(p);
   if (!t) return null;
-  if (!isTrue_(t.approved)) return null;
+  if (!tr_(t.approved)) return null;
   return t;
 }
 
 function bookCatalog_(p) {
   var t = teacherAuth_(p);
   if (!t) {
-    var raw = findTeacherByLogin_(p.login, p.pin);
-    if (raw && !isTrue_(raw.approved)) {
+    var raw = tLogin_(p);
+    if (raw && !tr_(raw.approved)) {
       return NFM_('pending', '원장님 승인 후 수업용 교재와 파닉스 수업가이드가 열립니다.');
     }
     return NF_('teacher_login');
@@ -2324,20 +2357,20 @@ function getBookPdf_(p) {
   if (t) { allowed = true; who = 'teacher'; }
   if (!allowed && p.studentName && p.studentPin) {
     var name = String(p.studentName).replace(/\s/g, '');
-    var pin = digits_(p.studentPin);
-    var contact = digits_(p.studentContact);
-    var owns = readRows_('Files').some(function (r) {
+    var pin = dg_(p.studentPin);
+    var contact = dg_(p.studentContact);
+    var owns = rd_('Files').some(function (r) {
       return String(r.bookId || '') === book.id && samePhone_(r.studentContact, contact);
     });
-    var inBookings = readRows_('Bookings').some(function (b) {
+    var inBookings = rd_('Bookings').some(function (b) {
       return String(b.studentName).replace(/\s/g, '') === name && String(b.studentPin) === pin &&
         samePhone_(b.studentContact, contact);
     });
     if (owns && inBookings) { allowed = true; who = 'student'; }
   }
   if (!allowed) {
-    var rawT = findTeacherByLogin_(p.login, p.pin);
-    if (rawT && !isTrue_(rawT.approved)) {
+    var rawT = tLogin_(p);
+    if (rawT && !tr_(rawT.approved)) {
       return NFM_('pending', '원장님 승인 후 수업용 교재와 파닉스 수업가이드가 열립니다.');
     }
     return NFM_('auth', '교재 열람 권한이 없습니다. 강사 로그인 또는 배정된 수강생으로 다시 들어와 주세요.');
@@ -2359,7 +2392,7 @@ function getBookPdf_(p) {
       base64: Utilities.base64Encode(part), done: (offset + part.length) >= total
     };
   } catch (err) {
-    return NF_(String((err && err.message) || err));
+    return NF_(eMsg_(err));
   }
 }
 
@@ -2369,17 +2402,17 @@ function getBookPdf_(p) {
 function sendLessonReview_(p) {
   var t = teacherAuth_(p);
   /* 관리자 화면에서 피드백을 쓸 때는 관리자 비밀번호로 발송합니다. */
-  if (!t && checkAdmin_(p)) {
+  if (!t && ck_(p)) {
     t = { teacherId: 'admin', name: String(p.teacherName || '원장님'), approved: 'TRUE' };
   }
   if (!t) return NF_('teacher_login');
   var to = String(p.studentEmail || '').trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return NF_('no_email');
-  var contact = digits_(p.studentContact);
+  var contact = dg_(p.studentContact);
   var student = String(p.studentName || '').slice(0, 40);
   if (contact) {
-    var known = readRows_('Bookings').some(function (b) { return samePhone_(b.studentContact, contact); }) ||
-      readRows_('Files').some(function (r) { return samePhone_(r.studentContact, contact); });
+    var known = rd_('Bookings').some(function (b) { return samePhone_(b.studentContact, contact); }) ||
+      rd_('Files').some(function (r) { return samePhone_(r.studentContact, contact); });
     if (!known) return NFM_('unknown_student', '이 강사에게 배정된 수강생이 아닙니다.');
   }
   var ko = String(p.lang || '') !== 'en';
@@ -2414,7 +2447,7 @@ function sendLessonReview_(p) {
     });
     return { ok: true, sent: true, to: to };
   } catch (err) {
-    return NFM_('gmail', String((err && err.message) || err));
+    return NFM_('gmail', eMsg_(err));
   }
 }
 
@@ -2422,7 +2455,7 @@ function sendLessonReview_(p) {
 /* 주별 2줄 코멘트 — 관리자 ‘한 달 코멘트’ 로 모입니다               */
 /* ------------------------------------------------------------------ */
 function mondayOf_(iso) {
-  var d = new Date(String(iso || nowIso_()).slice(0, 10) + 'T00:00:00+09:00');
+  var d = new Date(String(iso || nw_()).slice(0, 10) + 'T00:00:00+09:00');
   if (isNaN(d.getTime())) d = new Date();
   var wd = (d.getDay() + 6) % 7;   /* 월=0 */
   d.setDate(d.getDate() - wd);
@@ -2431,29 +2464,29 @@ function mondayOf_(iso) {
 
 function saveLessonComment_(p) {
   var t = teacherAuth_(p);
-  if (!t && checkAdmin_(p)) {
+  if (!t && ck_(p)) {
     t = { teacherId: 'admin', name: String(p.teacherName || '원장님'), approved: 'TRUE' };
   }
   if (!t) return NF_('teacher_login');
   var line1 = String(p.line1 || '').slice(0, 200).trim();
   var line2 = String(p.line2 || '').slice(0, 200).trim();
   if (!line1 && !line2) return NF_('empty');
-  var date = String(p.date || '').slice(0, 10) || Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd');
-  var commentId = 'C' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMddHHmmss') + rand_(3);
+  var date = String(p.date || '').slice(0, 10) || kstNow_('yyyy-MM-dd');
+  var commentId = 'C' + kstNow_('yyMMddHHmmss') + rand_(3);
   var row = {
     commentId: commentId, teacherId: t.teacherId, teacherName: t.name,
-    studentName: String(p.studentName || '').slice(0, 40), studentContact: digits_(p.studentContact),
+    studentName: String(p.studentName || '').slice(0, 40), studentContact: dg_(p.studentContact),
     enrollmentId: String(p.enrollmentId || ''), bookingId: String(p.bookingId || ''),
-    date: date, week: mondayOf_(date), line1: line1, line2: line2, createdAt: nowIso_()
+    date: date, week: mondayOf_(date), line1: line1, line2: line2, createdAt: nw_()
   };
   append_('Comments', row);
   return { ok: true, comment: row };
 }
 
 function monthComments_(p) {
-  if (!checkAdmin_(p)) return NF_('admin_pin');
-  var month = String(p.month || Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM')).slice(0, 7);
-  var rows = readRows_('Comments').filter(function (r) { return String(r.date).slice(0, 7) === month; });
+  if (!ck_(p)) return NP_();
+  var month = String(p.month || kstNow_('yyyy-MM')).slice(0, 7);
+  var rows = rd_('Comments').filter(function (r) { return String(r.date).slice(0, 7) === month; });
   rows.sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
   return { ok: true, month: month, comments: rows };
 }
@@ -2494,7 +2527,7 @@ function adminPin_() {
   return String(v).trim();
 }
 
-function checkAdmin_(p) {
+function ck_(p) {
   var want = adminPin_();
   if (!want) return false;                    // 서버에 비밀번호가 없으면 아무도 관리자로 못 들어옵니다
   return String(p.adminPin || '').trim() === want;
@@ -2505,7 +2538,7 @@ function checkAdmin_(p) {
    맞으면 그 값을 이 탭 메모리에만 두었다가 관리자 요청에 함께 보냅니다. */
 function adminCheck_(p) {
   if (!adminPin_()) return NFM_('admin_pin_unset', '서버 속성 ADMIN_PIN 이 설정되지 않았습니다.');
-  if (!checkAdmin_(p)) return NF_('admin_pin');
+  if (!ck_(p)) return NP_();
   return { ok: true, version: VERSION };
 }
 
@@ -2527,7 +2560,7 @@ function inviteCode_() {
 }
 
 function adminSetInviteCode_(p) {
-  if (!checkAdmin_(p)) return NF_('admin_pin');
+  if (!ck_(p)) return NP_();
   var code = codeKey_(p.code);
   if (code.length < 4 || code.length > 24) return NF_('code must be 4-24 letters/numbers');
   PropertiesService.getScriptProperties().setProperty(PROP_INVITE, code);
@@ -2536,7 +2569,7 @@ function adminSetInviteCode_(p) {
 
 /* 관리자만 읽을 수 있는 현재 초대코드 — 시트 권한이 없어도 ScriptProperties 만으로 답합니다. */
 function adminGetInviteCode_(p) {
-  if (!checkAdmin_(p)) return NF_('admin_pin');
+  if (!ck_(p)) return NP_();
   return { ok: true, inviteCode: inviteCode_() };
 }
 
@@ -2553,13 +2586,13 @@ function inviteRegisterTeacher_(p) {
     if (name.length < 1) return NF_('name required');
     if (!/^[a-z0-9._-]{3,20}$/.test(login)) return NFM_('login_format', '강사 ID는 영문·숫자 3~20자입니다.');
     if (!/^[0-9]{4}$/.test(pin)) return NFM_('pin_format', 'PIN은 숫자 4자리입니다.');
-    var rows = readRows_('Teachers');
+    var rows = tRows_();
     var dup = rows.filter(function (t) { return String(t.login || '').toLowerCase() === login; });
     if (dup.length) return NFM_('login already used', '이미 쓰고 있는 강사 ID입니다.');
 
     var cols = availCols_(p.availability);
 
-    var teacherId = 'T' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMddHHmmss');
+    var teacherId = 'T' + kstNow_('yyMMddHHmmss');
     var row = {
       teacherId: teacherId,
       name: name,
@@ -2573,14 +2606,14 @@ function inviteRegisterTeacher_(p) {
       pin: pin,
       approved: false,
       activeCount: 0,
-      createdAt: nowIso_(),
+      createdAt: nw_(),
       login: login,
       kakaoId: String(p.kakaoId || '').slice(0, 60),
       phone: String(p.phone || '').slice(0, 30),
       availabilityJson: cols.availabilityJson,
       place: p.place || '',
       note: '초대코드로 직접 등록 — 원장님 승인 대기',
-      updatedAt: nowIso_(),
+      updatedAt: nw_(),
       photo: String(p.photo || '').slice(0, PHOTO_LIMIT),
       strengths: String(p.strengths || '').slice(0, 160),
       appeal: appealOf_(p.appeal),
@@ -2588,9 +2621,9 @@ function inviteRegisterTeacher_(p) {
       featuredOnHome: 'TRUE'
     };
     append_('Teachers', row);
-    var v = teacherView_(row);
+    var v = tv_(row);
     /* 대표님 알림 — 새 강사가 등록 대기로 들어왔다는 메일(레벨테스트 알림과 같은 방식). */
-    var notified = teacherPendingMail_(row, availabilityOf_(row));
+    var notified = teacherPendingMail_(row, av_(row));
     return {
       ok: true, pending: true, teacher: v, notify: notified,
       message: '초대코드 확인 — 강사 등록을 접수했습니다. 원장님 승인 후 홈페이지와 시간표에 노출됩니다.'
@@ -2599,15 +2632,15 @@ function inviteRegisterTeacher_(p) {
 }
 
 function adminState_(p) {
-  if (!checkAdmin_(p)) return NF_('admin_pin');
-  refreshCounts_();
-  var teachers = readRows_('Teachers').map(function (t) {
-    var v = teacherView_(t);
+  if (!ck_(p)) return NP_();
+  rf_();
+  var teachers = tRows_().map(function (t) {
+    var v = tv_(t);
     v.pin = String(t.pin);
     v.note = t.note || '';
     return v;
   });
-  var bookings = readRows_('Bookings').map(function (b) {
+  var bookings = rd_('Bookings').map(function (b) {
     var o = publicBooking_(b);
     o.studentContact = b.studentContact;
     o.studentPin = b.studentPin;
@@ -2620,7 +2653,7 @@ function adminState_(p) {
     o.matchedAt = b.matchedAt || '';
     return o;
   }).sort(function (a, b) { return String(b.createdAt) < String(a.createdAt) ? -1 : 1; });
-  var levelTests = readRows_('LevelTests').map(function (l) {
+  var levelTests = rd_('LevelTests').map(function (l) {
     var o = publicTest_(l);
     o.contact = l.contact;
     o.email = l.email || '';
@@ -2651,7 +2684,7 @@ function adminState_(p) {
 }
 
 function adminRegisterTeacher_(p) {
-  if (!checkAdmin_(p)) return NF_('admin_pin');
+  if (!ck_(p)) return NP_();
   return locked_(function () {
     var name = String(p.name || '').trim();
     var login = String(p.login || '').trim().toLowerCase();
@@ -2659,7 +2692,7 @@ function adminRegisterTeacher_(p) {
     if (name.length < 1) return NF_('name required');
     if (!/^[a-z0-9._-]{3,20}$/.test(login)) return NF_('login must be 3-20 letters/numbers');
     if (!/^[0-9]{4}$/.test(pin)) return NF_('pin must be 4 digits');
-    var rows = readRows_('Teachers');
+    var rows = tRows_();
     var dup = rows.filter(function (t) { return String(t.login || '').toLowerCase() === login; });
     if (dup.length) return NF_('login already used');
 
@@ -2672,7 +2705,7 @@ function adminRegisterTeacher_(p) {
     }
     var cols = availCols_(av);
 
-    var teacherId = 'T' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMddHHmmss');
+    var teacherId = 'T' + kstNow_('yyMMddHHmmss');
     var row = {
       teacherId: teacherId,
       name: name,
@@ -2686,13 +2719,13 @@ function adminRegisterTeacher_(p) {
       pin: pin,
       approved: true,
       activeCount: 0,
-      createdAt: nowIso_(),
+      createdAt: nw_(),
       login: login,
       kakaoId: String(p.kakaoId || '').slice(0, 60),
       availabilityJson: cols.availabilityJson,
       place: p.place || '',
       note: p.note || '',
-      updatedAt: nowIso_(),
+      updatedAt: nw_(),
       phone: String(p.phone || '').slice(0, 30),
       photo: String(p.photo || '').slice(0, PHOTO_LIMIT),
       strengths: String(p.strengths || '').slice(0, 160),
@@ -2701,14 +2734,14 @@ function adminRegisterTeacher_(p) {
       featuredOnHome: 'TRUE'
     };
     append_('Teachers', row);
-    var v = teacherView_(row);
+    var v = tv_(row);
     v.pin = pin;
     return { ok: true, teacher: v };
   });
 }
 
 function adminUpdateTeacher_(p) {
-  if (!checkAdmin_(p)) return NF_('admin_pin');
+  if (!ck_(p)) return NP_();
   var id = String(p.teacherId || '');
   if (!id) return NF_('teacherId required');
   var before = findTeacherById_(id);
@@ -2717,7 +2750,7 @@ function adminUpdateTeacher_(p) {
   if (p.email !== undefined) patch.email = String(p.email);
   if (p.type) patch.type = String(p.type);
   if (p.subjects !== undefined) patch.subjects = list_(p.subjects).join(',');
-  if (p.approved !== undefined) patch.approved = isTrue_(p.approved);
+  if (p.approved !== undefined) patch.approved = tr_(p.approved);
   if (p.standby !== undefined) patch.standby = isOn_(p.standby) ? 'ON' : 'OFF';
   /* 대표님 지시(2026-12-14): "당연히 ON으로 강사 등록 승인되면 자동으로 켜져야지!"
      → 승인(approved=true)되는 순간 대기(standby)도 함께 ON 으로 켭니다.
@@ -2730,7 +2763,7 @@ function adminUpdateTeacher_(p) {
   }
   if (p.login !== undefined && String(p.login).trim()) {
     var login = String(p.login).trim().toLowerCase();
-    var rows = readRows_('Teachers');
+    var rows = tRows_();
     var dup = rows.filter(function (t) { return t.teacherId !== id && String(t.login || '').toLowerCase() === login; });
     if (dup.length) return NF_('login already used');
     patch.login = login;
@@ -2751,21 +2784,21 @@ function adminUpdateTeacher_(p) {
   if (p.career !== undefined) patch.career = String(p.career || '').slice(0, 40);
   if (p.featuredOnHome !== undefined) patch.featuredOnHome = featuredFlag_({ featuredOnHome: p.featuredOnHome, approved: true }) ? 'TRUE' : 'FALSE';
   if (p.availability && typeof p.availability === 'object') Object.assign(patch, availCols_(p.availability));
-  var saved = updateById_('Teachers', 'teacherId', id, patch);
+  var saved = upT_(id, patch);
   if (!saved) return NF_('teacher not found');
   /* 승인 대기 → 승인으로 바뀌는 순간: 그 강사에게 교재·파닉스 수업가이드가 함께 열립니다
      (교재는 teacherAuth_ 가 approved 만 확인 — 승인 즉시 일괄 개방).
      대표님이 메일까지 보내길 고른 경우(notifyEmail)에만 승인 안내 메일을 보냅니다. */
-  var wasApproved = !!(before && isTrue_(before.approved));
-  var nowApproved = isTrue_(saved.approved);
+  var wasApproved = !!(before && tr_(before.approved));
+  var nowApproved = tr_(saved.approved);
   var mail = null;
   if (nowApproved && !wasApproved && p.notifyEmail) mail = teacherApprovalMail_(saved);
-  return { ok: true, teacher: teacherView_(saved), approved: nowApproved, mail: mail };
+  return { ok: true, teacher: tv_(saved), approved: nowApproved, mail: mail };
 }
 
 /* 관리자가 매칭 강사를 직접 바꾸거나(teacherId), 배정을 비웁니다(teacherId 없음). */
 function adminAssign_(p) {
-  if (!checkAdmin_(p)) return NF_('admin_pin');
+  if (!ck_(p)) return NP_();
   return locked_(function () {
     var kind = String(p.kind || 'booking');
     var id = String(p.id || '');
@@ -2787,7 +2820,7 @@ function adminAssign_(p) {
       patch.matchedTeacherId = teacher.teacherId;
       patch.matchedTeacherName = teacher.name;
       patch.status = 'confirmed';
-      patch.matchedAt = nowIso_();
+      patch.matchedAt = nw_();
       if (kind !== 'leveltest') {
         var secret = rand_(6);
         patch.roomSecret = secret;
@@ -2795,7 +2828,7 @@ function adminAssign_(p) {
       }
     }
     updateById_(sheetName, key, id, patch);
-    refreshCounts_();
+    rf_();
     /* 정규 수업을 (다시) 배정했으면 그 강사에게 첫 수업 축하·협약서 안내 메일 — 수업당 한 번만. */
     var saved = findRow_(sheetName, key, id);
     /* 정규 수업을 (다시) 배정했으면 그 강사에게 첫 수업 축하·협약서 안내 메일 — 수업당 한 번만. */
@@ -2813,13 +2846,13 @@ function adminAssign_(p) {
 }
 
 function adminDelete_(p) {
-  if (!checkAdmin_(p)) return NF_('admin_pin');
+  if (!ck_(p)) return NP_();
   var kind = String(p.kind || 'booking');
   var id = String(p.id || '');
   var sheetName = kind === 'leveltest' ? 'LevelTests' : (kind === 'teacher' ? 'Teachers' : (kind === 'inquiry' ? 'Inquiries' : 'Bookings'));
   var key = kind === 'leveltest' ? 'testId' : (kind === 'teacher' ? 'teacherId' : (kind === 'inquiry' ? 'inquiryId' : 'bookingId'));
   var removed = deleteById_(sheetName, key, id);
-  refreshCounts_();
+  rf_();
   return { ok: removed, removed: removed };
 }
 
@@ -2832,7 +2865,7 @@ function setup() {
   if (!info) info = ss.insertSheet('안내');
   info.getRange(1, 1, 12, 2).setValues([
     ['샤온잉글리쉬 실시간 운영 DB', ''],
-    ['만든 날', nowIso_()],
+    ['만든 날', nw_()],
     ['Teachers', '강사 명부 — 승인(approved=TRUE)만 홈페이지에 노출'],
     ['Bookings', '수강 신청·매칭 (matched 자동 / confirmed 확정 / waiting 대기 / cancelled 취소)'],
     ['LevelTests', '무료 레벨테스트 신청·매칭'],
