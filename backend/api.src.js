@@ -162,6 +162,8 @@ var ACTIVE_STATUS = { matched: 1, confirmed: 1, active: 1 };
 var DAY_LABEL = { 1: '월', 2: '화', 3: '수', 4: '목', 5: '금', 6: '토', 0: '일' };
 /* 요일 값이 실제로 골라졌는지 — 일요일은 0이라 거짓으로 판정되므로 따로 봅니다. */
 function hasDay_(v) { return v !== '' && v !== null && v !== undefined && !isNaN(Number(v)); }
+/* 시트가 시간 값을 Date(1899-12-30T10:00:00)로 돌려줄 때 'HH:MM'만 골라 냅니다. */
+function hhmm_(v) { var m = /([0-2][0-9]):([0-5][0-9])/.exec(String(v || '')); return m ? m[1] + ':' + m[2] : ''; }
 function dayLabel_(v) { return hasDay_(v) ? (DAY_LABEL[Number(v)] || '') : ''; }
 
 function route_(action, p, callback) {
@@ -774,9 +776,9 @@ function publicTest_(l) {
     note: l.note || '',
     prefStart: l.prefStart || '',
     prefDays: list_(l.prefDays).map(Number),
-    prefTime: l.prefTime || '',
+    prefTime: hhmm_(l.prefTime),
     confirmedDays: list_(l.confirmedDays).map(Number),
-    confirmedTime: l.confirmedTime || '',
+    confirmedTime: hhmm_(l.confirmedTime),
     confirmedRank: Number(l.confirmedRank) || 0,
     confirmedSlot: String(l.confirmedSlot || '')
   };
@@ -1403,7 +1405,7 @@ function updateConfirmedSchedule_(p) {
   if (!d.length || !/^[0-2][0-9]:[0-5][0-9]$/.test(tm)) return NF_('schedule_required');
   var rp = parseReport_(lt.reportJson), patch = { confirmedDays: d.join(','), confirmedTime: tm };
   if (rp) { rp.confirmedDays = d; rp.confirmedTime = tm; rp.confirmedWhen = when; patch.reportJson = JSON.stringify(rp); }
-  return { ok: true, sent: false, levelTest: publicTest_(updateById_('LevelTests', 'testId', id, patch) || lt), message: when };
+  return { ok: true, levelTest: publicTest_(updateById_('LevelTests', 'testId', id, patch) || lt), message: when };
 }
 
 /* 강사가 배정된 레벨테스트 시간을 본인이 확인하고 확정합니다(6시간 이내 확정 지침).

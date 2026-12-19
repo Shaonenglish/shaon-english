@@ -56,6 +56,7 @@ var SHEETS={Teachers:['teacherId','name','email','type','subjects','availableDay
 var ACTIVE_STATUS={matched:1,confirmed:1,active:1};
 var DAY_LABEL={1:'월',2:'화',3:'수',4:'목',5:'금',6:'토',0:'일'};
 function hasDay_(v){return v!==''&&v!==null&&v!==undefined&&!isNaN(Number(v));}
+function hhmm_(v){var m=/([0-2][0-9]):([0-5][0-9])/.exec(String(v||''));return m?m[1]+':'+m[2]:'';}
 function dayLabel_(v){return hasDay_(v)?(DAY_LABEL[Number(v)]||''):'';}
 function route_(action,p,callback){var res;
 try{res=handle_(action,p||{});
@@ -395,7 +396,7 @@ return{ok:true,bookings:bookings,levelTests:tests};
 function publicBooking_(b){return{bookingId:b.bookingId,studentName:b.studentName,program:b.program,subject:b.subject||'',duration:Number(b.duration)||30,days:b.days,time:b.time,teacherType:b.teacherType,matchedTeacherId:b.matchedTeacherId||'',matchedTeacherName:b.matchedTeacherName||'',roomName:b.roomName||'',status:b.status,createdAt:b.createdAt,prefs:parsePrefs_(b.prefs),price:b.price===''||b.price==null?'':Number(b.price),priceBase:b.priceBase?Number(b.priceBase):'',startDate:b.startDate||'',monthlyPrice:b.monthlyPrice?Number(b.monthlyPrice):'',couponCode:b.couponCode||'',couponDiscount:Number(b.couponDiscount)||0,ownCouponDiscount:Number(b.ownCouponDiscount)||0,note:b.note||''
 };
 }
-function publicTest_(l){return{testId:l.testId,name:l.name,program:l.program,preferredTime:l.preferredTime,teacherType:l.teacherType||'',matchedTeacherId:l.matchedTeacherId||'',matchedTeacherName:l.matchedTeacherName||'',status:l.status,createdAt:l.createdAt,prefs:parsePrefs_(l.prefs),note:l.note||'',prefStart:l.prefStart||'',prefDays:list_(l.prefDays).map(Number),prefTime:l.prefTime||'',confirmedDays:list_(l.confirmedDays).map(Number),confirmedTime:l.confirmedTime||'',confirmedRank:Number(l.confirmedRank)||0,confirmedSlot:String(l.confirmedSlot||'')
+function publicTest_(l){return{testId:l.testId,name:l.name,program:l.program,preferredTime:l.preferredTime,teacherType:l.teacherType||'',matchedTeacherId:l.matchedTeacherId||'',matchedTeacherName:l.matchedTeacherName||'',status:l.status,createdAt:l.createdAt,prefs:parsePrefs_(l.prefs),note:l.note||'',prefStart:l.prefStart||'',prefDays:list_(l.prefDays).map(Number),prefTime:hhmm_(l.prefTime),confirmedDays:list_(l.confirmedDays).map(Number),confirmedTime:hhmm_(l.confirmedTime),confirmedRank:Number(l.confirmedRank)||0,confirmedSlot:String(l.confirmedSlot||'')
 };
 }
 var PT_DAYS_=7;
@@ -716,7 +717,7 @@ var tm=String(p.confirmedTime||'').trim().slice(0,5),when=d.map(dayLabel_).join(
 if(!d.length||!/^[0-2][0-9]:[0-5][0-9]$/.test(tm))return NF_('schedule_required');
 var rp=parseReport_(lt.reportJson),patch={confirmedDays:d.join(','),confirmedTime:tm};
 if(rp){rp.confirmedDays=d;rp.confirmedTime=tm;rp.confirmedWhen=when;patch.reportJson=JSON.stringify(rp);}
-return{ok:true,sent:false,levelTest:publicTest_(updateById_('LevelTests','testId',id,patch)||lt),message:when};
+return{ok:true,levelTest:publicTest_(updateById_('LevelTests','testId',id,patch)||lt),message:when};
 }
 function teacherConfirmTest_(p){var t=teacherAuth_(p);
 if(!t){var raw=tLogin_(p);
