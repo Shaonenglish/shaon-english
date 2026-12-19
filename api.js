@@ -10,7 +10,7 @@ var PROP_SS_ID='SS_ID';
 var PROP_ADMIN_PIN='ADMIN_PIN';
 var PROP_INVITE='INVITE_CODE';
 var ROOM_PREFIX='shaon';
-var VERSION='2026-12-19-live-29';
+var VERSION='2026-12-19-live-30';
 var RATE_TABLE_={ph:{30:8000,50:12000},kr:{30:13000,50:25000}};
 var TERM_DISCOUNT_={1:0,3:0.05,6:0.1};
 var MONTHLY_WEEKS_=4;
@@ -71,7 +71,7 @@ if(callback){return ContentService.createTextOutput(callback+'('+json+')')
 }
 return ContentService.createTextOutput(json).setMimeType(ContentService.MimeType.JSON);
 }
-var ROUTES_={submitBooking:submitBooking_,submitLevelTest:submitLevelTest_,studentLookup:studentLookup_,postTestLookup:postTestLookup_,inviteRegisterTeacher:inviteRegisterTeacher_,submitInquiry:submitInquiry_,inquiryList:inquiryList_,inquiryView:inquiryView_,teacherAgree:teacherAgree_,teacherLogin:teacherLogin_,teacherStatus:teacherStatus_,setStandby:setStandby_,setAvailability:setAvailability_,setTeacherProfile:setTeacherProfile_,changeTeacherPin:changeTeacherPin_,publicTeachers:publicTeachers_,studentFiles:studentFiles_,uploadStudentFile:uploadStudentFile_,deleteStudentFile:deleteStudentFile_,assignBook:uploadStudentFile_,bookCatalog:bookCatalog_,getBookPdf:getBookPdf_,sendLessonReview:sendLessonReview_,sendLevelTestReport:sendLevelTestReport_,teacherConfirmTest:teacherConfirmTest_,sendStudentWelcome:sendStudentWelcome_,saveLessonComment:saveLessonComment_,monthComments:monthComments_,warmup:warmup_,adminCheck:adminCheck_,adminState:adminState_,adminRegisterTeacher:adminRegisterTeacher_,adminSetInviteCode:adminSetInviteCode_,adminGetInviteCode:adminGetInviteCode_,adminUpdateTeacher:adminUpdateTeacher_,adminSendTeacherApprovalMail:adminSendTeacherApprovalMail_,adminSetFeatured:adminSetFeatured_,adminAssign:adminAssign_,adminDelete:adminDelete_,adminInquiries:adminInquiries_,adminReply:adminReply_,ping:function(p){return{ok:true,time:nw_(),db:getDb_().getId()};},pool:function(p){return{ok:true,pool:pool_()};}
+var ROUTES_={submitBooking:submitBooking_,submitLevelTest:submitLevelTest_,studentLookup:studentLookup_,postTestLookup:postTestLookup_,inviteRegisterTeacher:inviteRegisterTeacher_,submitInquiry:submitInquiry_,inquiryList:inquiryList_,inquiryView:inquiryView_,teacherAgree:teacherAgree_,teacherLogin:teacherLogin_,teacherStatus:teacherStatus_,setStandby:setStandby_,setAvailability:setAvailability_,setTeacherProfile:setTeacherProfile_,changeTeacherPin:changeTeacherPin_,publicTeachers:publicTeachers_,studentFiles:studentFiles_,uploadStudentFile:uploadStudentFile_,deleteStudentFile:deleteStudentFile_,assignBook:uploadStudentFile_,bookCatalog:bookCatalog_,getBookPdf:getBookPdf_,sendLessonReview:sendLessonReview_,sendLevelTestReport:sendLevelTestReport_,updateConfirmedSchedule:updateConfirmedSchedule_,teacherConfirmTest:teacherConfirmTest_,sendStudentWelcome:sendStudentWelcome_,saveLessonComment:saveLessonComment_,monthComments:monthComments_,warmup:warmup_,adminCheck:adminCheck_,adminState:adminState_,adminRegisterTeacher:adminRegisterTeacher_,adminSetInviteCode:adminSetInviteCode_,adminGetInviteCode:adminGetInviteCode_,adminUpdateTeacher:adminUpdateTeacher_,adminSendTeacherApprovalMail:adminSendTeacherApprovalMail_,adminSetFeatured:adminSetFeatured_,adminAssign:adminAssign_,adminDelete:adminDelete_,adminInquiries:adminInquiries_,adminReply:adminReply_,ping:function(p){return{ok:true,time:nw_(),db:getDb_().getId()};},pool:function(p){return{ok:true,pool:pool_()};}
 };
 function handle_(action,p){var f=ROUTES_[action];
 return f?f(p||{}):{ok:false,error:'unknown action: '+action};
@@ -706,6 +706,17 @@ if(eo_(p.studentEmail))patch.email=eo_(p.studentEmail);
 updateById_('LevelTests','testId',testId,patch);
 return{ok:true,sent:true,to:to,cc:mailOpts.cc,via:sent.via,report:report,message:'결과지를 '+to+' 로 보냈습니다. 대표님께도 사본이 함께 갔습니다.'
 };
+}
+function updateConfirmedSchedule_(p){var t=teacherAuth_(p),a=ck_(p),id=String(p.testId||''),lt=findRow_('LevelTests','testId',id);
+if(!t&&!a)return lp_();
+if(!lt)return NF_('not_found');
+if(!a&&String(lt.matchedTeacherId)!==String(t.teacherId))return NF_('not_your_test');
+var d=list_(p.confirmedDays).map(Number).filter(function(n,i,x){return n>=0&&n<=6&&x.indexOf(n)===i;}).sort();
+var tm=String(p.confirmedTime||'').trim().slice(0,5),when=d.map(dayLabel_).join('·')+' '+tm+' (KST)';
+if(!d.length||!/^[0-2][0-9]:[0-5][0-9]$/.test(tm))return NF_('schedule_required');
+var rp=parseReport_(lt.reportJson),patch={confirmedDays:d.join(','),confirmedTime:tm};
+if(rp){rp.confirmedDays=d;rp.confirmedTime=tm;rp.confirmedWhen=when;patch.reportJson=JSON.stringify(rp);}
+return{ok:true,sent:false,levelTest:publicTest_(updateById_('LevelTests','testId',id,patch)||lt),message:when};
 }
 function teacherConfirmTest_(p){var t=teacherAuth_(p);
 if(!t){var raw=tLogin_(p);

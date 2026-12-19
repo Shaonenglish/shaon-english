@@ -35,7 +35,7 @@ var PROP_SS_ID = 'SS_ID';
 var PROP_ADMIN_PIN = 'ADMIN_PIN';     // 관리자 비밀번호를 담는 속성 이름
 var PROP_INVITE = 'INVITE_CODE';       // 지인 강사가 스스로 등록할 때 쓰는 초대코드
 var ROOM_PREFIX = 'shaon';
-var VERSION = '2026-12-19-live-29';
+var VERSION = '2026-12-19-live-30';
 /* 수강료 표 — config.js 의 teacherTypes.rate · termOptions · rules.monthlyWeeks 와 같은 값입니다.
    서버에서도 같은 금액을 계산해 쿠폰 할인을 검증합니다(클라이언트가 보낸 금액을 그대로 믿지 않음).
    config.js 의 단가·기간 할인을 고치면 이 표도 함께 고쳐 주세요. */
@@ -214,6 +214,7 @@ var ROUTES_ = {
   getBookPdf: getBookPdf_,
   sendLessonReview: sendLessonReview_,
   sendLevelTestReport: sendLevelTestReport_,
+  updateConfirmedSchedule: updateConfirmedSchedule_,
   teacherConfirmTest: teacherConfirmTest_,
   sendStudentWelcome: sendStudentWelcome_,
   saveLessonComment: saveLessonComment_,
@@ -1389,6 +1390,20 @@ function sendLevelTestReport_(p) {
     ok: true, sent: true, to: to, cc: mailOpts.cc, via: sent.via, report: report,
     message: '결과지를 ' + to + ' 로 보냈습니다. 대표님께도 사본이 함께 갔습니다.'
   };
+}
+
+/* 확정 요일·시간만 수정 — 결과지 메일 재발송 없음(2026-12-19). 담당 강사 또는 관리자. */
+function updateConfirmedSchedule_(p) {
+  var t = teacherAuth_(p), a = ck_(p), id = String(p.testId || ''), lt = findRow_('LevelTests', 'testId', id);
+  if (!t && !a) return lp_();
+  if (!lt) return NF_('not_found');
+  if (!a && String(lt.matchedTeacherId) !== String(t.teacherId)) return NF_('not_your_test');
+  var d = list_(p.confirmedDays).map(Number).filter(function (n, i, x) { return n >= 0 && n <= 6 && x.indexOf(n) === i; }).sort();
+  var tm = String(p.confirmedTime || '').trim().slice(0, 5), when = d.map(dayLabel_).join('·') + ' ' + tm + ' (KST)';
+  if (!d.length || !/^[0-2][0-9]:[0-5][0-9]$/.test(tm)) return NF_('schedule_required');
+  var rp = parseReport_(lt.reportJson), patch = { confirmedDays: d.join(','), confirmedTime: tm };
+  if (rp) { rp.confirmedDays = d; rp.confirmedTime = tm; rp.confirmedWhen = when; patch.reportJson = JSON.stringify(rp); }
+  return { ok: true, sent: false, levelTest: publicTest_(updateById_('LevelTests', 'testId', id, patch) || lt), message: when };
 }
 
 /* 강사가 배정된 레벨테스트 시간을 본인이 확인하고 확정합니다(6시간 이내 확정 지침).

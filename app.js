@@ -11533,14 +11533,20 @@
         ? cRank === i + 1
         : (prefRaw(p) === ptText || (!!ptTime && String(p.time) === ptTime && (ptDay < 0 || Number(p.weekday) === ptDay)))));
       const pickRank = cRank || (pickIdx >= 0 ? pickIdx + 1 : 0);
-      const confirmedWhen = confirmed
-        ? (String(l.confirmedSlot || '') || (pickIdx >= 0 ? ltSlotText(prefs[pickIdx], l.createdAt) : '') || preferredTimeLang(l))
-        : '';
       /* 희망 정규 시간 — ‘Preferred regular: Tue · Thu 19:00 (KST) · Start Dec 22 (Tue)’ */
       const daysEnOf = list => (list || []).map(d => {
         const w = CFG.weekdays.find(x => Number(x.value) === Number(d));
         return w ? (w.labelEn || '') : '';
       }).filter(Boolean).join(' · ');
+      /* 결과지를 보낸 테스트는 확정 정규 일정(confirmedDays·Time)을 맨 위에 보여 줍니다 — Edit schedule로 바꾼 값도 즉시 반영. */
+      const confSchedEn = ((l.confirmedDays || []).length || l.confirmedTime)
+        ? [daysEnOf(l.confirmedDays), String(l.confirmedTime || '')].filter(Boolean).join(' ')
+        : '';
+      const confirmedWhen = confirmed
+        ? (l.reportSentAt && confSchedEn
+          ? confSchedEn + ' (KST)'
+          : (String(l.confirmedSlot || '') || (pickIdx >= 0 ? ltSlotText(prefs[pickIdx], l.createdAt) : '') || preferredTimeLang(l)) + ' KST')
+        : '';
       const regularWanted = [daysEnOf(l.prefDays), String(l.prefTime || '')].filter(Boolean).join(' ');
       const regularLine = ((l.prefDays || []).length || l.prefTime || l.prefStart || (l.confirmedDays || []).length || l.confirmedTime)
         ? `<span class="sub" style="display:block;font-size:11.5px;color:#41506b;margin-top:5px">${[
@@ -11574,7 +11580,7 @@
       <div style="flex:1 1 260px;min-width:0">
         <strong style="font-size:14.5px">${esc(l.name)} <span class="badge badge-yellow kind-badge" style="margin-left:6px">🎫 Free level test</span>${dupRest ? ` <span class="badge badge-gray">${dupRest + 1} duplicate requests merged</span>` : ''}</strong>
         <span class="sub" style="display:block;font-size:12px;color:var(--muted);margin-top:3px">${esc(l.program || '')} · ${l.hasEmail ? '✉️ Result email on file' : '✉️ No student email'}</span>
-        ${confirmed ? `<span class="lt-confirmed">✅ Confirmed: <b>${esc(confirmedWhen)} KST</b>${pickRank ? `<span class="lt-confirmed-rank">${esc(ltRankChip(pickRank - 1))}</span>` : ''}</span>` : ''}
+        ${confirmed ? `<span class="lt-confirmed">✅ Confirmed: <b>${esc(confirmedWhen)}</b>${pickRank && !(l.reportSentAt && confSchedEn) ? `<span class="lt-confirmed-rank">${esc(ltRankChip(pickRank - 1))}</span>` : ''}</span>` : ''}
         ${choices}
         ${regularLine}
         ${reportLine}
@@ -11582,6 +11588,7 @@
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         <span class="badge ${confirmed ? 'badge-mint' : 'badge-blue'}">${confirmed ? 'Confirmed' : 'Auto-matched'}</span>
         <button type="button" class="btn ${l.reportSentAt ? 'btn-line' : 'btn-primary'} btn-sm" data-report-open="${esc(l.testId)}">${l.reportSentAt ? '📄 Result sheet' : '📝 Write & send result'}</button>
+        ${l.reportSentAt ? `<button type="button" class="btn btn-line btn-sm" data-sched-edit="${esc(l.testId)}">✏️ Edit schedule</button>` : ''}
         ${confirmed ? '' : (prefs.length ? '' : `<button type="button" class="btn btn-primary btn-sm" data-lt-confirm="${esc(l.testId)}" data-lt-rank="0" data-lt-slot="">✅ Confirm time</button>`)}
         <button type="button" class="btn btn-line btn-sm" data-lt-schedule="1">📅 Schedule</button>
       </div>
@@ -11759,7 +11766,81 @@
     });
   }
 
+  /* 확정 요일·시간만 변경 — 결과지 메일 재발송 없음(2026-12-19). 강사 포털·관리자 화면 공용. */
+  function openScheduleEdit(lt, mode, after) {
+    const curDays = (lt.confirmedDays || []).map(Number);
+    const curTime = String(lt.confirmedTime || '');
+    if (!curTime && (lt.prefDays || []).length) {
+      /* 확정 전이면 희망값을 기본으로 */
+      curDays.splice(0, curDays.length, ...(lt.prefDays || []).map(Number));
+    }
+    const root = openModal(`
+      <button class="modal-x" data-close aria-label="${L('닫기', 'Close')}">✕</button>
+      <h2>🗓️ ${L('확정 일정 변경', 'Edit schedule')} — ${esc(lt.name || '')}</h2>
+      <p class="modal-sub">${L('확정 요일과 시간만 바꿉니다. 결과지 메일은 다시 보내지 않으며, 학생의 인터뷰 후 수강신청 화면에 바로 반영됩니다.', 'Change only the confirmed days and time. No result email is sent again, and the student’s enrolment page updates at once.')}</p>
+      <form class="modal-form" id="sched-form">
+        <div class="field full">
+          <label>${L('확정 수업 요일', 'Confirmed class days')}</label>
+          <div class="lt-daychips" id="sched-days">${CFG.weekdays.map(w => `<button type="button" class="lt-daychip ${curDays.indexOf(Number(w.value)) >= 0 ? 'on' : ''}" data-sched-day="${w.value}">${isEn() ? w.labelEn : w.label}</button>`).join('')}</div>
+        </div>
+        <div class="field">
+          <label>${L('확정 시작 시간 (KST)', 'Confirmed start time (KST)')}</label>
+          <select data-sched-time>${rptTimeOptions(curTime)}</select>
+        </div>
+        <div class="modal-foot" style="margin-top:6px">
+          <button type="button" class="btn btn-line" data-close>${L('취소', 'Cancel')}</button>
+          <button type="submit" class="btn btn-primary">💾 ${L('일정 저장', 'Save schedule')}</button>
+        </div>
+      </form>`, { center: true });
+    $$('[data-sched-day]', root).forEach(b => b.addEventListener('click', () => b.classList.toggle('on')));
+    $('#sched-form', root).addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const days = $$('[data-sched-day]', root).filter(b => b.classList.contains('on')).map(b => Number(b.dataset.schedDay));
+      const time = String(($('[data-sched-time]', root) || {}).value || '');
+      if (!days.length || !/^\d{2}:\d{2}$/.test(time)) { toast(L('요일과 시간을 함께 골라 주세요.', 'Please choose the days and the time.'), 'err'); return; }
+      if (!liveOn()) { toast(L('실시간 서버에 연결되지 않았습니다.', 'The live server is unreachable.'), 'err'); return; }
+      const btn = $('#sched-form button[type=submit]', root);
+      if (btn) btn.disabled = true;
+      const cred = mode === 'admin'
+        ? { adminPin: String(adminPinNow()) }
+        : { login: liveCache.cred.login, pin: liveCache.cred.pin };
+      try {
+        const res = await liveCall('updateConfirmedSchedule', Object.assign({ testId: lt.testId, confirmedDays: days, confirmedTime: time }, cred), { timeout: 30000 });
+        if (res && res.ok) {
+          toast(L(`확정 일정을 ${res.message || ''}(으)로 바꿨습니다. 결과지 메일은 다시 보내지 않았습니다.`, `Schedule updated to ${res.message || ''}. No result email was sent again.`), 'ok');
+          closeModal();
+          if (after) await after(res);
+        } else {
+          const er = String((res && res.error) || '');
+          const msg = er === 'schedule_required' ? L('요일과 시간을 함께 골라 주세요.', 'Please choose the days and the time.')
+            : er === 'not_your_test' ? L('내게 배정된 레벨테스트가 아닙니다.', 'This level test is not assigned to you.')
+              : er === 'not_found' ? L('레벨테스트 신청을 찾지 못했습니다.', 'Could not find that level test.')
+                : ((res && res.message) || er || L('일정을 바꾸지 못했습니다.', 'Could not update the schedule.'));
+          toast(msg, 'err');
+          if (btn) btn.disabled = false;
+        }
+      } catch (err) {
+        toast(L('서버에 연결하지 못했습니다.', 'Could not reach the server.'), 'err');
+        if (btn) btn.disabled = false;
+      }
+    });
+  }
+
   function wireTeacherLive(t) {
+    /* 확정 일정 변경 — 결과지 재발송 없이 요일·시간만 수정합니다. */
+    $$('[data-sched-edit]').forEach(b => b.addEventListener('click', () => {
+      const me = liveMe();
+      const lt = ((me && me.levelTests) || []).find(x => String(x.testId) === String(b.dataset.schedEdit));
+      if (!lt) { toast(L('레벨테스트 신청을 찾지 못했습니다.', 'Could not find that level test.'), 'err'); return; }
+      withTeacherEn(() => openScheduleEdit(lt, 'teacher', async () => {
+        const st = await liveCall('teacherStatus', { login: liveCache.cred.login, pin: liveCache.cred.pin }).catch(() => null);
+        if (st && st.ok) {
+          liveCache.me = { teacher: st.teacher, bookings: st.bookings || [], levelTests: st.levelTests || [], pending: !!st.pending };
+          liveUpsertTeacher(st.teacher);
+        }
+        renderTeacher();
+      }));
+    }));
     /* 레벨테스트 결과지 — 내게 배정된 테스트만 작성·전송합니다. */
     $$('[data-report-open]').forEach(b => b.addEventListener('click', () => {
       const me = liveMe();
@@ -12082,6 +12163,7 @@
                   <option value="">— 강사 선택 —</option>
                   ${teachers.filter(t => t.approved).map(t => `<option value="${esc(t.teacherId)}" ${l.matchedTeacherId === t.teacherId ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}
                 </select>
+                ${(l.status === 'merged' || l.status === 'cancelled') ? '' : `<button type="button" class="btn btn-line btn-sm" data-sched-edit="${esc(l.testId)}">🗓️ ${L('일정 변경', 'Edit schedule')}</button>`}
                 <button type="button" class="btn btn-line btn-sm" data-live-del-test="${esc(l.testId)}">삭제</button>
               </div>
             </div>`).join('') : '<div class="live-empty">아직 레벨테스트 신청이 없습니다.</div>'}
@@ -12484,6 +12566,13 @@
         const res = await liveCall('adminDelete', { adminPin: String(adminPinNow()), kind: 'booking', id });
         if (res && res.ok) { toast('삭제했습니다.', 'ok'); await liveLoadAdmin(true); }
       } catch (err) { toast('서버에 연결하지 못했습니다.', 'err'); }
+    }));
+
+    /* 확정 일정 변경 — 결과지 재발송 없이 확정 요일·시간만 수정합니다. */
+    $$('[data-sched-edit]').forEach(btn => btn.addEventListener('click', () => {
+      const lt = ((liveCache.admin && liveCache.admin.levelTests) || []).find(x => String(x.testId) === String(btn.dataset.schedEdit));
+      if (!lt) return;
+      openScheduleEdit(lt, 'admin', () => liveLoadAdmin(true));
     }));
 
     $$('[data-live-del-test]').forEach(btn => btn.addEventListener('click', async () => {
