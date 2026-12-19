@@ -484,6 +484,8 @@ html[lang="en"] .ko-en-badge{display:none}
 .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .field{display:flex;flex-direction:column;gap:6px}
 .field.full{grid-column:1/-1}
+/* 레벨테스트 신청서 모바일: 날짜 칩 가로 스크롤(.date-strip)이 신청서 칸 폭을 밀어내지 않게 (2026-12-20) */
+.modal-form .form-grid > *{min-width:0}
 .field label{font-size:13px;font-weight:700;color:var(--ink2)}
 .field label .req{color:var(--brand);margin-left:2px}
 .field input,.field select,.field textarea{

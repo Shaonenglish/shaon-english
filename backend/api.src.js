@@ -35,7 +35,7 @@ var PROP_SS_ID = 'SS_ID';
 var PROP_ADMIN_PIN = 'ADMIN_PIN';     // 관리자 비밀번호를 담는 속성 이름
 var PROP_INVITE = 'INVITE_CODE';       // 지인 강사가 스스로 등록할 때 쓰는 초대코드
 var ROOM_PREFIX = 'shaon';
-var VERSION = '2026-12-19-live-30';
+var VERSION = '2026-12-20-live-31';
 /* 수강료 표 — config.js 의 teacherTypes.rate · termOptions · rules.monthlyWeeks 와 같은 값입니다.
    서버에서도 같은 금액을 계산해 쿠폰 할인을 검증합니다(클라이언트가 보낸 금액을 그대로 믿지 않음).
    config.js 의 단가·기간 할인을 고치면 이 표도 함께 고쳐 주세요. */
@@ -138,7 +138,9 @@ var SHEETS = {
     /* 신청 때 고른 희망 수업 시작일·정규 요일·시간 / 결과지에서 강사가 학생과 정한 확정 요일·시간 */
     'prefStart', 'prefDays', 'prefTime', 'confirmedDays', 'confirmedTime',
     /* 강사가 확정한 레벨테스트 시간 — 몇 지망(1·2·3) · ‘12/22 (화) 12:30’ 처럼 날짜까지 적은 값 */
-    'confirmedRank', 'confirmedSlot'
+    'confirmedRank', 'confirmedSlot',
+    /* 당근1000 쿠폰 — 레벨테스트 신청 때 입력받은 쿠폰 코드(있으면 같은 번호로 수강신청 시 1,000원 자동 할인) */
+    'couponCode'
   ],
   Files: [
     'fileId', 'studentContact', 'enrollmentId', 'name', 'mime', 'size', 'url', 'note', 'uploadedBy', 'createdAt', 'driveId',
@@ -479,6 +481,9 @@ function availCols_(a) {
   };
 }
 
+function availPatch_(patch, p) { if (p.availability && typeof p.availability === 'object') Object.assign(patch, availCols_(p.availability)); }
+function byNew_(a, b) { return String(b.createdAt) < String(a.createdAt) ? -1 : 1; }
+
 function availAt_(t, weekday, time, minutes) {
   var av = av_(t);
   var slots = av[String(weekday)] || [];
@@ -780,7 +785,8 @@ function publicTest_(l) {
     confirmedDays: list_(l.confirmedDays).map(Number),
     confirmedTime: hhmm_(l.confirmedTime),
     confirmedRank: Number(l.confirmedRank) || 0,
-    confirmedSlot: String(l.confirmedSlot || '')
+    confirmedSlot: String(l.confirmedSlot || ''),
+    couponCode: couponOf_(l.couponCode)
   };
 }
 
@@ -830,7 +836,9 @@ function postTestLookup_(p) {
   return {
     ok: true, found: true, n: ptMask_(l.name), pg: String(l.program || ''), due: due, t: ty,
     confirmedDays: cd, confirmedTime: ct, confirmedStartDate: cs, minutes: mi,
-    pfD: pd, pfT: ptm
+    pfD: pd, pfT: ptm,
+    /* 레벨테스트 신청 때 받은 당근1000 쿠폰 — 있으면 수강신청 화면에서 1,000원 자동 할인 */
+    cp: couponOf_(l.couponCode)
   };
 }
 
@@ -991,10 +999,13 @@ function levelTestMail_(row, prefs, opt) {
     ['희망 분야', programName],
     ['희망 강사', teacherName ? (teacherName + (typeName ? ' (' + typeName + ')' : '')) : '(자동 배정)'],
     ['희망 시간', when || '(미정)'],
-    ['메모', String(row.note || '') || '(없음)'],
-    ['접수 시각', timeText + ' (KST)'],
-    ['상태', statusText]
+    ['메모', String(row.note || '') || '(없음)']
   ];
+  /* 당근1000 쿠폰으로 신청했으면 대표님 알림 메일에도 함께 적습니다. */
+  var cpTxt = couponOf_(row.couponCode);
+  if (cpTxt) rows.push(['쿠폰', cpTxt + ' (1,000원 할인)']);
+  rows.push(['접수 시각', timeText + ' (KST)']);
+  rows.push(['상태', statusText]);
   var subject = MAIL_TAG.lt + ' 무료 레벨테스트 신청 — ' + String(row.name || '') + ' · ' + programName;
   var bodyHtml = '<div style="' + MW_ + '">' +
     '<div style="' + S2_ + '">학생</div>' +
@@ -1068,7 +1079,7 @@ function teacherLevelTestNotifyMail_(row, prefs, teacher) {
     var text = subject + '\n\n' + plainOf_(bodyHtml) + '\n\nTeacher Portal: ' + portalUrl;
     return sendNoticeMail_(to, subject, text, bodyHtml, 'Open Teacher Portal', '', portalUrl);
   } catch (err) {
-    return { sent: false, reason: 'mail', error: eMsg_(err) };
+    return mailErr_(err);
   }
 }
 /* ------------------------------------------------------------------ */
@@ -1141,6 +1152,7 @@ var S8_ = 'margin:0;padding-left:18px';
 /* 오류 응답 — NF_('code') / NFM_('code', '안내') 로 짧게 씁니다. */
 function NF_(e) { return { ok: false, error: e }; }
 function eMsg_(err) { return String((err && err.message) || err); }
+function mailErr_(err) { return { sent: false, reason: 'mail', error: eMsg_(err) }; }
 function NFM_(e, m) { var o = NF_(e); o.message = m; return o; }
 function lp_() { return NF_('login_or_pin'); }
 function NP_() { return NF_('admin_pin'); }
@@ -1212,7 +1224,7 @@ function teacherPendingMail_(row, av) {
     var text = subject + '\n\n' + plainOf_(bodyHtml) + '\n\n' + ADMIN_TEACHERS_URL;
     return sendNoticeMail_(TEACHER_NOTIFY_TO, subject, text, bodyHtml, '강사 리스트에서 바로 승인', NOTIFY_CC, ADMIN_TEACHERS_URL);
   } catch (err) {
-    return { sent: false, reason: 'mail', error: eMsg_(err) };
+    return mailErr_(err);
   }
 }
 
@@ -1237,7 +1249,7 @@ function teacherApprovalMail_(row) {
     var text = subject + '\n\n' + plainOf_(bodyHtml);
     return sendNoticeMail_(to, subject, text, bodyHtml, '강사 포털 열기', '');
   } catch (err) {
-    return { sent: false, reason: 'mail', error: eMsg_(err) };
+    return mailErr_(err);
   }
 }
 
@@ -1491,7 +1503,7 @@ function levelTestConfirmMail_(lt, t, to) {
     var text = subject + '\n\n' + plainOf_(bodyHtml) + '\n\n' + SITE_URL;
     return sendNoticeMail_(to, subject, text, bodyHtml, '사이트 열기', TEACHER_NOTIFY_TO + ',' + NOTIFY_CC);
   } catch (err) {
-    return { sent: false, reason: 'mail', error: eMsg_(err) };
+    return mailErr_(err);
   }
 }
 
@@ -1568,7 +1580,9 @@ function submitLevelTest_(p) {
       /* 희망 정규 수업 — 시작일·요일·시간(1개월 고정 시간표의 기준) */
       prefStart: String(p.prefStart || '').slice(0, 10),
       prefDays: list_(p.prefDays).join(','),
-      prefTime: String(p.prefTime || '').slice(0, 5)
+      prefTime: String(p.prefTime || '').slice(0, 5),
+      /* 당근1000 쿠폰 — 신청서에 입력한 코드가 맞을 때만 저장합니다. */
+      couponCode: couponOf_(p.couponCode)
     };
     /* 중복 접수 방지 — 같은 이름·연락처·희망 시간으로 12시간 안에 여러 번 눌렸으면
        (2026-12-16 23:01~23:07 이어인 3건 · 확정 메일 5통) 새로 넣지 않고 이미 접수된 건을 돌려줍니다.
@@ -1867,7 +1881,7 @@ function teacherClassMail_(b, t) {
       name: BRAND.ko, replyTo: BRAND.email
     });
   } catch (err) {
-    return { sent: false, reason: 'mail', error: eMsg_(err) };
+    return mailErr_(err);
   }
 }
 
@@ -2046,7 +2060,7 @@ function setTeacherProfile_(p) {
     if (newName.length > 60) return NFM_('name_too_long', '표시 이름은 60자까지 쓸 수 있습니다.');
     patch.name = newName;
   }
-  if (p.availability && typeof p.availability === 'object') Object.assign(patch, availCols_(p.availability));
+  availPatch_(patch, p);
   var saved = upT_(t.teacherId, patch) || t;
   return { ok: true, teacher: tv_(saved) };
 }
@@ -2088,7 +2102,7 @@ function setAvailability_(p) {
   if (!t) return lp_();
   if (!tr_(t.approved)) return NF_('not_approved');
   var patch = { updatedAt: nw_() };
-  if (p.availability && typeof p.availability === 'object') Object.assign(patch, availCols_(p.availability));
+  availPatch_(patch, p);
   if (p.availableDays) patch.availableDays = list_(p.availableDays).join(',');
   if (p.availableSlots) patch.availableSlots = list_(p.availableSlots).join(',');
   if (p.subjects) patch.subjects = list_(p.subjects).join(',');
@@ -2669,7 +2683,7 @@ function adminState_(p) {
     o.ownCouponDiscount = Number(b.ownCouponDiscount) || 0;
     o.matchedAt = b.matchedAt || '';
     return o;
-  }).sort(function (a, b) { return String(b.createdAt) < String(a.createdAt) ? -1 : 1; });
+  }).sort(byNew_);
   var levelTests = rd_('LevelTests').map(function (l) {
     var o = publicTest_(l);
     o.contact = l.contact;
@@ -2679,7 +2693,7 @@ function adminState_(p) {
     o.requestedTeacherId = l.requestedTeacherId || '';
     o.requestedTeacherName = l.requestedTeacherName || '';
     return o;
-  }).sort(function (a, b) { return String(b.createdAt) < String(a.createdAt) ? -1 : 1; });
+  }).sort(byNew_);
 
   return {
     ok: true,
@@ -2800,7 +2814,7 @@ function adminUpdateTeacher_(p) {
   if (p.appeal !== undefined) patch.appeal = appealOf_(p.appeal);
   if (p.career !== undefined) patch.career = String(p.career || '').slice(0, 40);
   if (p.featuredOnHome !== undefined) patch.featuredOnHome = featuredFlag_({ featuredOnHome: p.featuredOnHome, approved: true }) ? 'TRUE' : 'FALSE';
-  if (p.availability && typeof p.availability === 'object') Object.assign(patch, availCols_(p.availability));
+  availPatch_(patch, p);
   var saved = upT_(id, patch);
   if (!saved) return NF_('teacher not found');
   /* 승인 대기 → 승인으로 바뀌는 순간: 그 강사에게 교재·파닉스 수업가이드가 함께 열립니다
