@@ -35,7 +35,7 @@ var PROP_SS_ID = 'SS_ID';
 var PROP_ADMIN_PIN = 'ADMIN_PIN';     // 관리자 비밀번호를 담는 속성 이름
 var PROP_INVITE = 'INVITE_CODE';       // 지인 강사가 스스로 등록할 때 쓰는 초대코드
 var ROOM_PREFIX = 'shaon';
-var VERSION = '2026-12-18-live-27';
+var VERSION = '2026-12-19-live-28';
 /* 수강료 표 — config.js 의 teacherTypes.rate · termOptions · rules.monthlyWeeks 와 같은 값입니다.
    서버에서도 같은 금액을 계산해 쿠폰 할인을 검증합니다(클라이언트가 보낸 금액을 그대로 믿지 않음).
    config.js 의 단가·기간 할인을 고치면 이 표도 함께 고쳐 주세요. */
@@ -1101,7 +1101,8 @@ function tbRows_(rows) {
 }
 
 /* 되풀이되는 style 값 — 메일 HTML 조각마다 같은 문자열을 다시 쓰지 않게. */
-var S1_ = 'margin:16px 0 0;background:#f6f8fc;border-radius:12px;padding:14px 16px;color:#1c2740;line-height:1.75';
+var FW_ = 'background:#f6f8fc;border-radius:12px;padding:14px 16px';
+var S1_ = 'margin:16px 0 0;' + FW_ + ';color:#1c2740;line-height:1.75';
 var S2_ = 'font-size:11.5px;letter-spacing:.08em;color:#7a859c;font-weight:800;margin-bottom:2px';
 var S3_ = 'margin:0 0 14px;color:#41506b';
 var S4_ = 'margin:14px 0 0;color:#7a859c;font-size:12.5px';
@@ -1124,10 +1125,12 @@ function plainOf_(html) {
 var RB_ = 'padding:7px 0;color:#1c2740;font-weight:800';
 var RD_ = 'padding:7px 0;color:#1c2740';
 var BD_ = 'border-bottom:1px solid #eef2f8';
-var FB_ = 'margin:16px 0 0;background:#f6f8fc;border-radius:12px;padding:14px 16px;color:#1c2740;line-height:1.8';
-var N48_ = 'margin:0;color:#8a6410;font-size:12.5px;background:#fff8ea;border:1px solid #f3e2bd;border-radius:10px;padding:9px 12px';
+var FB_ = 'margin:16px 0 0;' + FW_ + ';color:#1c2740;line-height:1.8';
+var N48S_ = 'color:#8a6410;font-size:12.5px;background:#fff8ea;border:1px solid #f3e2bd;border-radius:10px;padding:9px 12px';
+var N48_ = 'margin:0;' + N48S_;
 var SM_ = 'margin:10px 0 0;color:#7a859c;font-size:11.5px;line-height:1.5';
 var LK_ = 'color:#1d4f91';
+var BTN_ = 'display:inline-block;background:#ff5a3c;color:#fff;text-decoration:none;font-weight:800;padding:12px 20px;border-radius:10px';
 var H2_ = 'font-size:12px;font-weight:800;color:#0f2547;letter-spacing:.08em;margin-bottom:6px';
 var H2G_ = 'font-size:12px;font-weight:800;color:#8a6410;letter-spacing:.08em;margin-bottom:4px';
 var FB2_ = 'background:#f6f8fc;border-radius:12px;padding:16px 18px;margin:0 0 14px';
@@ -1304,7 +1307,11 @@ function sendLevelTestReport_(p) {
   } else {
     bookLine = '샤온 추천 교재와 수업 자료를 첫 수업 전에 보내 드립니다.';
   }
-  var applyUrl = SITE_URL + '#/apply';
+  /* 결과지 버튼은 인터뷰 후 수강신청(#/posttest)으로 — 학생 휴대폰 뒷자리 4자리를 함께 넘겨
+     화면이 바로 조회해 확정 일정·수강료·입금 계좌를 열 수 있게 합니다(2026-12-19 대표님 지시). */
+  var pin4 = digits_(lt.studentPin).slice(-4);
+  if (pin4.length !== 4) pin4 = pinOf_(lt.contact);
+  var applyUrl = SITE_URL + '#/posttest?pin=' + pin4;
 
   var levelHtml = Object.keys(REPORT_AREAS_).map(function (k) {
     return rw_(REPORT_AREAS_[k], REPORT_LEVELS_[levels[k]], 1);
@@ -1324,7 +1331,8 @@ function sendLevelTestReport_(p) {
     (cWhen ? rw_('확정 수업 요일·시간', esc_(cWhen), 1) : '') +
     rw_('담당 강사', esc_(teacherName)) + '</table>' +
     (comment ? '<div style="' + FB_ + '">“' + esc_(comment) + '”</div>' : '') +
-    '<p style="margin:16px 0 6px;color:#41506b">아래 버튼으로 수강 신청을 바로 하실 수 있습니다. 담당 강사와 시간은 신청 후 확정해 드립니다.</p>' +
+    '<p style="margin:16px 0 6px;color:#41506b">' + (cWhen ? '테스트 때 선생님과 정하신 일정으로 바로 수강 신청과 입금 안내를 확인하실 수 있습니다.' : '아래 버튼으로 수강 신청을 바로 하실 수 있습니다. 담당 강사와 시간은 신청 후 확정해 드립니다.') + '</p>' +
+    '<div style="margin:0 0 14px"><a href="' + applyUrl + '" style="' + BTN_ + '">수강 신청하기 →</a></div>' +
     '<div style="' + FB_ + '">' +
     '<b>입금 계좌</b>　' + esc_(BANK_INFO.bank + ' ' + BANK_INFO.account) +
     '<br /><span style="color:#5b6b86;font-size:13px">예금주 ' + esc_(BANK_INFO.holder) + ' · ' + esc_(BANK_INFO.biz) + '</span>' +
@@ -1336,7 +1344,7 @@ function sendLevelTestReport_(p) {
 
   var text = subject + '\n\n' + plainOf_(bodyHtml);
   var mailOpts = {
-    htmlBody: mailShell_(subject, bodyHtml, '수강 신청하기'),
+    htmlBody: mailShell_(subject, bodyHtml, ''),
     name: BRAND.ko, replyTo: BRAND.email,
     cc: TEACHER_NOTIFY_TO + ',' + NOTIFY_CC
   };
@@ -1434,7 +1442,7 @@ function levelTestConfirmMail_(lt, t, to) {
     ];
     var bodyHtml = '<p style="margin:0 0 12px"><b>' + esc_(name) + '</b> 님, 레벨테스트 시간이 확정되었습니다.</p>' +
       tbRows_(rows) +
-      '<p style="margin:14px 0 0;color:#8a6410;font-size:12.5px;background:#fff8ea;border:1px solid #f3e2bd;border-radius:10px;padding:9px 12px">' + REPORT_48H_KO + '</p>';
+      '<p style="margin:14px 0 0;' + N48S_ + '">' + REPORT_48H_KO + '</p>';
     var text = subject + '\n\n' + plainOf_(bodyHtml) + '\n\n' + SITE_URL;
     return sendNoticeMail_(to, subject, text, bodyHtml, '사이트 열기', TEACHER_NOTIFY_TO + ',' + NOTIFY_CC);
   } catch (err) {
@@ -1464,10 +1472,10 @@ function sendStudentWelcome_(p) {
     tb2_(rules) +
     (teacher || first ? '<p style="margin:14px 0 0;color:#1c2740">' + (teacher ? '담당 강사 <b>' + esc_(teacher) + '</b>' : '') +
       (first ? (teacher ? ' · ' : '') + '첫 수업 <b>' + esc_(first) + '</b> (KST)' : '') + '</p>' : '') +
-    '<div style="margin:16px 0 0;background:#f6f8fc;border-radius:12px;padding:14px 16px;color:#41506b">' +
+    '<div style="margin:16px 0 0;' + FW_ + ';color:#41506b">' +
     '<b style="color:#0f2547">수업방 입장</b><br />' + SITE_URL + ' → <b>내 강의실</b> → 수업 시간에 ‘수업방 입장’을 누르면 사이트 안에서 바로 열립니다.<br />' +
     '<b style="color:#0f2547">카카오톡 채널</b> <a href="' + KAKAO_CHAT_URL + '" style="color:#1d4f91">' + KAKAO_CHAT_URL + '</a></div>' +
-    '<p style="margin:12px 0 0;color:#8a6410;font-size:12.5px;background:#fff8ea;border:1px solid #f3e2bd;border-radius:10px;padding:9px 12px">' + REPORT_48H_KO + '</p>';
+    '<p style="margin:12px 0 0;' + N48S_ + '">' + REPORT_48H_KO + '</p>';
   var text = subject + '\n\n' + plainOf_(bodyHtml);
   var mail = sendNoticeMail_(to, subject, text, bodyHtml, '내 강의실 열기', '');
   return { ok: !!mail.sent, mail: mail };
@@ -2203,7 +2211,7 @@ function mailShell_(title, bodyHtml, btnText, href) {
     '<div style="font-size:12px;letter-spacing:.18em;color:#d9b566;font-weight:700">SHAON ENGLISH</div>' +
     '<div style="font-size:19px;font-weight:800;margin-top:6px">' + esc_(title) + '</div></div>' +
     '<div style="background:#fff;padding:24px;border-radius:0 0 16px 16px;color:#1c2740;font-size:15px;line-height:1.7">' + bodyHtml +
-    '<div style="margin:22px 0 4px"><a href="' + link + '" style="display:inline-block;background:#ff5a3c;color:#fff;text-decoration:none;font-weight:800;padding:12px 20px;border-radius:10px">' + esc_(btnText) + ' →</a></div>' +
+    (btnText ? '<div style="margin:22px 0 4px"><a href="' + link + '" style="' + BTN_ + '">' + esc_(btnText) + ' →</a></div>' : '') +
     '<div style="margin-top:18px;padding-top:14px;border-top:1px solid #e6ebf3;color:#7a859c;font-size:12px">' + BRAND.ko + ' · ' + BRAND.en + ' · ' + BRAND.email + '</div>' +
     '</div></div></div>';
 }

@@ -10,7 +10,7 @@ var PROP_SS_ID='SS_ID';
 var PROP_ADMIN_PIN='ADMIN_PIN';
 var PROP_INVITE='INVITE_CODE';
 var ROOM_PREFIX='shaon';
-var VERSION='2026-12-18-live-27';
+var VERSION='2026-12-19-live-28';
 var RATE_TABLE_={ph:{30:8000,50:12000},kr:{30:13000,50:25000}};
 var TERM_DISCOUNT_={1:0,3:0.05,6:0.1};
 var MONTHLY_WEEKS_=4;
@@ -550,7 +550,8 @@ var TC_='padding:7px 0;color:#1c2740;border-bottom:1px solid #eef2f8';
 function tbRows_(rows){return TB_+rows.map(function(r){return'<tr><th style="'+TH+';vertical-align:top;border-bottom:1px solid #eef2f8">'+esc_(r[0])+'</th><td style="'+TC_+'">'+esc_(r[1]).split('\n').join('<br />')+'</td></tr>';
 }).join('')+'</table>';
 }
-var S1_='margin:16px 0 0;background:#f6f8fc;border-radius:12px;padding:14px 16px;color:#1c2740;line-height:1.75';
+var FW_='background:#f6f8fc;border-radius:12px;padding:14px 16px';
+var S1_='margin:16px 0 0;'+FW_+';color:#1c2740;line-height:1.75';
 var S2_='font-size:11.5px;letter-spacing:.08em;color:#7a859c;font-weight:800;margin-bottom:2px';
 var S3_='margin:0 0 14px;color:#41506b';
 var S4_='margin:14px 0 0;color:#7a859c;font-size:12.5px';
@@ -568,10 +569,12 @@ function plainOf_(html){return String(html).replace(/<br\s*\/?>/g,'\n').replace(
 var RB_='padding:7px 0;color:#1c2740;font-weight:800';
 var RD_='padding:7px 0;color:#1c2740';
 var BD_='border-bottom:1px solid #eef2f8';
-var FB_='margin:16px 0 0;background:#f6f8fc;border-radius:12px;padding:14px 16px;color:#1c2740;line-height:1.8';
-var N48_='margin:0;color:#8a6410;font-size:12.5px;background:#fff8ea;border:1px solid #f3e2bd;border-radius:10px;padding:9px 12px';
+var FB_='margin:16px 0 0;'+FW_+';color:#1c2740;line-height:1.8';
+var N48S_='color:#8a6410;font-size:12.5px;background:#fff8ea;border:1px solid #f3e2bd;border-radius:10px;padding:9px 12px';
+var N48_='margin:0;'+N48S_;
 var SM_='margin:10px 0 0;color:#7a859c;font-size:11.5px;line-height:1.5';
 var LK_='color:#1d4f91';
+var BTN_='display:inline-block;background:#ff5a3c;color:#fff;text-decoration:none;font-weight:800;padding:12px 20px;border-radius:10px';
 var H2_='font-size:12px;font-weight:800;color:#0f2547;letter-spacing:.08em;margin-bottom:6px';
 var H2G_='font-size:12px;font-weight:800;color:#8a6410;letter-spacing:.08em;margin-bottom:4px';
 var FB2_='background:#f6f8fc;border-radius:12px;padding:16px 18px;margin:0 0 14px';
@@ -670,13 +673,15 @@ if(course.phonics){bookLine=(bookTitle||('와우파닉스 '+course.phonics+'권'
 }else if(courseId==='korean'){bookLine='『안녕, 한글!』 교재(수업 진도에 맞춰 안내) · 1:1 한국어 수업';
 }else{bookLine='샤온 추천 교재와 수업 자료를 첫 수업 전에 보내 드립니다.';
 }
-var applyUrl=SITE_URL+'#/apply';
+var pin4=digits_(lt.studentPin).slice(-4);
+if(pin4.length!==4)pin4=pinOf_(lt.contact);
+var applyUrl=SITE_URL+'#/posttest?pin='+pin4;
 var levelHtml=Object.keys(REPORT_AREAS_).map(function(k){return rw_(REPORT_AREAS_[k],REPORT_LEVELS_[levels[k]],1);
 }).join('');
 var bookLink=bookUrl||PHONICS_COUPANG.all;
-var bodyHtml='<div style="'+MW_+'">'+'<div style="'+S2_+'">학생</div>'+'<div style="'+S5_+'">'+esc_(studentName)+'</div>'+'<div style="'+S6_+'">'+esc_(String(lt.contact||''))+' · '+esc_(to)+'</div></div>'+'<p style="margin:0 0 12px"><b>'+esc_(studentName)+'</b> 님, 레벨테스트 결과지입니다.</p>'+'<p style="margin:0 0 12px;color:#1c2740">'+esc_(PAY_NOTICE_KO)+'</p>'+TB_+levelHtml+rw_('추천 과정',esc_(course.ko),1)+rw_('추천 교재',esc_(bookLine))+(course.phonics&&bookLink?rw_('종이책 구매','<a href="'+esc_(bookLink)+'" style="'+LK_+';font-weight:800">'+esc_(bookLink)+'</a>'):'')+rw_('추천 수업시간',minutes+'분',1)+(cWhen?rw_('확정 수업 요일·시간',esc_(cWhen),1):'')+rw_('담당 강사',esc_(teacherName))+'</table>'+(comment?'<div style="'+FB_+'">“'+esc_(comment)+'”</div>':'')+'<p style="margin:16px 0 6px;color:#41506b">아래 버튼으로 수강 신청을 바로 하실 수 있습니다. 담당 강사와 시간은 신청 후 확정해 드립니다.</p>'+'<div style="'+FB_+'">'+'<b>입금 계좌</b>　'+esc_(BANK_INFO.bank+' '+BANK_INFO.account)+'<br /><span style="color:#5b6b86;font-size:13px">예금주 '+esc_(BANK_INFO.holder)+' · '+esc_(BANK_INFO.biz)+'</span>'+'<br /><b>수강 신청</b>　<a href="'+applyUrl+'" style="'+LK_+'">'+applyUrl+'</a>'+'<br /><b>카톡 채널</b>　<a href="'+KAKAO_CHAT_URL+'" style="'+LK_+'">'+KAKAO_CHAT_URL+'</a></div>'+'<p style="'+SM_+'">'+PAY_NOTICE_EN+'</p>'+'<p style="'+N48_+'">'+REPORT_48H_KO+'</p>'+'<p style="margin:6px 0 0;color:#7a859c;font-size:11.5px;line-height:1.5">'+REPORT_48H_EN+'</p>';
+var bodyHtml='<div style="'+MW_+'">'+'<div style="'+S2_+'">학생</div>'+'<div style="'+S5_+'">'+esc_(studentName)+'</div>'+'<div style="'+S6_+'">'+esc_(String(lt.contact||''))+' · '+esc_(to)+'</div></div>'+'<p style="margin:0 0 12px"><b>'+esc_(studentName)+'</b> 님, 레벨테스트 결과지입니다.</p>'+'<p style="margin:0 0 12px;color:#1c2740">'+esc_(PAY_NOTICE_KO)+'</p>'+TB_+levelHtml+rw_('추천 과정',esc_(course.ko),1)+rw_('추천 교재',esc_(bookLine))+(course.phonics&&bookLink?rw_('종이책 구매','<a href="'+esc_(bookLink)+'" style="'+LK_+';font-weight:800">'+esc_(bookLink)+'</a>'):'')+rw_('추천 수업시간',minutes+'분',1)+(cWhen?rw_('확정 수업 요일·시간',esc_(cWhen),1):'')+rw_('담당 강사',esc_(teacherName))+'</table>'+(comment?'<div style="'+FB_+'">“'+esc_(comment)+'”</div>':'')+'<p style="margin:16px 0 6px;color:#41506b">'+(cWhen?'테스트 때 선생님과 정하신 일정으로 바로 수강 신청과 입금 안내를 확인하실 수 있습니다.':'아래 버튼으로 수강 신청을 바로 하실 수 있습니다. 담당 강사와 시간은 신청 후 확정해 드립니다.')+'</p>'+'<div style="margin:0 0 14px"><a href="'+applyUrl+'" style="'+BTN_+'">수강 신청하기 →</a></div>'+'<div style="'+FB_+'">'+'<b>입금 계좌</b>　'+esc_(BANK_INFO.bank+' '+BANK_INFO.account)+'<br /><span style="color:#5b6b86;font-size:13px">예금주 '+esc_(BANK_INFO.holder)+' · '+esc_(BANK_INFO.biz)+'</span>'+'<br /><b>수강 신청</b>　<a href="'+applyUrl+'" style="'+LK_+'">'+applyUrl+'</a>'+'<br /><b>카톡 채널</b>　<a href="'+KAKAO_CHAT_URL+'" style="'+LK_+'">'+KAKAO_CHAT_URL+'</a></div>'+'<p style="'+SM_+'">'+PAY_NOTICE_EN+'</p>'+'<p style="'+N48_+'">'+REPORT_48H_KO+'</p>'+'<p style="margin:6px 0 0;color:#7a859c;font-size:11.5px;line-height:1.5">'+REPORT_48H_EN+'</p>';
 var text=subject+'\n\n'+plainOf_(bodyHtml);
-var mailOpts={htmlBody:mailShell_(subject,bodyHtml,'수강 신청하기'),name:BRAND.ko,replyTo:BRAND.email,cc:TEACHER_NOTIFY_TO+','+NOTIFY_CC
+var mailOpts={htmlBody:mailShell_(subject,bodyHtml,''),name:BRAND.ko,replyTo:BRAND.email,cc:TEACHER_NOTIFY_TO+','+NOTIFY_CC
 };
 var sent=send1_(to,subject,text,mailOpts);
 if(!sent.sent)return NFM_('mail','메일을 보내지 못했습니다. '+String(sent.error||''));
@@ -733,7 +738,7 @@ var when=String(lt.confirmedSlot||lt.preferredTime||'');
 var subject=MAIL_TAG.lt+' '+name+' 님 레벨테스트 시간이 확정되었습니다 — '+when+' (KST)';
 var rows=[['이름',name],['일시',when+' (KST)'],['담당 강사',String((t&&t.name)||lt.matchedTeacherName||'')],['진행 시간','10~15분'],['결과지','테스트 직후 담당 강사가 이메일로 보내 드립니다.'],['안내','결과지 수령 후 7일 이내에 등록해 주세요. 이후 재신청은 유료 테스트(5,000원)입니다.']
 ];
-var bodyHtml='<p style="margin:0 0 12px"><b>'+esc_(name)+'</b> 님, 레벨테스트 시간이 확정되었습니다.</p>'+tbRows_(rows)+'<p style="margin:14px 0 0;color:#8a6410;font-size:12.5px;background:#fff8ea;border:1px solid #f3e2bd;border-radius:10px;padding:9px 12px">'+REPORT_48H_KO+'</p>';
+var bodyHtml='<p style="margin:0 0 12px"><b>'+esc_(name)+'</b> 님, 레벨테스트 시간이 확정되었습니다.</p>'+tbRows_(rows)+'<p style="margin:14px 0 0;'+N48S_+'">'+REPORT_48H_KO+'</p>';
 var text=subject+'\n\n'+plainOf_(bodyHtml)+'\n\n'+SITE_URL;
 return sendNoticeMail_(to,subject,text,bodyHtml,'사이트 열기',TEACHER_NOTIFY_TO+','+NOTIFY_CC);
 }catch(err){return{sent:false,reason:'mail',error:String((err&&err.message)||err)};
@@ -748,7 +753,7 @@ var first=String(p.firstClass||'').slice(0,80);
 var subject=MAIL_TAG.lesson+' 샤온 멤버로서 꼭 지켜 주세요 — 첫 수업 시작 안내';
 var rules=[['① 수업 시작 5분 전 입장','수업 시작 5분 전에 사이트 내장 수업방에 미리 들어와 주세요. 지각하거나 당일에 참석하지 못하면 수업 1회가 차감됩니다.'],['② 일정 변경은 24시간 전까지','일정을 바꾸려면 수업 24시간 전까지 카카오톡 채널로 알려 주세요. 당일 취소는 불가(환불 없음)합니다.'],['③ 내장 수업방만 사용','수업은 샤온 사이트의 내장 수업방으로만 진행합니다. 외부 앱(개인 카톡·줌·구글미트 등)이나 강사 개인 연락처 교환·직거래는 금지입니다.'],['④ 파닉스는 와우파닉스 종이책','파닉스 단계는 『와우파닉스』 1~5권으로 수업합니다. 종이책 준비를 권장하며, 수업 화면·자료를 무단으로 저장·공유할 수 없습니다.'],['⑤ 레벨테스트 결과지 후 7일','무료 레벨테스트 결과지를 받은 뒤 7일 이내에 등록해 주세요. 이후 재테스트는 유료(5,000원)입니다.']
 ];
-var bodyHtml='<p style="margin:0 0 12px"><b>'+esc_(name)+'</b> 님, 샤온잉글리쉬 수업이 시작되었습니다. 샤온 멤버로서 아래를 꼭 지켜 주세요.</p>'+tb2_(rules)+(teacher||first?'<p style="margin:14px 0 0;color:#1c2740">'+(teacher?'담당 강사 <b>'+esc_(teacher)+'</b>':'')+(first?(teacher?' · ':'')+'첫 수업 <b>'+esc_(first)+'</b> (KST)':'')+'</p>':'')+'<div style="margin:16px 0 0;background:#f6f8fc;border-radius:12px;padding:14px 16px;color:#41506b">'+'<b style="color:#0f2547">수업방 입장</b><br />'+SITE_URL+' → <b>내 강의실</b> → 수업 시간에 ‘수업방 입장’을 누르면 사이트 안에서 바로 열립니다.<br />'+'<b style="color:#0f2547">카카오톡 채널</b> <a href="'+KAKAO_CHAT_URL+'" style="color:#1d4f91">'+KAKAO_CHAT_URL+'</a></div>'+'<p style="margin:12px 0 0;color:#8a6410;font-size:12.5px;background:#fff8ea;border:1px solid #f3e2bd;border-radius:10px;padding:9px 12px">'+REPORT_48H_KO+'</p>';
+var bodyHtml='<p style="margin:0 0 12px"><b>'+esc_(name)+'</b> 님, 샤온잉글리쉬 수업이 시작되었습니다. 샤온 멤버로서 아래를 꼭 지켜 주세요.</p>'+tb2_(rules)+(teacher||first?'<p style="margin:14px 0 0;color:#1c2740">'+(teacher?'담당 강사 <b>'+esc_(teacher)+'</b>':'')+(first?(teacher?' · ':'')+'첫 수업 <b>'+esc_(first)+'</b> (KST)':'')+'</p>':'')+'<div style="margin:16px 0 0;'+FW_+';color:#41506b">'+'<b style="color:#0f2547">수업방 입장</b><br />'+SITE_URL+' → <b>내 강의실</b> → 수업 시간에 ‘수업방 입장’을 누르면 사이트 안에서 바로 열립니다.<br />'+'<b style="color:#0f2547">카카오톡 채널</b> <a href="'+KAKAO_CHAT_URL+'" style="color:#1d4f91">'+KAKAO_CHAT_URL+'</a></div>'+'<p style="margin:12px 0 0;'+N48S_+'">'+REPORT_48H_KO+'</p>';
 var text=subject+'\n\n'+plainOf_(bodyHtml);
 var mail=sendNoticeMail_(to,subject,text,bodyHtml,'내 강의실 열기','');
 return{ok:!!mail.sent,mail:mail};
@@ -1137,7 +1142,7 @@ var lis=rows.map(function(r){return'<li style="margin:5px 0"><a href="'+r[1]+'" 
 return'<div style="margin:16px 0 0;background:#fff8e8;border:1px solid #f0dfb6;border-radius:12px;padding:14px 16px">'+'<div style="font-size:12px;font-weight:800;color:#8a6410;letter-spacing:.08em;margin-bottom:6px">'+(ko?'교재 구매 · 쿠팡':'BUY THE BOOKS · COUPANG')+'</div>'+'<ul style="'+S8_+'">'+lis+'</ul>'+'<p style="margin:8px 0 0;color:#7a859c;font-size:12px">'+(ko?'쿠팡에서 ‘와우파닉스’로 검색하셔도 됩니다.':'You can also search “와우파닉스” in Coupang.')+'</p></div>';
 }
 function mailShell_(title,bodyHtml,btnText,href){var link=String(href||SITE_URL);
-return'<div style="margin:0;padding:0;background:#eef2f9">'+'<div style="max-width:560px;margin:0 auto;padding:28px 18px;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif">'+'<div style="background:#0f2547;border-radius:16px 16px 0 0;padding:22px 24px;color:#fff">'+'<div style="font-size:12px;letter-spacing:.18em;color:#d9b566;font-weight:700">SHAON ENGLISH</div>'+'<div style="font-size:19px;font-weight:800;margin-top:6px">'+esc_(title)+'</div></div>'+'<div style="background:#fff;padding:24px;border-radius:0 0 16px 16px;color:#1c2740;font-size:15px;line-height:1.7">'+bodyHtml+'<div style="margin:22px 0 4px"><a href="'+link+'" style="display:inline-block;background:#ff5a3c;color:#fff;text-decoration:none;font-weight:800;padding:12px 20px;border-radius:10px">'+esc_(btnText)+' →</a></div>'+'<div style="margin-top:18px;padding-top:14px;border-top:1px solid #e6ebf3;color:#7a859c;font-size:12px">'+BRAND.ko+' · '+BRAND.en+' · '+BRAND.email+'</div>'+'</div></div></div>';
+return'<div style="margin:0;padding:0;background:#eef2f9">'+'<div style="max-width:560px;margin:0 auto;padding:28px 18px;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif">'+'<div style="background:#0f2547;border-radius:16px 16px 0 0;padding:22px 24px;color:#fff">'+'<div style="font-size:12px;letter-spacing:.18em;color:#d9b566;font-weight:700">SHAON ENGLISH</div>'+'<div style="font-size:19px;font-weight:800;margin-top:6px">'+esc_(title)+'</div></div>'+'<div style="background:#fff;padding:24px;border-radius:0 0 16px 16px;color:#1c2740;font-size:15px;line-height:1.7">'+bodyHtml+(btnText?'<div style="margin:22px 0 4px"><a href="'+link+'" style="'+BTN_+'">'+esc_(btnText)+' →</a></div>':'')+'<div style="margin-top:18px;padding-top:14px;border-top:1px solid #e6ebf3;color:#7a859c;font-size:12px">'+BRAND.ko+' · '+BRAND.en+' · '+BRAND.email+'</div>'+'</div></div></div>';
 }
 function esc_(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }

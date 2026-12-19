@@ -2032,6 +2032,7 @@
       } else if (route === 'posttest') {
         $('#view-posttest').hidden = false;
         renderPostTest();
+        ptAutoLookup();
       } else if (route === 'library') {
         $('#view-library').hidden = false;
         renderLibrary();
@@ -2994,6 +2995,25 @@
     renderPostTest();
     const focusEl = postTest.res && postTest.res.needName ? $('#pt-name') : null;
     if (focusEl) focusEl.focus();
+  }
+
+  /* 결과지 메일 링크(#/posttest?pin=3457)로 들어오면 뒷자리를 채우고 바로 조회합니다.
+     주소창의 pin·name 은 한 번 쓰고 지웁니다 — 뒷자리가 주소 기록에 남지 않게. */
+  function ptAutoLookup() {
+    const hi = location.hash.indexOf('?');
+    if (hi < 0) return;
+    let q;
+    try { q = new URLSearchParams(location.hash.slice(hi + 1)); } catch (e) { return; }
+    const pin = String(q.get('pin') || '').replace(/[^0-9]/g, '').slice(-4);
+    const name = String(q.get('name') || '').trim().slice(0, 40);
+    try {
+      history.replaceState(null, '', location.pathname + location.search + '#/' + currentRoute());
+    } catch (e) { /* ignore */ }
+    if (pin.length !== 4 || postTest.busy) return;
+    const pinEl = $('#pt-pin'), nameEl = $('#pt-name');
+    if (pinEl) pinEl.value = pin;
+    if (nameEl && name) nameEl.value = name;
+    ptLookup();
   }
 
   function ptStartEnroll() {
