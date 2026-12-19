@@ -310,7 +310,7 @@
   }
   /* 첫 달 일할 계산 — 시작일~그 달 말일의 실제 수업 날짜 수 × 회당 단가(정규 1개월 수강료 상한)
      · 확정 요일이면 그 요일들의 실제 날짜 수가 곧 수업 횟수.
-     · 선택 요일 하나뿐이고 주 횟수가 더 많으면(주 2·3·5회) '그 요일이 남은 주 수 × 주 횟수'로 셉니다. */
+     · 선택 요일 하나뿐이고 주 횟수가 더 많으면(주 1~7회) '그 요일이 남은 주 수 × 주 횟수'로 셉니다. */
   function prCalc(start, days, minutes, weekly, teacherType) {
     const ds = [];
     (days || []).forEach(d => { const n = Number(d); if (n >= 0 && n <= 6 && ds.indexOf(n) < 0) ds.push(n); });
@@ -2497,8 +2497,8 @@
       const freqOf = (w) => {
         const sessions = w * CFG.rules.monthlyWeeks * homeTerm;
         return isEn()
-          ? `${w}×/week · ${sessions} classes`
-          : `주 ${w}회 · ${sessions}회`;
+          ? { main: `${w}×/week`, sub: `${sessions} classes` }
+          : { main: `주 ${w}회`, sub: `${sessions}회` };
       };
       return `
       <article class="plan-card ${Ln.minutes === CFG.rules.lessonMinutes ? 'popular' : ''}">
@@ -2512,9 +2512,10 @@
           ${CFG.weeklyOptions.map(w => {
             const total = priceFor(w, homeTerm, Ln.minutes, TT.id);
             const perMonth = Math.round((total / homeTerm) / 100) * 100;
+            const fq = freqOf(w);
             return `
             <button type="button" class="p-price-row" data-apply-weekly="${w}" data-apply-months="${homeTerm}" data-apply-minutes="${Ln.minutes}" data-apply-teacher="${TT.id}" title="${L('이 조건으로 신청하기', 'Apply with these options')}">
-              <span class="freq">${freqOf(w)}${homeTerm === 1 ? '' : ` (${L('월', '')}${won(perMonth)}${L(')', '/mo)')}`}</span>
+              <span class="freq"><b>${fq.main}</b><span class="freq-sub">${fq.sub}${homeTerm === 1 ? '' : isEn() ? ` · ${won(perMonth)}/mo` : ` · 월 ${won(perMonth)}`}</span></span>
               <span class="amt">${won(total)}<small> / ${isEn() ? `${homeTerm} mo` : `${homeTerm}개월`}</small></span>
             </button>`;
           }).join('')}
@@ -2722,8 +2723,8 @@
           </div>
         </div>
         <div class="panel panel-pad">
-          <h2 style="font-size:17px;margin-bottom:14px">4. ${L('주 수업 횟수', 'Classes per week')}</h2>
-          <div class="opt-row">
+          <h2 style="font-size:17px;margin-bottom:14px">4. ${L('주 수업 횟수 (주 1~7회)', 'Classes per week (1–7)')}</h2>
+          <div class="opt-row opt-row-weekly">
             ${CFG.weeklyOptions.map(w => `
               <button type="button" class="opt ${applyState.weekly === w ? 'on' : ''}" data-pick-weekly="${w}">
                 <strong>${L(`주 ${w}회`, `${w}× a week`)}</strong><span>${L(`월 ${w * CFG.rules.monthlyWeeks}회`, `${w * CFG.rules.monthlyWeeks} classes a month`)}</span>
@@ -6829,7 +6830,7 @@
       </div>
       <ul class="tp-lt-steps">
         <li><b>1. ${L('연령별 질문지', 'Age-band questions')}</b>${L('📁 수업 자료의 ‘Free Level Test Guide & Question Bank (10–15 min)’에서 학생 나이에 맞는 질문과 체크 포인트를 열어 쓰세요. (유아 5~7 · 초등 1~3 · 4~6 · 중등 · 고등 · 성인)', 'Open “Free Level Test Guide & Question Bank (10–15 min)” in 📁 Teaching materials and use the band for the student’s age (Pre-K 5–7 · Grades 1–3 · 4–6 · Middle · High · Adult).')}</li>
-        <li><b>2. ${L('마칠 때 꼭 확인', 'Before you say goodbye')}</b>${L('희망 시작일 · 주당 횟수(2·3·5회)와 수업 길이(30·50분) · 선호 요일·시간대 1·2순위(KST)를 확인하고 [✅ 시간 확정]으로 바로 잡아 주세요.', 'Agree the start date, classes per week (2/3/5) and length (30/50 min), and the first and second choice of days and times (KST), then lock it in with [✅ Confirm time].')}</li>
+        <li><b>2. ${L('마칠 때 꼭 확인', 'Before you say goodbye')}</b>${L('희망 시작일 · 주당 횟수(1~7회)와 수업 길이(30·50분) · 선호 요일·시간대 1·2순위(KST)를 확인하고 [✅ 시간 확정]으로 바로 잡아 주세요.', 'Agree the start date, classes per week (1–7) and length (30/50 min), and the first and second choice of days and times (KST), then lock it in with [✅ Confirm time].')}</li>
         <li><b>3. ${L('통화 후 15분 안에 결과지', 'Result within 15 minutes')}</b>${L('[📝 결과지 작성 및 전송]에서 영역별 평가·추천 과정·수업시간·확정 요일·시작 시간을 골라 보내 주세요. 학생은 결과지를 받은 뒤 7일 안에 결제합니다.', 'Send the result sheet ([📝 Write & send result]) with the areas, course, length, days and start time. The student enrols within 7 days of receiving it.')}</li>
       </ul>
       <div class="tp-lt-actions">
@@ -7851,8 +7852,8 @@
       },
       {
         t: L('2) 레벨테스트 10~15분 · 희망 시간 확인 → 첫 정규 수업까지 잡기', '2) Test in 10–15 minutes · confirm the schedule, book the first regular class'),
-        b: L('테스트는 10~15분입니다. 마칠 때 수업방 상단 [📅 스케줄 / 달력]의 질문(“무슨 요일, 어느 시간이 좋으세요?”)을 학생과 함께 보며 희망 시작일 · 주당 횟수(2·3·5회)와 수업 길이(30·50분) · 선호 요일·시간 1·2순위(KST)를 확인하고, 최대한 그 자리에서 첫 정규 수업 일정까지 잡아 확정해 주세요.',
-          'The test runs 10–15 minutes. At the end, open [📅 Schedule / calendar] in the classroom and go through it with the student: the start date, classes per week (2/3/5) and length (30/50 min), and the first and second choice of days and times (KST). Then lock in the first regular class on the spot wherever possible.')
+        b: L('테스트는 10~15분입니다. 마칠 때 수업방 상단 [📅 스케줄 / 달력]의 질문(“무슨 요일, 어느 시간이 좋으세요?”)을 학생과 함께 보며 희망 시작일 · 주당 횟수(1~7회)와 수업 길이(30·50분) · 선호 요일·시간 1·2순위(KST)를 확인하고, 최대한 그 자리에서 첫 정규 수업 일정까지 잡아 확정해 주세요.',
+          'The test runs 10–15 minutes. At the end, open [📅 Schedule / calendar] in the classroom and go through it with the student: the start date, classes per week (1–7) and length (30/50 min), and the first and second choice of days and times (KST). Then lock in the first regular class on the spot wherever possible.')
       },
       {
         t: L('3) 결과지 즉시 전송 — 7일 내 결제 안내', '3) Send the result at once — payment within 7 days'),

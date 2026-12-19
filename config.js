@@ -222,11 +222,11 @@ window.TALKTALK = {
   ],
 
   /* 주당 수업 횟수 */
-  weeklyOptions: [2, 3, 5],
+  weeklyOptions: [1, 2, 3, 4, 5, 6, 7],
 
   /* 강사 유형 — 메인 요금표·수강 신청·레벨테스트·관리자 화면에서 같은 목록을 씁니다.
      rate 는 1회(1수업)당 단가입니다. 1개월 금액 = rate × 주 횟수 × 4주 (rules.monthlyWeeks).
-     예) 필리핀 현지 원어민 30분 = 8,000원 → 주 2회 1개월 64,000원 / 주 3회 96,000원 / 주 5회 160,000원
+     예) 필리핀 현지 원어민 30분 = 8,000원 → 주 1회 1개월 32,000원 / 주 4회 128,000원 / 주 7회 224,000원
      listRate 는 할인 전 정가입니다(표시용). 계산은 언제나 rate(할인가)로 합니다. */
   teacherTypes: [
     {
@@ -508,8 +508,8 @@ window.TALKTALK = {
     lateCancelStudentEn: 'A same-day cancellation counts as a class delivered and is not refunded. One class is deducted; 50% of the lesson fee goes to the teacher and 50% is kept by the school.',
     lateCancelTeacher: '강사 사정으로 당일 수업이 취소되면 수강생에게 1,000원 할인 쿠폰이 발행되고, 강사 페이에서는 해당 회차 수업료 미지급과 1,000원 공제가 함께 적용됩니다.',
     lateCancelTeacherEn: 'If a class is cancelled by the teacher on the day, the student receives a ₩1,000 discount coupon and ₩1,000 is deducted from the teacher’s pay for that class.',
-    price: '표시 금액은 실제 수강료입니다. 1개월은 주 4주(주 2회 8회 · 주 3회 12회 · 주 5회 20회) 기준이며, 3·6개월은 기간 할인이 적용됩니다. 매월 1일 결제·갱신하고, 첫 달은 첫 수업 시작일부터 그 달 말일까지 남은 실제 수업 횟수만큼 일할 계산합니다.',
-    priceEn: 'Prices shown are the actual tuition. One month counts four weeks (2×/week = 8 classes, 3×/week = 12, 5×/week = 20); 3- and 6-month plans include a term discount. Tuition is billed and renewed on the 1st of each month; the first month is prorated by the remaining classes from your start date to the end of that month.',
+    price: '표시 금액은 실제 수강료입니다. 1개월은 주 4주(주 1회 4회 ~ 주 7회 28회) 기준이며, 3·6개월은 기간 할인이 적용됩니다. 매월 1일 결제·갱신하고, 첫 달은 첫 수업 시작일부터 그 달 말일까지 남은 실제 수업 횟수만큼 일할 계산합니다.',
+    priceEn: 'Prices shown are the actual tuition. One month counts four weeks (1×–7×/week = 4 to 28 classes); 3- and 6-month plans include a term discount. Tuition is billed and renewed on the 1st of each month; the first month is prorated by the remaining classes from your start date to the end of that month.',
     payment: '계좌이체 후 관리자가 입금을 확인하면 수업권이 활성화됩니다. (보통 24시간 이내)',
     paymentEn: 'After your bank transfer is confirmed, your class credits are activated — usually within 24 hours.',
     refund: '수강 시작 전에는 결제일로부터 7일 이내 전액 환불됩니다. 수강 시작 후에는 진행한 수업과 할인 반영분을 공제한 잔여 금액을 환불합니다. 당일 취소·불참(노쇼) 수업은 환불되지 않습니다.',
