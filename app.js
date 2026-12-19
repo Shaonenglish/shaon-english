@@ -3036,7 +3036,9 @@
     applyState.subjectId = subj;
     applyState.subjectCustom = '';
     applyState.minutes = postTest.minutes;
-    applyState.weekly = 2;
+    /* 확정 일정이 요일 여러 개면 그 횟수만큼 한 주 수업으로 채웁니다(월·화·수 → 주 3회). */
+    const fwk = fx && fx.days ? fx.days.length : 0;
+    applyState.weekly = CFG.weeklyOptions.indexOf(fwk) >= 0 ? fwk : 2;
     applyState.months = 1;
     applyState.teacherType = ty;
     /* 확정 일정은 요일이 여럿일 수 있습니다(예: 화·목 18:00) — 그 요일을 1·2·3순위로 채웁니다. */
@@ -3126,6 +3128,9 @@
         </div>
       </div>`).join('');
     const rate = teacherOf(ty);
+    /* 정해진 일정이 있으면 그 요일 수만큼 한 주 횟수로 수강료를 안내합니다(예: 월·화·수 → 주 3회). */
+    const fxN = fixed && fixed.days ? fixed.days.length : 0;
+    const wk = CFG.weeklyOptions.indexOf(fxN) >= 0 ? fxN : 2;
 
     view.innerHTML = `
       <div class="page pt-page">
@@ -3249,7 +3254,7 @@
             <ul class="pt-price-list">
               <li><span>${L('회당', 'Per class')} 30${L('분', ' min')}</span><b>${won(rate.rate[30])}</b></li>
               <li><span>${L('회당', 'Per class')} 50${L('분', ' min')}</span><b>${won(rate.rate[50])}</b></li>
-              <li class="pt-price-sum"><span>${L('주 2회 · 1개월', 'Twice a week · 1 month')} ${postTest.minutes}${L('분', ' min')}</span><b>${won(priceFor(2, 1, postTest.minutes, ty))}</b></li>
+              <li class="pt-price-sum"><span>${L(`주 ${wk}회 · 1개월`, `${wk}× a week · 1 month`)} ${postTest.minutes}${L('분', ' min')}</span><b>${won(priceFor(wk, 1, postTest.minutes, ty))}</b></li>
             </ul>
             <p class="note-line">${L('입금이 확인되면 수업권이 활성화되고, 확인된 요일·시간에 첫 수업이 잡힙니다. 3개월·6개월은 기간 할인이 있습니다.',
               'Once the transfer is confirmed your credits activate and the first class is set at the confirmed day and time. Three- and six-month plans carry a term discount.')}</p>
