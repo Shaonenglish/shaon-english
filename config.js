@@ -380,15 +380,15 @@ window.TALKTALK = {
      custom: true 인 분야를 고르면 신청자가 분야를 직접 적습니다.
      korean: true 는 한국어 수업(외국 학생용)이며, 국내 거주 유형(korean: true 인 강사 유형)으로만 신청됩니다.
      hidden: true 인 분야는 신청서·커리큘럼·강사 등록/프로필 선택지·필터에서 빠집니다.
-     (예전에 저장된 신청·시트 데이터의 분야 이름 표시는 이 목록에 남아 있어 그대로 보입니다.) */
+     (예전에 저장된 신청·시트 데이터의 분야 이름 표시는 이 목록에 남아 있어 그대로 보입니다.)
+     target(부제)은 기능·수준 안내(예: ‘직접 작성’, ‘한국어 첫걸음’)에만 씁니다.
+     대표님 지시(2026-12-20) — "대상은빼 성인이할수도있으니": 회화·독해·문법·파닉스의 학년·연령 문구는 뺐습니다. */
   subjects: [
     {
       id: 'conv',
       name: '일상회화',
       nameEn: 'Daily conversation',
       emoji: '💬',
-      target: '성인 · 초등 고학년',
-      targetEn: 'Adults · upper elementary',
       summary: '하고 싶은 말을 끝까지 말하는 연습. 인사·취미·여행·일상 대화를 다룹니다.',
       summaryEn: 'Practise finishing the sentence you wanted to say — greetings, hobbies, travel, everyday talk.',
       points: ['매 수업 주제 토킹', '여행·일상 상황 표현', '말하기 자신감 만들기'],
@@ -399,8 +399,6 @@ window.TALKTALK = {
       name: '독해',
       nameEn: 'Reading',
       emoji: '📖',
-      target: '초등 ~ 성인',
-      targetEn: 'Elementary to adults',
       summary: '짧은 글을 소리 내어 읽고, 무슨 뜻인지 자기 말로 정리합니다.',
       summaryEn: 'Read a short passage aloud, then summarise its meaning in your own words.',
       points: ['문장 단위 끊어 읽기', '모르는 단어 뜻 짐작하기', '읽은 내용 요약해 말하기'],
@@ -414,8 +412,6 @@ window.TALKTALK = {
       name: '문법',
       nameEn: 'Grammar',
       emoji: '📐',
-      target: '초등 5학년 ~ 성인',
-      targetEn: 'Grade 5 to adults',
       summary: '교과서 문법을 표로 정리하고, 배운 문법으로 직접 문장을 씁니다.',
       summaryEn: 'Grammar laid out in tables, then used at once in sentences you write yourself.',
       points: ['시제·조동사·관계대명사 정리', '서술형·영작 첨삭', '시험 대비 어휘 정리'],
@@ -426,8 +422,6 @@ window.TALKTALK = {
       name: '파닉스',
       nameEn: 'Phonics',
       emoji: '🔤',
-      target: '초등 1~4학년',
-      targetEn: 'Grades 1–4',
       summary: '알파벳 소리부터 사이트워드, 첫 문장 읽기까지 차근차근 시작합니다.',
       summaryEn: 'From letter sounds and sight words to reading a first sentence, one step at a time.',
       points: ['단모음·장모음·이중모음 소리 훈련', '사이트워드와 리딩 첫걸음', '배운 단어로 짧은 문장 읽기'],

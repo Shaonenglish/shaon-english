@@ -2433,7 +2433,7 @@
       <article class="card curr-card${s.korean ? ' curr-card-ko' : ''}">
         <span class="curr-emoji">${s.emoji}</span>
         <h3>${esc(bi(s, 'name'))}</h3>
-        <span class="curr-target">${esc(bi(s, 'target'))}</span>
+        ${bi(s, 'target') ? `<span class="curr-target">${esc(bi(s, 'target'))}</span>` : ''}
         <p>${esc(bi(s, 'summary'))}</p>
         <ul>${(isEn() && s.pointsEn ? s.pointsEn : s.points).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
       </article>`).join('');
@@ -2678,7 +2678,7 @@
                 <span class="cp-emoji">${s.emoji}</span>
                 <div>
                   <strong>${esc(bi(s, 'name'))}${s.korean ? `<span class="badge badge-mint" style="margin-left:6px">${L('한국어', 'Korean')}</span>` : ''}${ft && applyState.subjectIds.indexOf(s.id) >= 0 ? `<span class="badge badge-teal" style="margin-left:6px">${L('확정', 'confirmed')}</span>` : ''}</strong>
-                  <div class="cp-target">${esc(bi(s, 'target'))}</div>
+                  ${bi(s, 'target') ? `<div class="cp-target">${esc(bi(s, 'target'))}</div>` : ''}
                   <div class="cp-sum">${esc(bi(s, 'summary'))}</div>
                 </div>
                 <span class="cp-radio"></span>
