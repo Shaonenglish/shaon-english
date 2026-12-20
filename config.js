@@ -373,6 +373,9 @@ window.TALKTALK = {
     lateCancelCoupon: 1000,
     /* 대표님 확정(2026-12-12) — 매월 1일~말일 완료 수업을 마감해 다음 달 5일에 일괄 정산·송금. */
     payoutDay: 5,
+    /* 해외송금수수료 절감(2026-12-20 대표님 지시) — 월 정산 강사료가 이 금액(KRW) 이하이면
+       다음 달 수업료와 합산해 그 다음 달 5일에 함께 지급합니다. */
+    carryThreshold: 30000,
     contact: '정산 문의 4tutors@kakao.com'
   },
 

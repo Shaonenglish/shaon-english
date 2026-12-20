@@ -328,6 +328,8 @@
     return {
       start, days: ds, dates, count, weeks: dates.length, weekly: wk, scaled,
       rate, raw, monthly: mon, amount: Math.min(raw, mon), capped: raw > mon,
+      /* 마지막 주 시작 합산 결제 — 그 달 말일까지 남은 수업이 4회 이하이면 다음 달 1개월 수강료를 합산합니다. */
+      bundle: count > 0 && count <= 4,
       month: p[1], nextMonth: p[1] === 12 ? 1 : p[1] + 1
     };
   }
@@ -336,6 +338,100 @@
     const pct = discountPct(months);
     const fee = Math.round(Number(monthly) * (1 - pct / 100) / 100) * 100;
     return { pct, fee, fullMonths: Math.max(0, Number(months) - 1) };
+  }
+  /* 마지막 주 시작 합산 결제 (2026-12-20 대표님 지시 — "마지막주 등록시 다음달것같이결제")        */
+  /*   · 시작일 기준 그 달 말일까지 남은 수업이 4회 이하이면 첫 달 남은 수업료 + 다음 달        */
+  /*     1개월 정규 수강료를 이번 결제에 합산합니다.                                            */
+  /*   · 3·6개월 장기할인이면 합산한 다음 달도 할인 개월에 포함(남은 할인 개월에서 1개 차감).   */
+  function prBundleFee(pr, months) { return (pr && pr.bundle) ? prMonthly(pr.monthly, Number(months) || 1).fee : 0; }
+  /* 다음 결제일 — 마지막 주 합산이면 다다음 달 1일(예: 12/29 시작 → 2027-02-01), 아니면 다음 달 1일. */
+  function prNextPayDate(pr) {
+    if (!pr) return '';
+    const p = String(pr.start || '').split('-').map(Number);
+    if (p.length !== 3 || !p[0]) return '';
+    return new Date(Date.UTC(p[0], p[1] - 1 + (pr.bundle ? 2 : 1), 1)).toISOString().slice(0, 10);
+  }
+  function prNextPayLine(pr) {
+    if (!pr) return '';
+    return L(`다음 결제일: ${prNextPayDate(pr)} (매월 1일 갱신)`, `Next payment date: ${prNextPayDate(pr)} (renewed on the 1st of each month)`);
+  }
+  /* 마지막 주 합산 결제 내역 — '12월 남은 수업 3회: 36,000원 / + 1월 정규 수업 (주 3회): 144,000원 (마지막 주 시작 합산 결제) / 이번 결제 합계: 180,000원' */
+  function prBundleHTML(pr, months) {
+    if (!pr || !pr.bundle) return '';
+    const m = prMonthly(pr.monthly, Number(months) || 1);
+    return `<div class="pr-bundle">
+        <div class="pr-bundle-row">${L(`${pr.month}월 남은 수업 ${pr.count}회`, `${prMonthText(pr.month)} remaining classes (${pr.count})`)}: <b>${won(pr.amount)}</b></div>
+        <div class="pr-bundle-row">+ ${m.pct
+          ? L(`${pr.nextMonth}월 수업 (주 ${pr.weekly}회 · 장기할인 ${m.pct}%)`, `${prMonthText(pr.nextMonth)} classes (${pr.weekly}×/week · ${m.pct}% term discount)`)
+          : L(`${pr.nextMonth}월 정규 수업 (주 ${pr.weekly}회)`, `${prMonthText(pr.nextMonth)} regular classes (${pr.weekly}×/week)`)}: <b>${won(m.fee)}</b> <em>${L('(마지막 주 시작 합산 결제)', '(last-week start bundled payment)')}</em></div>
+        <div class="pr-bundle-row total">${L('이번 결제 합계', 'Total due now')}: <b>${won(pr.amount + m.fee)}</b></div>
+        <div class="pr-bundle-row next">${esc(prNextPayLine(pr))}</div>
+      </div>`;
+  }
+  /* 다음 달 첫 주 첫 수업일 — 마지막 주 시작 대신 고를 수 있는 ② 안(예: 화·수·목 → 2027-01-05(화)). */
+  function prFirstClassNextMonth(start, days) {
+    const p = String(start || '').split('-').map(Number);
+    if (p.length !== 3 || !p[0]) return '';
+    return prSnapDay(new Date(Date.UTC(p[0], p[1], 1)).toISOString().slice(0, 10), days);
+  }
+  /* 마지막 주(4회 이하) 시작이면 결제 방법 2가지를 계산해 고른 쪽을 돌려줍니다(2026-12-20 대표님 지시).
+     ① bundle — 이번 달 남은 수업 + 다음 달 한 달 합산(기본·추천)
+     ② next   — 다음 달 첫 주부터 시작·한 달 정규 결제(금액 부담 축소) */
+  function prWithChoice(base, days, minutes, weekly, teacherType, holder) {
+    if (!base || !base.bundle) return base;
+    const alt = prCalc(prFirstClassNextMonth(base.start, days), days, minutes, weekly, teacherType);
+    const choice = (holder.payChoice === 'next' && alt && !alt.bundle) ? 'next' : 'bundle';
+    const out = Object.assign({}, choice === 'next' ? alt : base);
+    out.canChoose = true; out.choice = choice; out.b = base; out.n = alt || base;
+    return out;
+  }
+  /* 결제 방법 선택 카드 — ① 기본·추천 / ② 다음 달 첫 주부터 시작 */
+  function prChoiceHTML(pr, months) {
+    if (!pr || !pr.canChoose) return '';
+    const b = pr.b, a = pr.n, m = prMonthly(b.monthly, Number(months) || 1);
+    const onB = pr.choice !== 'next', onN = pr.choice === 'next';
+    const npB = prNextPayDate(b), npA = prNextPayDate(a);
+    const aTxt = isEn() ? prDateText(a.start, true) : `${a.start}(${DAYS[ymdWd(a.start)]})`;
+    const npTxt = isEn() ? prMonthText(Number(npB.slice(5, 7))) + ' ' + Number(npB.slice(8, 10))
+      : `${Number(npB.slice(5, 7))}/${Number(npB.slice(8, 10))}`;
+    return `<div class="pr-choice" role="radiogroup" aria-label="${L('결제 방법 선택', 'Choose how to pay')}">
+        <button type="button" class="pr-opt${onB ? ' on' : ''}" data-pr-choice="bundle" role="radio" aria-checked="${onB}">
+          <span class="pr-opt-badge">${L('추천', 'Recommended')}</span>
+          <strong>① ${L('이번 달 남은 수업 + 다음 달 한 달 함께 결제', 'Rest of this month + next month together')}</strong>
+          <span>${L(`${prDateText(b.start, true)} 시작 ${b.count}회 ${won(b.amount)} + ${prMonthText(b.nextMonth)} 정규 ${won(m.fee)} = `, `${prDateText(b.start, true)} start, ${b.count} classes ${won(b.amount)} + ${prMonthText(b.nextMonth)} regular ${won(m.fee)} = `)}<b>${won(b.amount + m.fee)}</b></span>
+          <span class="pr-opt-sub">${L(`다음 결제일 ${npB} · 한 번에 결제하고 ${npTxt}까지 추가 결제 없음`, `Next payment ${npB} · pay once, nothing more until ${npTxt}`)}</span>
+        </button>
+        <button type="button" class="pr-opt${onN ? ' on' : ''}" data-pr-choice="next" role="radio" aria-checked="${onN}">
+          <strong>② ${L('다음 달 첫 주부터 시작 · 한 달 정규 결제', 'Start the first week of next month · one regular month')}</strong>
+          <span>${L(`${aTxt} 첫 수업 시작 · `, `${aTxt} first class · `)}<b>${won(a.amount)}</b></span>
+          <span class="pr-opt-sub">${L(`다음 결제일 ${npA} · 금액 부담을 줄이고 싶을 때 선택!`, `Next payment ${npA} · choose this to pay less now`)}</span>
+        </button>
+      </div>`;
+  }
+  /* 선택한 결제 방법의 금액 내역 — ① 합산 내역 / ② 다음 달 정규 1개월 / 일반은 기존 한 줄 */
+  function prBreakdownHTML(pr, months) {
+    if (!pr) return '';
+    if (pr.canChoose && pr.choice === 'next') {
+      return `<div class="pr-bundle">
+        <div class="pr-bundle-row">${L(`${pr.month}월 정규 수업 1개월 (주 ${pr.weekly}회)`, `${prMonthText(pr.month)} regular classes — 1 month (${pr.weekly}×/week)`)}: <b>${won(pr.amount)}</b></div>
+        <div class="pr-bundle-row total">${L('이번 결제 합계', 'Total due now')}: <b>${won(pr.amount)}</b></div>
+        <div class="pr-bundle-row next">${esc(prNextPayLine(pr))}</div>
+      </div>`;
+    }
+    if (pr.bundle) return prBundleHTML(pr, months);
+    return `<div class="pr-sum"><b>${esc(prFirstLine(pr))}</b> <span class="sep">/</span> ${esc(prNextLine(pr.monthly, months, pr))}</div>
+      <p class="pr-next-pay">${esc(prNextPayLine(pr))}</p>`;
+  }
+  /* 결제 방법 카드 클릭 — holder(postTest·applyState)의 payChoice 를 바꾸고 다시 그립니다. */
+  function wirePrChoice(holder, redraw, scope) {
+    const rootEl = scope ? $(scope) : document;
+    if (!rootEl) return;
+    $$('[data-pr-choice]', rootEl).forEach(b => b.addEventListener('click', () => {
+      holder.payChoice = b.dataset.prChoice === 'next' ? 'next' : 'bundle';
+      const y = window.scrollY;
+      redraw();
+      window.scrollTo({ top: y, behavior: 'auto' });
+    }));
   }
   /* 날짜 목록 — '12/21(월), 22(화), 23(수) …' */
   function prDatesText(pr) { return (pr.dates || []).map((d, i) => prDateText(d, i === 0)).join(', '); }
@@ -1067,6 +1163,30 @@
         : '정상 수업';
   }
   function settlementMonth(s) { return String(s.date || '').slice(0, 7); }
+  /* 해외송금수수료 절감(2026-12-20 대표님 지시) — 월 정산 강사료가 30,000원 이하이면 다음 달 수업료와
+     합산해 그 다음 달 5일에 함께 지급합니다. (예: 12월 정산분 30,000원 이하 → 1월 수업분과 합산 → 2월 5일 지급) */
+  function settlementNextMonth(m) {
+    const p = String(m).split('-').map(Number);
+    return new Date(Date.UTC(p[0], p[1], 1)).toISOString().slice(0, 7);
+  }
+  function settlementCarryMonths(list) {
+    const tot = {}, th = Number((CFG.payroll || {}).carryThreshold) || 30000, next = {}, final = {};
+    (list || []).forEach(s => { const m = settlementMonth(s); tot[m] = (tot[m] || 0) + Number(s.teacherPay || 0) - Number(s.deduction || 0); });
+    const months = Object.keys(tot).sort();
+    let carryIn = 0;
+    months.forEach(m => {
+      const amt = tot[m] + carryIn;
+      if (amt > 0 && amt <= th) { next[m] = settlementNextMonth(m); carryIn = amt; }
+      else { next[m] = m; carryIn = 0; }
+    });
+    months.forEach(m => {
+      let cur = m, guard = 0;
+      while (next[cur] && next[cur] !== cur && guard++ < 24) cur = next[cur];
+      final[m] = cur;
+    });
+    return final;
+  }
+  function settlementPayoutMonth(s, carry) { const m = settlementMonth(s); return (carry && carry[m]) || m; }
 
   /* 강사 포털 문구 (KO / EN) */
   const TEACHER_I18N = {
@@ -1103,6 +1223,7 @@
       payRule2: '학생 당일취소 — 회차 수강료의 50%를 지급하고, 나머지 50%는 회사 수익으로 기록됩니다.',
       payRule3: '강사 당일취소 — 해당 회차 수업료는 지급되지 않고 1,000원이 공제되며, 수강생에게 1,000원 할인 쿠폰이 발행됩니다.',
       payRule4: '정산일 — 매월 1일~말일 완료 수업을 마감해 다음 달 {d}일에 일괄 정산·송금합니다. (문의 {c})',
+      payRule5: '해외송금수수료 절감을 위해 월 정산 강사료가 30,000원 이하인 경우, 다음 달 수업료와 합산하여 그 다음 달 5일에 함께 지급됩니다. (예: 12월 정산분이 30,000원 이하 → 1월 수업분과 합산 → 2월 5일 지급)',
       payNormalRow: '정상 수업', payStudentLateRow: '학생 당일취소 (50%)', payTeacherLateRow: '강사 당일취소 (공제)',
       policyTitle: '강사 약관 (Teacher Policy)', policyAgreed: '동의함', policyNotAgreed: '미동의',
       policyAgreedAt: '동의 일시', policyAgreeBtn: '약관에 동의합니다', policyAgreedToast: '강사 약관에 동의했습니다.',
@@ -1114,7 +1235,7 @@
       p5: '5. 정산', p5b: '정상 수업은 강사 기준 페이 100%, 학생 당일취소는 회차 수강료 50%가 지급됩니다. 정산 내역은 강사 포털에서 실시간으로 확인할 수 있습니다.',
       p6: '6. 수업 품질', p6b: '수업 후 피드백(오늘의 표현 3개·다음 목표)을 남겨 주세요. 수강생에게는 그 피드백이 복습 노트가 됩니다.',
       p7: '7. 정산일 — 다음 달 5일',
-      p7b: '매월 1일부터 말일까지 완료한 수업을 기준으로 마감하고, 다음 달 5일에 한 번에 정산·송금합니다. 월 중간에 합류하셨어도 그 달에 완료한 수업만 세어 다음 달 5일에 지급합니다. (예: 12월 15일 시작 → 12월 15일~31일 완료 수업 → 1월 5일 송금) 금액은 강사 포털 ‘페이 정산서’에서 언제든 확인하실 수 있습니다.',
+      p7b: '매월 1일부터 말일까지 완료한 수업을 기준으로 마감하고, 다음 달 5일에 한 번에 정산·송금합니다. 월 중간에 합류하셨어도 그 달에 완료한 수업만 세어 다음 달 5일에 지급합니다. (예: 12월 15일 시작 → 12월 15일~31일 완료 수업 → 1월 5일 송금) 금액은 강사 포털 ‘페이 정산서’에서 언제든 확인하실 수 있습니다. 해외송금수수료 절감을 위해 월 정산 강사료가 30,000원 이하인 경우, 다음 달 수업료와 합산하여 그 다음 달 5일에 함께 지급됩니다. (예: 12월 정산분이 30,000원 이하 → 1월 수업분과 합산 → 2월 5일 지급)',
       p8: '8. 수업 스케줄 변경·인수인계',
       p8b: '아직 수업이 잡히지 않은 빈 타임은 강사 포털 ‘가능 시간’에서 언제든 자유롭게 바꾸실 수 있습니다. 다만 한번 학생 수업이 잡혀 진행 중인 시간은 임의로 중지·취소할 수 없습니다. 변경이나 중단이 필요하면 최소 2주 전에 대표(원장)에게 먼저 알리고, 대체 강사 인수인계를 함께 논의해 주세요.',
       p9: '9. 파닉스 수업 교재 — 샤온 공식 교재(와우파닉스 1~5권)',
@@ -1167,6 +1288,7 @@
       payRule2: 'Student same-day cancel — you receive 50% of the lesson fee; the other 50% is recorded as company revenue.',
       payRule3: 'Teacher same-day cancel — no pay for that class and a ₩1,000 deduction; a ₩1,000 discount coupon is issued to the student.',
       payRule4: 'Payout date — classes completed from the 1st to the last day of a month are settled and paid in one transfer on the {d}th of the following month (contact {c})',
+      payRule5: 'To save on international wire transfer fees, if a monthly payout is KRW 30,000 or less, it will be combined with the following month\'s pay and sent together on the 5th of the month after that. (Example: a December payout of KRW 30,000 or less → combined with January classes → paid on 5 February.)',
       payNormalRow: 'Regular', payStudentLateRow: 'Student late cancel (50%)', payTeacherLateRow: 'Teacher late cancel (deduction)',
       policyTitle: 'Teacher Policy', policyAgreed: 'Agreed', policyNotAgreed: 'Not agreed',
       policyAgreedAt: 'Agreed at', policyAgreeBtn: 'I agree to the policy', policyAgreedToast: 'You have agreed to the teacher policy.',
@@ -1178,7 +1300,7 @@
       p5: '5. Settlement', p5b: 'Regular classes pay 100% of your base pay; student late cancels pay 50% of the lesson fee. Details are shown in the portal in real time.',
       p6: '6. Class quality', p6b: 'Please leave feedback after each class (three expressions and the next goal). It becomes the student’s review note.',
       p7: '7. Payday — the 5th of the following month',
-      p7b: 'We close the books on the classes you completed from the 1st to the last day of each month and settle and pay them in one transfer on the 5th of the following month. If you join mid-month, only the classes you completed that month are counted and paid on the 5th. (Example: start on 15 December → classes completed 15–31 December → paid on 5 January.) You can check the amount any time in the portal’s Payroll tab.',
+      p7b: 'We close the books on the classes you completed from the 1st to the last day of each month and settle and pay them in one transfer on the 5th of the following month. If you join mid-month, only the classes you completed that month are counted and paid on the 5th. (Example: start on 15 December → classes completed 15–31 December → paid on 5 January.) You can check the amount any time in the portal’s Payroll tab. To save on international wire transfer fees, if a monthly payout is KRW 30,000 or less, it will be combined with the following month’s pay and sent together on the 5th of the month after that. (Example: a December payout of KRW 30,000 or less → combined with January classes → paid on 5 February.)',
       p8: '8. Schedule changes and handover',
       p8b: 'Slots with no class booked yet can be changed freely in the portal’s Availability tab at any time. Once a student’s class is booked and running, however, that time cannot be stopped or cancelled at will. If you need to change or step back from it, tell the director at least 2 weeks in advance so we can arrange a handover to a substitute teacher.',
       p9: '9. Phonics materials — the official ShaOn textbooks (Wow! Phonics 1–5)',
@@ -1476,7 +1598,9 @@
     step: 1, subjectId: 'conv', subjectIds: ['conv'], subjectCustom: '', minutes: CFG.rules.lessonMinutes,
     weekly: 2, months: 1, teacherType: CFG.defaultTeacherType, prefs: emptyPrefs(), student: {},
     /* 첫 수업 시작일 — 비어 있거나 자동이면 확정·선택 요일 기준 가장 가까운 수업일로 제안 */
-    startDate: '', startAuto: true
+    startDate: '', startAuto: true,
+    /* 마지막 주(남은 수업 4회 이하) 시작 시 결제 방법 — bundle(① 합산·기본) / next(② 다음 달 첫 주 시작) */
+    payChoice: 'bundle'
   };
   /* 당근 쿠폰 — 당근 동네생활에서 받은 코드를 수강 신청 화면에 넣으면 1,000원 할인 (2026-12-14 대표님 지시).
      코드는 대소문자·띄어쓰기를 무시하고 알아봅니다(DAANGN1000 / 당근1000). 서버(api.src.js)도 같은 코드를 검증합니다. */
@@ -1491,6 +1615,7 @@
      테스트 후 같은 전화번호로 수강신청하면 첫 결제에서 1,000원을 자동으로 할인합니다. */
   const COUPON_STORE_KEY = 'shaon.coupon.v1';
   let presetCouponCode = '';   // ?coupon=당근1000 링크로 들어왔을 때 레벨테스트 신청서에 채워 둘 코드
+  let urlCouponCode = '';      // ?cp=당근1000 · ?coupon=… 링크로 들어왔을 때 수강신청·인터뷰후신청에 자동 적용할 코드
   function couponPhoneKey(v) {
     let d = String(v || '').replace(/[^0-9]/g, '');
     if (d.length === 12 && d.indexOf('82') === 0) d = '0' + d.slice(2);   // +82 10-… → 010…
@@ -1547,6 +1672,7 @@
     applyState.fromTest = null;
     applyState.startDate = '';
     applyState.startAuto = true;
+    applyState.payChoice = 'bundle';
   }
 
   /* 수강 신청에서 쓸 수 있는 1,000원 할인 쿠폰 (로그인한 수강생 기준) */
@@ -1582,18 +1708,19 @@
       applyState.startDate = prSnapDay(applyState.startDate, days);
     }
   }
-  /* 첫 달 일할 계산 — 요일이 아직 없으면 null. 있으면 prCalc 결과 */
+  /* 첫 달 일할 계산 — 요일이 아직 없으면 null. 있으면 prCalc 결과(마지막 주면 ①·② 선택 반영) */
   function applyProrate() {
     applyEnsureStart();
     const days = applyProrateDays();
     if (!days.length) return null;
-    return prCalc(applyState.startDate, days, applyState.minutes, applyState.weekly, applyState.teacherType);
+    const base = prCalc(applyState.startDate, days, applyState.minutes, applyState.weekly, applyState.teacherType);
+    return prWithChoice(base, days, applyState.minutes, applyState.weekly, applyState.teacherType, applyState);
   }
   function applyMonthlyBase() { return priceFor(applyState.weekly, 1, applyState.minutes, applyState.teacherType); }
   /* 할인 전 결제 금액 — 첫 달 일할 금액. 요일이 아직 없으면 다음 달 1일부터 낼 월 수강료(기간 할인 반영) */
   function applyBasePrice() {
     const pr = applyProrate();
-    if (pr) return pr.amount;
+    if (pr) return pr.amount + prBundleFee(pr, applyState.months);
     return prMonthly(applyMonthlyBase(), applyState.months).fee;
   }
   /* 첫 수업 시작일 입력 + 첫 달 일할 안내 (수강신청 화면 공용) */
@@ -1606,7 +1733,8 @@
         <span class="hint">${L(`${prDayNames(pr.days)} 기준으로 가장 가까운 수업일을 골라 두었습니다. 날짜를 바꾸면 남은 횟수와 금액이 바로 다시 계산됩니다.`, `Nearest class day for ${prDayNames(pr.days)} is filled in — change the date to recalculate.`)}</span>
       </div>
       <p class="pr-dates">${L(`${pr.month}월 남은 수업`, `${prMonthText(pr.month)} remaining classes`)}: <b>${esc(prDatesText(pr))}</b>${pr.scaled ? ` ${L(`주 ${pr.weekly}회 기준`, `${pr.weekly}× a week`)}` : ''} ${L('총', '— total')} <b>${pr.count}${L('회', ' classes')}</b></p>
-      <div class="pr-sum"><b>${esc(prFirstLine(pr))}</b> <span class="sep">/</span> ${esc(prNextLine(pr.monthly, applyState.months, pr))}</div>
+      ${pr.canChoose ? prChoiceHTML(pr, applyState.months) : ''}
+      ${prBreakdownHTML(pr, applyState.months)}
       ${pr.capped ? `<p class="note-line">${L(`남은 수업 ${pr.count}회로 계산한 ${won(pr.raw)}이 1개월 수강료(${won(pr.monthly)})를 넘어 1개월 수강료로 계산했습니다.`, `The ${pr.count} classes come to ${won(pr.raw)}, above the one-month fee, so the one-month fee applies.`)}</p>` : ''}
     </div>`;
   }
@@ -1621,6 +1749,7 @@
       if (days.length) s = prSnapDay(s, days);
       applyState.startDate = s;
       applyState.startAuto = false;
+      applyState.payChoice = 'bundle';
       const y = window.scrollY;
       if (applyState.step === 2) collectStudent();
       renderApply();
@@ -1656,7 +1785,12 @@
             : L(`당근1000 쿠폰이 적용되었습니다 — ${won(COUPON_AMOUNT)} 할인`, `Daangn1000 coupon applied — ${won(COUPON_AMOUNT)} off`)}</p>`
         : `<p class="coupon-msg">${L('당근에서 받은 쿠폰 코드(당근1000)를 넣으면 첫 결제에서 1,000원이 할인됩니다.', 'Enter the coupon code you got on Daangn (당근1000) — ₩1,000 off your first payment.')}</p>`;
     return `<div class="coupon-code-box">
-      <label for="f-coupon-code${sfx}">🎟️ ${L('할인 쿠폰 코드 (선택)', 'Coupon code (optional)')}</label>
+      <label>🎟️ ${L('할인 쿠폰 선택 (선택)', 'Discount coupon (optional)')}</label>
+      <div class="cp-choice" role="radiogroup" aria-label="${L('할인 쿠폰 선택', 'Choose a discount coupon')}">
+        <button type="button" class="cp-opt${!applied ? ' on' : ''}" data-coupon-pick="none" role="radio" aria-checked="${!applied}">${L('쿠폰 없음', 'No coupon')}</button>
+        <button type="button" class="cp-opt${applied === '당근1000' ? ' on' : ''}" data-coupon-pick="당근1000" role="radio" aria-checked="${applied === '당근1000'}">${L('당근1000 (-1,000원)', 'Daangn1000 (-₩1,000)')}</button>
+      </div>
+      <label for="f-coupon-code${sfx}" style="margin-top:8px">${L('다른 할인 코드 직접 입력', 'Or enter another coupon code')}</label>
       <div class="coupon-code-row">
         <input id="f-coupon-code${sfx}" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="${L('예) 당근1000', 'e.g. DAANGN1000')}" value="${esc(applied || applyState.couponInput || '')}" />
         ${applied
@@ -1696,6 +1830,20 @@
     applyState.couponError = '';
     afterCouponChange();
     toast(L(`${won(COUPON_AMOUNT)} 쿠폰이 적용되었습니다.`, `${won(COUPON_AMOUNT)} coupon applied.`), 'ok');
+  }
+  /* 할인 쿠폰 선택 옵션(쿠폰 없음 / 당근1000) — 누르면 바로 적용·해제하고 다시 그립니다(2026-12-20 대표님 지시). */
+  function wireCouponPicks() {
+    $$('#view-apply [data-coupon-pick]').forEach(b => b.addEventListener('click', () => {
+      const pick = String(b.dataset.couponPick || '');
+      applyState.couponError = '';
+      applyState.couponInput = '';
+      if (pick === 'none') {
+        applyState.couponCode = ''; applyState.couponSource = ''; applyState.couponOff = true;
+      } else {
+        applyState.couponCode = couponCanon(pick); applyState.couponSource = 'manual'; applyState.couponOff = false;
+      }
+      afterCouponChange();
+    }));
   }
   function bindCouponBox(suffix) {
     const sfx = suffix || '';
@@ -2560,6 +2708,7 @@
     const types = teacherTypesFor(applyState.subjectIds);
     if (!types.some(t => t.id === applyState.teacherType)) applyState.teacherType = types[0].id;
     const subjectName = applySubjectText();
+    if (!applyState.couponCode && !applyState.couponOff && urlCouponCode) { applyState.couponCode = urlCouponCode; applyState.couponSource = 'url'; }
     const pr = applyProrate();
     const monthlyBase = applyMonthlyBase();
     const nextFee = prMonthly(monthlyBase, applyState.months);
@@ -2570,15 +2719,27 @@
     const discount = applyDiscount();
     const credits = creditsFor(applyState.weekly, applyState.months);
     const firstCredits = pr ? pr.count : applyState.weekly * CFG.rules.monthlyWeeks;
-    const totalCredits = pr ? pr.count + applyState.weekly * CFG.rules.monthlyWeeks * Math.max(0, applyState.months - 1) : credits;
+    /* 마지막 주 합산 결제(①) — 이번 결제에 다음 달 1개월이 포함됩니다. 장기할인이면 그 다음 달도 할인 개월. */
+    const bundleOn = !!(pr && pr.bundle);
+    const bundleFee = prBundleFee(pr, applyState.months);
+    const laterMonths = Math.max(0, nextFee.fullMonths - (bundleOn ? 1 : 0));
+    const nextPayDate = prNextPayDate(pr);
+    const totalFullMonths = Math.max(0, applyState.months - 1) + (bundleOn && applyState.months === 1 ? 1 : 0);
+    const totalCredits = pr ? pr.count + applyState.weekly * CFG.rules.monthlyWeeks * totalFullMonths : credits;
     const coupons = applyCoupons();
     const nextValue = nextFee.fullMonths
       ? L(`매월 ${won(nextFee.fee)} × ${nextFee.fullMonths}개월 (장기할인 ${nextFee.pct}%)`, `monthly ${won(nextFee.fee)} × ${nextFee.fullMonths} mo (term discount ${nextFee.pct}%)`)
       : L(`매월 ${won(nextFee.fee)}`, `monthly ${won(nextFee.fee)}`);
+    const laterValue = laterMonths
+      ? L(`매월 ${won(nextFee.fee)} × ${laterMonths}개월 (장기할인 ${nextFee.pct}%)`, `monthly ${won(nextFee.fee)} × ${laterMonths} mo (term discount ${nextFee.pct}%)`)
+      : L(`매월 ${won(nextFee.fee)}`, `monthly ${won(nextFee.fee)}`);
     const nextNote = !pr ? ''
-      : nextFee.fullMonths
-        ? L(`지금은 첫 달 일할 금액만 입금하고, 다음 달(${pr.nextMonth}월) 1일부터 ${nextFee.fullMonths}개월은 매월 1일에 ${won(nextFee.fee)}씩 냅니다 (장기할인 ${nextFee.pct}%).`, `Pay the prorated first month now; from the 1st of next month, ${won(nextFee.fee)} on the 1st for ${nextFee.fullMonths} months (term discount ${nextFee.pct}%).`)
-        : L(`지금은 첫 달 일할 금액만 입금하고, 다음 달(${pr.nextMonth}월) 1일부터 매월 1일에 ${won(nextFee.fee)}을 냅니다.`, `Pay the prorated first month now; from the 1st of next month, ${won(nextFee.fee)} on the 1st of each month.`);
+      : bundleOn
+        ? L(`지금은 ${pr.month}월 남은 수업과 ${pr.nextMonth}월 정규 수업을 합산한 ${won(basePrice)}을 입금하고, 다음 결제일 ${nextPayDate}부터 ${laterMonths ? `${laterMonths}개월은 매월 1일에 ${won(nextFee.fee)}씩` : `매월 1일에 ${won(nextFee.fee)}을`} 냅니다${nextFee.pct ? ` (장기할인 ${nextFee.pct}%)` : ''}.`,
+          `Pay ${won(basePrice)} now — ${prMonthText(pr.month)}'s remaining classes plus ${prMonthText(pr.nextMonth)}. From the next payment date ${nextPayDate}, ${laterMonths ? `${won(nextFee.fee)} on the 1st for ${laterMonths} month${laterMonths > 1 ? 's' : ''}` : `${won(nextFee.fee)} on the 1st each month`}${nextFee.pct ? ` (term discount ${nextFee.pct}%)` : ''}.`)
+        : nextFee.fullMonths
+          ? L(`지금은 첫 달 일할 금액만 입금하고, 다음 달(${pr.nextMonth}월) 1일부터 ${nextFee.fullMonths}개월은 매월 1일에 ${won(nextFee.fee)}씩 냅니다 (장기할인 ${nextFee.pct}%).`, `Pay the prorated first month now; from the 1st of next month, ${won(nextFee.fee)} on the 1st for ${nextFee.fullMonths} months (term discount ${nextFee.pct}%).`)
+          : L(`지금은 첫 달 일할 금액만 입금하고, 다음 달(${pr.nextMonth}월) 1일부터 매월 1일에 ${won(nextFee.fee)}을 냅니다.`, `Pay the prorated first month now; from the 1st of next month, ${won(nextFee.fee)} on the 1st of each month.`);
 
     view.innerHTML = `
       <div class="page">
@@ -2616,18 +2777,21 @@
                 <div class="sum-row"><span>${L('기간', 'Term')}</span><span>${termLabel(CFG.termOptions.find(t => t.months === applyState.months) || CFG.termOptions[0])} ${discountPct(applyState.months) ? `(${discountPct(applyState.months)}% ${L('할인', 'off')})` : ''}</span></div>
                 ${pr
                   ? `<div class="sum-row"><span>${L(`첫 달 일할 계산(${pr.count}회)`, `First month prorated (${pr.count} classes)`)}</span><span><b>${won(pr.amount)}</b></span></div>
-                     <div class="sum-row"><span>${L('다음 달 1일부터', 'From the 1st')}</span><span>${esc(nextValue)}</span></div>`
+                     ${bundleOn ? `<div class="sum-row"><span>${L(`+ ${pr.nextMonth}월 정규 수업 (주 ${pr.weekly}회)`, `+ ${prMonthText(pr.nextMonth)} regular (${pr.weekly}×/week)`)} <small>${L('마지막 주 시작 합산 결제', 'last-week bundle')}</small></span><span><b>${won(bundleFee)}</b></span></div>` : ''}
+                     ${pr.canChoose
+                       ? `<div class="sum-row"><span>${L('다음 결제일', 'Next payment date')}</span><span><b>${esc(nextPayDate)}</b> · ${esc(laterMonths ? laterValue : nextValue)}</span></div>`
+                       : `<div class="sum-row"><span>${L('다음 달 1일부터', 'From the 1st')}</span><span>${esc(nextValue)}</span></div>`}`
                   : `<div class="sum-row"><span>${L('월 수강료 (매월 1일)', 'Monthly fee (1st)')}</span><span><b>${esc(nextFee.pct ? L(`매월 ${won(nextFee.fee)} × ${applyState.months}개월 (장기할인 ${nextFee.pct}%)`, `monthly ${won(nextFee.fee)} × ${applyState.months} mo (term discount ${nextFee.pct}%)`) : L(`매월 ${won(nextFee.fee)}`, `monthly ${won(nextFee.fee)}`))}</b></span></div>`}
                 <div class="sum-row"><span>${L('수업권', 'Credits')}</span><span>${pr
-                  ? (applyState.months > 1
-                    ? L(`첫 달 ${pr.count}회 + 다음 ${nextFee.fullMonths}개월 × ${applyState.weekly * CFG.rules.monthlyWeeks}회 (총 ${totalCredits}회)`, `First month ${pr.count} + next ${nextFee.fullMonths} mo × ${applyState.weekly * CFG.rules.monthlyWeeks} classes (total ${totalCredits})`)
+                  ? (applyState.months > 1 || pr.bundle
+                    ? L(`첫 달 ${pr.count}회 + 다음 ${totalFullMonths}개월 × ${applyState.weekly * CFG.rules.monthlyWeeks}회 (총 ${totalCredits}회)`, `First month ${pr.count} + next ${totalFullMonths} mo × ${applyState.weekly * CFG.rules.monthlyWeeks} classes (total ${totalCredits})`)
                     : L(`첫 달 ${pr.count}회 · 다음 달부터 매월 ${applyState.weekly * CFG.rules.monthlyWeeks}회`, `First month ${pr.count} · then ${applyState.weekly * CFG.rules.monthlyWeeks} classes a month`))
                   : L(`총 ${credits}회 (매월 이용)`, `Total ${credits} classes (used monthly)`)}</span></div>
                 <div class="sum-row"><span>${L('희망 시간', 'Preferred times')}</span><span>${prefRows(applyState.prefs).length ? prefRows(applyState.prefs).map(p => (isEn() ? `#${p.rank} ${weekdayLabel(p.weekday)} ${fmtTime(p.time)}` : `${p.rank}순위 ${weekdayLabel(p.weekday)} ${fmtTime(p.time)}`)).join(' · ') : L('2단계에서 입력', 'entered in step 2')}</span></div>
-                ${discount ? `<div class="sum-row"><span>${L(pr ? `수강료 (첫 달 일할 계산 ${pr.count}회)` : '수강료', pr ? `Tuition (first month, ${pr.count} classes)` : 'Tuition')}</span><span>${won(basePrice)}</span></div>` : ''}
+                ${discount ? `<div class="sum-row"><span>${L(pr ? (pr.canChoose ? '수강료 (이번 결제)' : `수강료 (첫 달 일할 계산 ${pr.count}회)`) : '수강료', pr ? (pr.canChoose ? 'Tuition (due now)' : `Tuition (first month, ${pr.count} classes)`) : 'Tuition')}</span><span>${won(basePrice)}</span></div>` : ''}
                 ${codeDiscount ? `<div class="sum-row coupon-row"><span>🎟️ ${L('당근1000 쿠폰', 'Daangn1000 coupon')}</span><span>-${won(codeDiscount)}</span></div>` : ''}
                 ${ownDiscount ? `<div class="sum-row coupon-row"><span>${L('보유 쿠폰 할인', 'My coupon')}</span><span>-${won(ownDiscount)}</span></div>` : ''}
-                <div class="sum-row total"><span>${discount ? L(pr ? '최종 결제 예정 금액 (첫 달)' : '최종 결제 예정 금액', pr ? 'Final amount (first month)' : 'Final amount') : (pr ? L('결제 금액 (첫 달)', 'Total (first month)') : L('결제 금액', 'Total'))}</span><span>${won(total)}</span></div>
+                <div class="sum-row total"><span>${discount ? L(pr ? (pr.canChoose ? '최종 결제 예정 금액' : '최종 결제 예정 금액 (첫 달)') : '최종 결제 예정 금액', pr ? (pr.canChoose ? 'Final amount' : 'Final amount (first month)') : 'Final amount') : (pr ? L(pr.canChoose ? '결제 금액' : '결제 금액 (첫 달)', pr.canChoose ? 'Total' : 'Total (first month)') : L('결제 금액', 'Total'))}</span><span>${won(total)}</span></div>
                 ${pr && pr.capped ? `<p class="pr-cap-note">${L(`남은 수업 ${pr.count}회로 계산한 ${won(pr.raw)}이 1개월 수강료(${won(pr.monthly)})를 넘어 1개월 수강료로 계산했습니다.`, `The ${pr.count} classes come to ${won(pr.raw)}, above the one-month fee, so the one-month fee applies.`)}</p>` : ''}
                 <p class="pr-policy-note">${L(`매월 1일 결제·갱신합니다. ${pr ? nextNote : '수업 요일(희망 시간 1순위)을 고르면 첫 달 일할 금액이 계산됩니다.'}`, `Billed and renewed on the 1st of each month. ${pr ? nextNote : 'Pick your first preferred day to see the prorated first month.'}`)}</p>
                 ${couponBoxHTML('')}
@@ -2640,6 +2804,8 @@
       </div>`;
 
     renderApplyStep();
+    wirePrChoice(applyState, renderApply, '#view-apply');
+    wireCouponPicks();
     const cp = $('#apply-coupon');
     if (cp) cp.addEventListener('change', () => { applyState.useCoupon = cp.checked; afterCouponChange(); });
     /* 쿠폰 코드 입력·적용·해제 — 화면을 다시 그려도 입력 중인 수강생 정보가 남도록 2단계는 먼저 담습니다. */
@@ -2912,6 +3078,7 @@
         const commit = () => {
           sync();
           if (applyState.startAuto) applyState.startDate = '';
+          applyState.payChoice = 'bundle';
           const y = window.scrollY;
           collectStudent();
           renderApply();
@@ -2955,6 +3122,11 @@
       const subjectName = applySubjectText();
       const pr3 = applyProrate();
       const next3 = prMonthly(applyMonthlyBase(), applyState.months);
+      const bundle3 = !!(pr3 && pr3.bundle), bundleFee3 = prBundleFee(pr3, applyState.months);
+      const laterMonths3 = Math.max(0, next3.fullMonths - (bundle3 ? 1 : 0)), nextPayDate3 = prNextPayDate(pr3);
+      const laterValue3 = laterMonths3
+        ? L(`매월 ${won(next3.fee)} × ${laterMonths3}개월 (장기할인 ${next3.pct}%)`, `monthly ${won(next3.fee)} × ${laterMonths3} mo (term discount ${next3.pct}%)`)
+        : L(`매월 ${won(next3.fee)}`, `monthly ${won(next3.fee)}`);
       main.innerHTML = `
         ${changePolicyBox(L('입금 후에는 수업 하루 전까지 ‘내 강의실 → 수업 예약’에서 강사 가능 시간표를 보고 다른 요일·시간을 클릭해 변경해 주세요.',
           'After paying, you can change a class up to one day before it starts: My Classroom → Book a class, check the teacher’s available times and click another day and time.'))}
@@ -2985,15 +3157,20 @@
             ${prefRows(applyState.prefs).map(p => `<div class="sum-row"><span>${L('희망', 'Choice')} ${p.rank}${L('순위', '')}</span><b>${prefLabel(p)}</b></div>`).join('')}
             ${pr3 ? `<div class="sum-row"><span>${L('첫 수업 시작일', 'First class')}</span><b>${esc(prDateText(pr3.start, true))}</b></div>` : ''}
             ${pr3 ? `<div class="sum-row"><span>${L(`첫 달 일할 계산(${pr3.count}회)`, `First month (${pr3.count} classes)`)}</span><b>${won(pr3.amount)}</b></div>` : ''}
-            ${pr3 ? `<div class="sum-row"><span>${L(`다음 달(${pr3.nextMonth}월) 1일부터`, `From the 1st of ${prMonthText(pr3.nextMonth)}`)}</span><b>${esc(next3.fullMonths ? L(`매월 ${won(next3.fee)} × ${next3.fullMonths}개월 (장기할인 ${next3.pct}%)`, `monthly ${won(next3.fee)} × ${next3.fullMonths} mo (term discount ${next3.pct}%)`) : L(`매월 ${won(next3.fee)}`, `monthly ${won(next3.fee)}`))}</b></div>` : ''}
-            ${discount ? `<div class="sum-row"><span>${L(pr3 ? `수강료 (첫 달 일할 계산 ${pr3.count}회)` : '수강료', pr3 ? `Tuition (first month, ${pr3.count} classes)` : 'Tuition')}</span><b>${won(basePrice)}</b></div>` : ''}
+            ${pr3 && bundle3 ? `<div class="sum-row"><span>${L(`+ ${pr3.nextMonth}월 정규 수업 (주 ${pr3.weekly}회)`, `+ ${prMonthText(pr3.nextMonth)} regular (${pr3.weekly}×/week)`)} <small>${L('마지막 주 시작 합산 결제', 'last-week bundle')}</small></span><b>${won(bundleFee3)}</b></div>` : ''}
+            ${pr3 && pr3.canChoose
+              ? `<div class="sum-row"><span>${L('다음 결제일', 'Next payment date')}</span><b>${esc(nextPayDate3)}</b> <span>· ${esc(laterMonths3 ? laterValue3 : L(`매월 ${won(next3.fee)}`, `monthly ${won(next3.fee)}`))}</span></div>`
+              : (pr3 ? `<div class="sum-row"><span>${L(`다음 달(${pr3.nextMonth}월) 1일부터`, `From the 1st of ${prMonthText(pr3.nextMonth)}`)}</span><b>${esc(next3.fullMonths ? L(`매월 ${won(next3.fee)} × ${next3.fullMonths}개월 (장기할인 ${next3.pct}%)`, `monthly ${won(next3.fee)} × ${next3.fullMonths} mo (term discount ${next3.pct}%)`) : L(`매월 ${won(next3.fee)}`, `monthly ${won(next3.fee)}`))}</b></div>` : '')}
+            ${discount ? `<div class="sum-row"><span>${L(pr3 ? (pr3.canChoose ? '수강료 (이번 결제)' : `수강료 (첫 달 일할 계산 ${pr3.count}회)`) : '수강료', pr3 ? (pr3.canChoose ? 'Tuition (due now)' : `Tuition (first month, ${pr3.count} classes)`) : 'Tuition')}</span><b>${won(basePrice)}</b></div>` : ''}
             ${codeDiscount ? `<div class="sum-row"><span>🎟️ ${L('당근1000 쿠폰', 'Daangn1000 coupon')}</span><b style="color:var(--mint)">-${won(codeDiscount)}</b></div>` : ''}
             ${ownDiscount ? `<div class="sum-row"><span>${L('보유 쿠폰 할인', 'My coupon')}</span><b style="color:var(--mint)">-${won(ownDiscount)}</b></div>` : ''}
-            <div class="sum-row"><span>${pr3 ? L('최종 결제 예정 금액 (첫 달)', 'Final amount (first month)') : L('최종 결제 예정 금액', 'Final amount')}</span><b style="color:var(--brand-d)">${won(total)}</b></div>
+            <div class="sum-row"><span>${pr3 ? L(pr3.canChoose ? '최종 결제 예정 금액' : '최종 결제 예정 금액 (첫 달)', pr3.canChoose ? 'Final amount' : 'Final amount (first month)') : L('최종 결제 예정 금액', 'Final amount')}</span><b style="color:var(--brand-d)">${won(total)}</b></div>
           </div>
-          ${pr3 ? `<p class="note-line">${next3.fullMonths
-            ? L(`지금은 첫 달 일할 금액만 입금해 주세요. 다음 달(${pr3.nextMonth}월) 1일부터 ${next3.fullMonths}개월은 매월 1일에 ${won(next3.fee)}씩 결제·갱신합니다 (장기할인 ${next3.pct}%).`, `Transfer the prorated first month now. From the 1st of ${prMonthText(pr3.nextMonth)}, ${won(next3.fee)} on the 1st for ${next3.fullMonths} months (term discount ${next3.pct}%).`)
-            : L(`지금은 첫 달 일할 금액만 입금해 주세요. 다음 달(${pr3.nextMonth}월) 1일부터는 매월 1일에 ${won(next3.fee)}을 결제·갱신합니다.`, `Transfer the prorated first month now. From the 1st of ${prMonthText(pr3.nextMonth)}, ${won(next3.fee)} on the 1st of each month.`)}</p>` : ''}
+          ${pr3 ? `<p class="note-line">${bundle3
+            ? L(`지금은 ${pr3.month}월 남은 수업과 ${pr3.nextMonth}월 정규 수업을 합산한 ${won(basePrice)}을 입금해 주세요. 다음 결제일 ${nextPayDate3}부터 ${laterMonths3 ? `${laterMonths3}개월은 매월 1일에 ${won(next3.fee)}씩` : `매월 1일에 ${won(next3.fee)}을`} 결제·갱신합니다${next3.pct ? ` (장기할인 ${next3.pct}%)` : ''}.`, `Transfer ${won(basePrice)} now — ${prMonthText(pr3.month)}'s remaining classes plus ${prMonthText(pr3.nextMonth)}. From the next payment date ${nextPayDate3}, ${laterMonths3 ? `${won(next3.fee)} on the 1st for ${laterMonths3} month${laterMonths3 > 1 ? 's' : ''}` : `${won(next3.fee)} on the 1st each month`}${next3.pct ? ` (term discount ${next3.pct}%)` : ''}.`)
+            : (next3.fullMonths
+              ? L(`지금은 첫 달 일할 금액만 입금해 주세요. 다음 달(${pr3.nextMonth}월) 1일부터 ${next3.fullMonths}개월은 매월 1일에 ${won(next3.fee)}씩 결제·갱신합니다 (장기할인 ${next3.pct}%).`, `Transfer the prorated first month now. From the 1st of ${prMonthText(pr3.nextMonth)}, ${won(next3.fee)} on the 1st for ${next3.fullMonths} months (term discount ${next3.pct}%).`)
+              : L(`지금은 첫 달 일할 금액만 입금해 주세요. 다음 달(${pr3.nextMonth}월) 1일부터는 매월 1일에 ${won(next3.fee)}을 결제·갱신합니다.`, `Transfer the prorated first month now. From the 1st of ${prMonthText(pr3.nextMonth)}, ${won(next3.fee)} on the 1st of each month.`))}</p>` : ''}
           <p class="note-line">${L('입금 후 신청을 완료해 주세요. 신청만 하고 입금하지 않은 경우 3일 뒤 자동으로 정리됩니다.',
             'Please submit after the transfer. Applications without a transfer are closed automatically after three days.')}</p>
         </div>
@@ -3102,6 +3279,7 @@
     const codeDiscount = couponCode ? Math.min(COUPON_AMOUNT, priceBase) : 0;
     const assignedTeacher = teacherPicker(applyState.teacherType);
     const fullMonths = Math.max(0, applyState.months - 1);
+    const bundleExtraMonth = (pr && pr.bundle && applyState.months === 1) ? 1 : 0;
     const e = {
       id: uid('en'),
       code: `TT-${String(new Date().getFullYear()).slice(2)}${pad2(new Date().getMonth() + 1)}-${String(state.enrollments.length + 1).padStart(3, '0')}`,
@@ -3125,7 +3303,7 @@
       /* 매월 1일 결제·갱신 + 첫 달 일할 — 시작일·수업 요일·첫 달 금액·월 수강료 */
       startDate: pr ? pr.start : (applyState.startDate || ''),
       classDays: pr ? pr.days : [],
-      firstMonth: pr ? { count: pr.count, rate: pr.rate, amount: pr.amount, monthly: pr.monthly, nextMonth: pr.nextMonth } : null,
+      firstMonth: pr ? { count: pr.count, rate: pr.rate, amount: pr.amount, monthly: pr.monthly, nextMonth: pr.nextMonth, bundle: !!pr.bundle, bundleFee: prBundleFee(pr, applyState.months), nextPayDate: prNextPayDate(pr) } : null,
       monthlyPrice: pr ? prMonthly(pr.monthly, applyState.months).fee : null,
       couponCode,
       codeDiscount,
@@ -3134,7 +3312,7 @@
       status: 'pending',
       createdAt: new Date().toISOString(),
       paidAt: null,
-      credits: { total: pr ? pr.count + applyState.weekly * CFG.rules.monthlyWeeks * fullMonths : creditsFor(applyState.weekly, applyState.months), used: 0 },
+      credits: { total: pr ? pr.count + applyState.weekly * CFG.rules.monthlyWeeks * (fullMonths + bundleExtraMonth) : creditsFor(applyState.weekly, applyState.months), used: 0 },
       deferrals: { used: 0, limit: CFG.rules.deferralLimitPerMonth },
       coupons: 0,
       assignedTextbooks: [],
@@ -3170,10 +3348,11 @@
               <div class="sum-row"><span>${L('수업', 'Class')}</span><b>${esc(subjectText(e))} · ${isEn() ? `${minutesOf(e)} min · ${e.weekly}×/week · ${e.months} mo` : `${minutesOf(e)}분 · 주 ${e.weekly}회 · ${e.months}개월`}</b></div>
               ${e.startDate ? `<div class="sum-row"><span>${L('첫 수업 시작일', 'First class')}</span><b>${esc(prDateText(e.startDate, true))}</b></div>` : ''}
               ${e.firstMonth ? `<div class="sum-row"><span>${L(`첫 달 일할 계산(${e.firstMonth.count}회)`, `First month (${e.firstMonth.count} classes)`)}</span><b>${won(e.firstMonth.amount)}</b></div>` : ''}
-              ${e.firstMonth && e.monthlyPrice ? `<div class="sum-row"><span>${L('다음 달 1일부터', 'From the 1st of next month')}</span><b>${L(`매월 1일 ${won(e.monthlyPrice)}`, `${won(e.monthlyPrice)} on the 1st`)}</b></div>` : ''}
+              ${e.firstMonth && e.firstMonth.bundle ? `<div class="sum-row"><span>${L(`+ ${e.firstMonth.nextMonth}월 정규 수업 (주 ${e.weekly}회)`, `+ ${prMonthText(e.firstMonth.nextMonth)} regular (${e.weekly}×/week)`)} <small>${L('마지막 주 시작 합산 결제', 'last-week bundle')}</small></span><b>${won(e.firstMonth.bundleFee || 0)}</b></div>` : ''}
+              ${e.firstMonth && e.firstMonth.bundle ? `<div class="sum-row"><span>${L('다음 결제일', 'Next payment date')}</span><b>${esc(e.firstMonth.nextPayDate || '')} ${L('(매월 1일 갱신)', '(renewed on the 1st)')}</b></div>` : (e.firstMonth && e.monthlyPrice ? `<div class="sum-row"><span>${L('다음 달 1일부터', 'From the 1st of next month')}</span><b>${L(`매월 1일 ${won(e.monthlyPrice)}`, `${won(e.monthlyPrice)} on the 1st`)}</b></div>` : '')}
               <div class="sum-row"><span>${L('강사 유형', 'Teacher')}</span><b>${esc(teacherName(e))}</b></div>
               ${prefRows(e.prefs).map(p => `<div class="sum-row"><span>${L('희망', 'Choice')} ${p.rank}${L('순위', '')}</span><b>${prefLabel(p)}</b></div>`).join('')}
-              ${(e.codeDiscount || e.couponDiscount) ? `<div class="sum-row"><span>${L(e.firstMonth ? `수강료 (첫 달 일할 계산 ${e.firstMonth.count}회)` : '수강료', e.firstMonth ? `Tuition (first month, ${e.firstMonth.count} classes)` : 'Tuition')}</span><b>${won(e.priceBase || (e.totalPrice + (e.codeDiscount || 0) + (e.couponDiscount || 0)))}</b></div>` : ''}
+              ${(e.codeDiscount || e.couponDiscount) ? `<div class="sum-row"><span>${L(e.firstMonth ? (e.firstMonth.bundle ? '수강료 (이번 결제)' : `수강료 (첫 달 일할 계산 ${e.firstMonth.count}회)`) : '수강료', e.firstMonth ? (e.firstMonth.bundle ? 'Tuition (due now)' : `Tuition (first month, ${e.firstMonth.count} classes)`) : 'Tuition')}</span><b>${won(e.priceBase || (e.totalPrice + (e.codeDiscount || 0) + (e.couponDiscount || 0)))}</b></div>` : ''}
               ${e.codeDiscount ? `<div class="sum-row"><span>🎟️ ${L('당근1000 쿠폰', 'Daangn1000 coupon')}</span><b style="color:var(--mint)">-${won(e.codeDiscount)}</b></div>` : ''}
               ${e.couponDiscount ? `<div class="sum-row"><span>${L('보유 쿠폰 할인', 'My coupon')}</span><b style="color:var(--mint)">-${won(e.couponDiscount)}</b></div>` : ''}
               <div class="sum-row"><span>${L('최종 결제 예정 금액', 'Final amount')}</span><b style="color:var(--brand-d)">${won(e.totalPrice)}</b></div>
@@ -3206,7 +3385,9 @@
     /* 레벨테스트 신청 때 받은 당근1000 쿠폰 — 있으면 수강신청으로 넘길 때 첫 결제 1,000원 자동 할인 */
     couponCode: '',
     /* 첫 수업 시작일 — 비어 있거나 자동이면 확정 요일 기준 가장 가까운 수업일로 제안합니다. */
-    startDate: '', startAuto: true
+    startDate: '', startAuto: true,
+    /* 마지막 주(남은 수업 4회 이하) 시작 시 결제 방법 — bundle(① 합산·기본) / next(② 다음 달 첫 주 시작) */
+    payChoice: 'bundle'
   };
   function ptMin(t) { const p = String(t || '0:0').split(':'); return (Number(p[0]) || 0) * 60 + (Number(p[1]) || 0); }
   /* 결과지 기준 7일 기한까지 남은 날 (지난 날은 음수) */
@@ -3290,6 +3471,7 @@
     postTest.couponCode = '';
     postTest.startDate = '';
     postTest.startAuto = true;
+    postTest.payChoice = 'bundle';
     if (!liveOn()) {
       postTest.err = 'offline';
       renderPostTest();
@@ -3306,7 +3488,7 @@
         /* 당근1000 쿠폰 — 서버에 저장된 레벨테스트 쿠폰(res.cp) 또는 이 브라우저에 같은 뒷자리로 저장된 쿠폰 */
         const cpSrv = couponCanon(res.cp || res.couponCode || '');
         const cpLocal = cpSrv ? '' : (couponForPin(pin) || {}).code || '';
-        postTest.couponCode = cpSrv || couponCanon(cpLocal);
+        postTest.couponCode = cpSrv || couponCanon(cpLocal) || urlCouponCode;
       } else postTest.err = (res && res.error) || 'network';
     } catch (e) {
       postTest.err = 'network';
@@ -3382,9 +3564,11 @@
       subject: subjectNameOfId(program || ''),
       fixed: fx ? { weekday: fx.weekday, days: fx.days, time: fx.time, start: fx.start, src: fx.src } : null
     };
-    /* 조회 화면에서 고른 첫 수업 시작일을 그대로 가져갑니다(없으면 수강신청 화면이 제안). */
-    applyState.startDate = postTest.startDate || '';
+    /* 조회 화면에서 고른 첫 수업 시작일·결제 방법을 그대로 가져갑니다(없으면 수강신청 화면이 제안). */
+    const ptc = ptProrate();
+    applyState.startDate = (ptc && ptc.pr.start) || postTest.startDate || '';
     applyState.startAuto = !applyState.startDate;
+    applyState.payChoice = 'bundle';
     applyState.step = 1;
     location.hash = '#/apply';
     if (currentRoute() === 'apply') router();
@@ -3440,7 +3624,8 @@
     const fxN = fx ? fx.days.length : 0;
     const wk = CFG.weeklyOptions.indexOf(fxN) >= 0 ? fxN : 2;
     const ty = (r.t && r.t.ty) || CFG.defaultTeacherType;
-    const pr = prCalc(postTest.startDate, days, postTest.minutes, wk, ty);
+    const base = prCalc(postTest.startDate, days, postTest.minutes, wk, ty);
+    const pr = prWithChoice(base, days, postTest.minutes, wk, ty, postTest);
     return pr ? { pr, wk, ty, selectedOnly: !fx } : null;
   }
   function ptProrateHTML(prc) {
@@ -3453,10 +3638,19 @@
           ? L(`선택하신 ${prDayNames(pr.days)} 기준으로 가장 가까운 수업일을 골라 두었습니다.`, `Nearest ${prDayNames(pr.days)} class day is filled in.`)
           : L(`확정 요일(${prDayNames(pr.days)}) 기준으로 가장 가까운 수업일을 골라 두었습니다.`, `Nearest class day for your confirmed ${prDayNames(pr.days)} is filled in.`)}</span>
       </div>
+      ${pr.canChoose ? prChoiceHTML(pr, 1) : ''}
       <p class="pt-pror-dates">${L(`${pr.month}월 남은 수업`, `${prMonthText(pr.month)} remaining classes`)}: <b>${esc(prDatesText(pr))}</b>${pr.scaled ? ` ${L(`주 ${pr.weekly}회 기준`, `${pr.weekly}× a week`)}` : ''} ${L('총', '— total')} <b>${pr.count}${L('회', ' classes')}</b></p>
-      <div class="pt-pror-sum"><b>${esc(prFirstLine(pr))}</b> <span class="sep">/</span> ${esc(prNextLine(pr.monthly, 1, pr))}</div>
-      <p class="note-line">${L(`매월 1일 결제·갱신합니다. 첫 달은 시작일부터 그 달 말일까지 실제 수업 횟수(${pr.count}회) × 회당 ${won(pr.rate)}으로 일할 계산하고, 다음 달부터 매월 1일에 1개월 수강료를 냅니다. 공휴일·휴강은 기존 수업 규정을 따릅니다.`,
-        `Billed and renewed on the 1st of each month. The first month is prorated: ${pr.count} classes × ${won(pr.rate)} from your start date to the end of the month; from the 1st of next month the monthly fee applies.`)}</p>
+      ${pr.canChoose && pr.choice === 'next'
+        ? prBreakdownHTML(pr, 1)
+        : (pr.bundle
+          ? prBundleHTML(pr, 1)
+          : `<div class="pt-pror-sum"><b>${esc(prFirstLine(pr))}</b> <span class="sep">/</span> ${esc(prNextLine(pr.monthly, 1, pr))}</div>
+      <p class="pr-next-pay">${esc(prNextPayLine(pr))}</p>`)}
+      <p class="note-line">${pr.bundle
+        ? L(`매월 1일 결제·갱신합니다. 월 마지막 주에 시작하시면 남은 수업이 4회 이하라 이번 달 남은 수업료와 다음 달 1개월 수강료를 합산해 함께 결제합니다(① 추천). 다음 달 첫 주부터 시작해 한 달 정규 결제로 부담을 줄일 수도 있습니다(②). 공휴일·휴강은 기존 수업 규정을 따릅니다.`,
+          `Billed and renewed on the 1st of each month. When you start in the last week of a month (4 classes or fewer left), the rest of this month is combined with the next month's 1-month fee and paid together now (① recommended). Or start the first week of next month with one regular month (②).`)
+        : L(`매월 1일 결제·갱신합니다. 첫 달은 시작일부터 그 달 말일까지 실제 수업 횟수(${pr.count}회) × 회당 ${won(pr.rate)}으로 일할 계산하고, 다음 달부터 매월 1일에 1개월 수강료를 냅니다. 공휴일·휴강은 기존 수업 규정을 따릅니다.`,
+          `Billed and renewed on the 1st of each month. The first month is prorated: ${pr.count} classes × ${won(pr.rate)} from your start date to the end of the month; from the 1st of next month the monthly fee applies.`)}</p>
       ${pr.capped ? `<p class="note-line">${L(`남은 수업 ${pr.count}회로 계산한 ${won(pr.raw)}이 1개월 수강료(${won(pr.monthly)})를 넘어 1개월 수강료로 계산했습니다.`, `The ${pr.count} remaining classes come to ${won(pr.raw)}, above the one-month fee, so the one-month fee applies.`)}</p>` : ''}
     </div>`;
   }
@@ -3496,7 +3690,7 @@
     const prc = found ? ptProrate() : null;
     /* 당근1000 쿠폰 — 있으면 첫 결제에서 1,000원 할인(한 번만 · 0원 미만 방지). 수강신청 화면에도 그대로 넘어갑니다. */
     const cpApplied = found && !!postTest.couponCode;
-    const cpBase = prc ? prc.pr.amount : priceFor(wk, 1, postTest.minutes, ty);
+    const cpBase = prc ? prc.pr.amount + prBundleFee(prc.pr, 1) : priceFor(wk, 1, postTest.minutes, ty);
     const cpDiscount = cpApplied ? Math.min(COUPON_AMOUNT, cpBase) : 0;
     const cpTotal = Math.max(0, cpBase - cpDiscount);
 
@@ -3621,17 +3815,22 @@
               <span class="bank-holder">${L('예금주', 'Holder')} ${esc(isEn() ? CFG.bank.holderEn : CFG.bank.holder)}${CFG.bank.biz ? ` · ${esc(isEn() ? (CFG.bank.bizEn || CFG.bank.biz) : CFG.bank.biz)}` : ''}</span>
             </div>
             ${prc ? ptProrateHTML(prc) : ''}
-            ${cpApplied ? `<div class="coupon-code-box" id="pt-coupon">
-              <label>🎟️ ${L('당근1000 쿠폰 적용됨', '당근1000 coupon applied')}</label>
-              <p class="coupon-msg ok">✓ ${L('레벨테스트 신청 때 받은 쿠폰으로 첫 결제에서 1,000원이 할인됩니다. 수강신청 화면에도 그대로 적용됩니다.', 'Your coupon from the level-test application takes ₩1,000 off your first payment — carried over to the enrolment form.')}</p>
-              <div class="sum-row"><span>${L(prc ? `수강료 (첫 달 일할 계산 ${prc.pr.count}회)` : '수강료 (1개월)', prc ? `Tuition (first month, ${prc.pr.count} classes)` : 'Tuition (1 month)')}</span><b>${won(cpBase)}</b></div>
+            <div class="coupon-code-box" id="pt-coupon">
+              <label>🎟️ ${L('할인 쿠폰 선택 (선택)', 'Discount coupon (optional)')}</label>
+              <div class="cp-choice" role="radiogroup" aria-label="${L('할인 쿠폰 선택', 'Choose a discount coupon')}">
+                <button type="button" class="cp-opt${!cpApplied ? ' on' : ''}" data-pt-coupon="none" role="radio" aria-checked="${!cpApplied}">${L('쿠폰 없음', 'No coupon')}</button>
+                <button type="button" class="cp-opt${cpApplied ? ' on' : ''}" data-pt-coupon="당근1000" role="radio" aria-checked="${cpApplied}">${L('당근1000 (-1,000원)', 'Daangn1000 (-₩1,000)')}</button>
+              </div>
+              ${cpApplied ? `<p class="coupon-msg ok">✓ ${L('당근1000 쿠폰으로 첫 결제에서 1,000원이 할인됩니다. 수강신청 화면에도 그대로 적용됩니다.', 'Daangn1000 takes ₩1,000 off your first payment — carried over to the enrolment form.')}</p>
+              <div class="sum-row"><span>${L(prc ? (prc.pr.canChoose ? (prc.pr.bundle ? `수강료 (이번 달 남은 수업 + ${prc.pr.nextMonth}월 합산)` : `수강료 (${prc.pr.month}월 정규 1개월)`) : `수강료 (첫 달 일할 계산 ${prc.pr.count}회)`) : '수강료 (1개월)', prc ? (prc.pr.canChoose ? (prc.pr.bundle ? `Tuition (rest of this month + ${prMonthText(prc.pr.nextMonth)})` : `Tuition (${prMonthText(prc.pr.month)} regular month)`) : `Tuition (first month, ${prc.pr.count} classes)`) : 'Tuition (1 month)')}</span><b>${won(cpBase)}</b></div>
               <div class="sum-row coupon-row"><span>🎟️ ${L('당근1000 쿠폰', 'Daangn1000 coupon')}</span><span>-${won(cpDiscount)}</span></div>
-              <div class="sum-row total"><span>${L('최종 결제 예정 금액', 'Final amount')}</span><span>${won(cpTotal)}</span></div>
-            </div>` : ''}
+              <div class="sum-row total"><span>${L('최종 결제 예정 금액', 'Final amount')}</span><span>${won(cpTotal)}</span></div>`
+                : `<p class="coupon-msg">${L('당근1000 쿠폰을 선택하면 첫 결제에서 1,000원이 할인됩니다.', 'Choose Daangn1000 to take ₩1,000 off your first payment.')}</p>`}
+            </div>
             <ul class="pt-price-list">
               <li><span>${L('회당', 'Per class')} 30${L('분', ' min')}</span><b>${won(rate.rate[30])}</b></li>
               <li><span>${L('회당', 'Per class')} 50${L('분', ' min')}</span><b>${won(rate.rate[50])}</b></li>
-              <li class="pt-price-sum"><span>${prc ? L(`다음 달(${prc.pr.nextMonth}월) 1일부터 매월`, `from the 1st of ${prMonthText(prc.pr.nextMonth)}, each month`) : L('1개월', '1 month')} · ${L(`주 ${wk}회`, `${wk}× a week`)} ${postTest.minutes}${L('분', ' min')}</span><b>${won(priceFor(wk, 1, postTest.minutes, ty))}</b></li>
+              <li class="pt-price-sum"><span>${prc ? (prc.pr.canChoose && prc.pr.choice !== 'next' ? L(`다음 결제일(${prNextPayDate(prc.pr)})부터 매월`, `from the next payment date ${prNextPayDate(prc.pr)}, each month`) : L(`다음 달(${prc.pr.nextMonth}월) 1일부터 매월`, `from the 1st of ${prMonthText(prc.pr.nextMonth)}, each month`)) : L('1개월', '1 month')} · ${L(`주 ${wk}회`, `${wk}× a week`)} ${postTest.minutes}${L('분', ' min')}</span><b>${won(priceFor(wk, 1, postTest.minutes, ty))}</b></li>
             </ul>
             <p class="note-line">${L('입금이 확인되면 수업권이 활성화되고, 확인된 요일·시간에 첫 수업이 잡힙니다. 매월 1일 결제·갱신하며, 첫 달은 시작일부터 그 달 말일까지 남은 수업 횟수만큼 일할 계산합니다. 3개월·6개월 장기할인은 첫 달 일할과 따로, 다음 달 1일부터 적용됩니다.',
               'Once the transfer is confirmed your credits activate and the first class is set at the confirmed day and time. Tuition is billed and renewed on the 1st of each month; the first month is prorated by the classes left from your start date. Three- and six-month term discounts apply separately, from the 1st of the next month.')}</p>
@@ -3671,6 +3870,14 @@
       const parts = String(b.dataset.ptSlot || '').split('|');
       postTest.pick = { weekday: Number(parts[0]), time: parts[1] || '' };
       postTest.startAuto = true;
+      postTest.payChoice = 'bundle';
+      const y = window.scrollY;
+      renderPostTest();
+      window.scrollTo({ top: y, behavior: 'auto' });
+    }));
+    wirePrChoice(postTest, renderPostTest, '#view-posttest');
+    $$('#view-posttest [data-pt-coupon]').forEach(b => b.addEventListener('click', () => {
+      postTest.couponCode = b.dataset.ptCoupon === 'none' ? '' : couponCanon(b.dataset.ptCoupon);
       const y = window.scrollY;
       renderPostTest();
       window.scrollTo({ top: y, behavior: 'auto' });
@@ -3684,6 +3891,7 @@
       if (days.length) s = prSnapDay(s, days);
       postTest.startDate = s;
       postTest.startAuto = false;
+      postTest.payChoice = 'bundle';
       const y = window.scrollY;
       renderPostTest();
       window.scrollTo({ top: y, behavior: 'auto' });
@@ -4927,6 +5135,25 @@
   /* ------------------------------------------------------------------ */
   /* 내 강의실                                                           */
   /* ------------------------------------------------------------------ */
+  /* 📌 학생 필독사항 — 매월 30일까지 출결표 상호 확인 (2026-12-20 대표님 지시) */
+  function studentMustReadNotice() {
+    const img = `assets/attendance-example-${isEn() ? 'en' : 'kr'}.png`;
+    return `<div class="panel panel-pad must-read must-read-student" id="student-must-read">
+      <div class="must-read-head">
+        <span class="must-read-badge">📌 ${L('필독사항', 'Must-Read Notice')}</span>
+        <h2>${L('매월 30일까지 — 담당 강사와 수업 출결표를 함께 확인해 주세요', 'By the 30th of every month — confirm the attendance sheet with your teacher')}</h2>
+      </div>
+      <p class="must-read-lead">${L('매월 <b>30일까지</b> 마지막 수업 시간에 담당 강사와 <b>수업 출결표(출석·결석·보강·당일취소)</b>를 함께 확인해 주세요. <b>학생이 출결표 확인을 마쳐야 강사료 정산·지급이 진행</b>됩니다.',
+        'By the <b>30th of every month</b>, please review and confirm the <b>Attendance &amp; Make-up Sheet</b> (completed, absent, make-up, same-day cancellations) together with your teacher during the last class of the month. <b>Monthly payout is released after you confirm the attendance sheet.</b>')}</p>
+      <figure class="must-read-fig">
+        <a href="${img}" target="_blank" rel="noopener" aria-label="${L('출결표 확인 예시 크게 보기', 'Open the attendance sheet example full size')}">
+          <img src="${img}" alt="${L('수업 출결표 확인 예시 — 날짜·출석·보강·당일취소 상태와 확인 체크', 'Attendance &amp; make-up sheet example — dates, completed/make-up/same-day cancel status and the confirm check')}" loading="lazy" decoding="async" />
+        </a>
+        <figcaption>${L('눌러서 크게 보기 — 학생과 강사가 함께 확인하는 출결표 예시', 'Tap to enlarge — the attendance sheet example you check together')}</figcaption>
+      </figure>
+    </div>`;
+  }
+
   function renderMyPage() {
     const view = $('#view-mypage');
     if (!session || session.role !== 'student') {
@@ -4942,6 +5169,7 @@
 
     view.innerHTML = `
       <div class="page">
+        <div class="wrap">${studentMustReadNotice()}</div>
         <div class="wrap mp-grid">
           <aside class="mp-side">
             <div class="panel mp-profile">
@@ -6672,6 +6900,29 @@
     return [30, 50].map(m => (isEn() ? `${m} min ` : `${m}분 `) + rateHTML(m, tt.id)).join(' · ');
   }
 
+  /* 📌 강사 필독사항 — 매월 30일까지 출결표 상호 확인 + 월 정산 강사료 30,000원 이하 합산 지급 (2026-12-20) */
+  function teacherMustRead() {
+    const img = `assets/attendance-example-${isEn() ? 'en' : 'kr'}.png`;
+    return `<div class="panel panel-pad must-read must-read-teacher" id="teacher-must-read">
+      <div class="must-read-head">
+        <span class="must-read-badge">📌 ${L('필독사항', 'Must-Read Notice')}</span>
+        <h2>${L('매월 30일까지 — 학생과 수업 출결표를 함께 확인해 주세요', 'By the 30th of every month — confirm the attendance sheet with your student')}</h2>
+      </div>
+      <p class="must-read-lead">${L('매월 <b>30일까지</b> 마지막 수업 시간에 담당 강사와 <b>수업 출결표(출석·결석·보강·당일취소)</b>를 함께 확인해 주세요. <b>학생이 출결표 확인을 마쳐야 강사료 정산·지급이 진행</b>됩니다.',
+        'By the <b>30th of every month</b>, please review and confirm the <b>Attendance &amp; Make-up Sheet</b> (completed, absent, make-up, same-day cancellations) together with your student during the last class of the month. <b>Monthly payout is released after the student confirms the attendance sheet.</b>')}</p>
+      <p class="must-read-pay">🌐 ${L('해외송금수수료 절감을 위해 월 정산 강사료가 <b>30,000원 이하</b>인 경우, <b>다음 달 수업료와 합산하여 그 다음 달 5일</b>에 함께 지급됩니다.',
+        'To save on international wire transfer fees, if a monthly payout is <b>KRW 30,000 or less</b>, it will be combined with the following month\'s pay and sent together on the <b>5th of the month after that</b>.')}</p>
+      <p class="must-read-tip">🗓️ ${L('이미 정규 결제·예약된 수업의 취소·보강·결석 처리는 <b>🎯 대기·매칭 / 📅 오늘 수업</b>의 수업 카드 버튼에서 하시면 됩니다. (미결제 학생은 취소할 수업이 없어 <b>✏️ Edit schedule</b>에서 시작일만 바꿔 저장하시면 됩니다.)',
+        'To cancel a booked class, arrange a make-up or record an absence, use the buttons on the class card in <b>🎯 Standby &amp; matches / 📅 Today</b>. (An unpaid student has no class to cancel — just change the Start Date in <b>✏️ Edit schedule</b> and save.)')}</p>
+      <figure class="must-read-fig">
+        <a href="${img}" target="_blank" rel="noopener" aria-label="${L('출결표 확인 예시 크게 보기', 'Open the attendance sheet example full size')}">
+          <img src="${img}" alt="${L('수업 출결표 확인 예시 — 날짜·출석·보강·당일취소 상태와 확인 체크', 'Attendance &amp; make-up sheet example — dates, completed/make-up/same-day cancel status and the confirm check')}" loading="lazy" decoding="async" />
+        </a>
+        <figcaption>${L('눌러서 크게 보기 — 학생과 함께 확인하는 출결표 예시', 'Tap to enlarge — the attendance sheet example you check with your student')}</figcaption>
+      </figure>
+    </div>`;
+  }
+
   function renderTeacher() {
     const view = $('#view-teacher');
     const t = currentTeacher();
@@ -6724,7 +6975,7 @@
       </div>
       <div class="page tp-body" style="padding-top:0">
         <div class="wrap" id="tp-body">
-          ${pending ? teacherPendingNotice(t) : `${withTeacherEn(() => teacherAgreementNotice(t))}\n          ${teacherPrincipleNotice()}\n          ${teacherLevelTestNotice()}\n          ${teacherCheerNotice(t)}`}
+          ${pending ? teacherPendingNotice(t) : `${withTeacherEn(() => teacherAgreementNotice(t))}\n          ${teacherTab === 'pay' ? '' : teacherMustRead()}\n          ${teacherPrincipleNotice()}\n          ${teacherLevelTestNotice()}\n          ${teacherCheerNotice(t)}`}
           ${teacherTabBody(t)}
         </div>
       </div>`;
@@ -6811,7 +7062,7 @@
       <div>
         <strong>${L('학생들과의 약속이 수업의 기본원칙입니다.', 'Keeping your promise with students is the basic principle of every lesson.')}</strong>
         <span>${L('수업 시간 엄수 · 하루 전까지 변경 안내 · 수업 후 2줄 코멘트 남기기 · 레벨테스트 신청 시 6시간 이내 확정', 'Be on time · give a day’s notice for changes · leave a two-line note after class · confirm student level test requests within 6 hours')}</span>
-        <span class="tp-principle-rules">${L('· 배정 확정: 레벨테스트 신청 알림을 받으면 6시간 이내에 [대기·매칭] 화면에서 [✅ 시간 확정] 필수', '· Class assignment: confirm level test requests within 6 hours in [Standby & matches]')}<br />${L('· 정산: 매월 1일~말일 완료 수업 → 다음 달 5일 송금', '· Pay: classes completed 1st–last day → paid on the 5th of the next month')}<br />${L('· 수업이 잡힌 시간은 임의로 중지할 수 없고, 변경은 2주 전 원장님께 알리고 인수인계', '· A booked class cannot be stopped at will; give the director 2 weeks’ notice for a handover')}</span>
+        <span class="tp-principle-rules">${L('· 배정 확정: 레벨테스트 신청 알림을 받으면 6시간 이내에 [대기·매칭] 화면에서 [✅ 시간 확정] 필수', '· Class assignment: confirm level test requests within 6 hours in [Standby & matches]')}<br />${L('· 정산: 매월 1일~말일 완료 수업 → 다음 달 5일 송금 (월 정산 강사료 30,000원 이하 → 다음 달과 합산해 그 다음 달 5일 지급)', '· Pay: classes completed 1st–last day → paid on the 5th of the next month (monthly payout KRW 30,000 or less → combined with next month, paid on the 5th of the month after)')}<br />${L('· 수업이 잡힌 시간은 임의로 중지할 수 없고, 변경은 2주 전 원장님께 알리고 인수인계', '· A booked class cannot be stopped at will; give the director 2 weeks’ notice for a handover')}</span>
       </div>
     </div>`;
   }
@@ -7175,7 +7426,8 @@
       .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time))
       .slice(0, 6);
     const allSett = (state.settlements || []).filter(s => s.teacherId === t.id);
-    const monthRows = allSett.filter(s => settlementMonth(s) === todayISO().slice(0, 7));
+    const carrySett = settlementCarryMonths(allSett);
+    const monthRows = allSett.filter(s => settlementPayoutMonth(s, carrySett) === todayISO().slice(0, 7));
     const monthPayout = monthRows.reduce((n, r) => n + Number(r.teacherPay || 0) - Number(r.deduction || 0), 0);
     const myCoupons = (state.coupons || []).filter(c => c.teacherId === t.id).length;
 
@@ -7739,9 +7991,11 @@
 
   function teacherPayTab(t) {
     const all = (state.settlements || []).filter(s => s.teacherId === t.id);
-    const months = Array.from(new Set(all.map(s => settlementMonth(s)))).filter(Boolean).sort().reverse();
+    const carry = settlementCarryMonths(all);
+    const payoutMonth = s => settlementPayoutMonth(s, carry);
+    const months = Array.from(new Set(all.map(payoutMonth))).filter(Boolean).sort().reverse();
     if (!months.includes(teacherMonth)) teacherMonth = months[0] || todayISO().slice(0, 7);
-    const rows = all.filter(s => settlementMonth(s) === teacherMonth)
+    const rows = all.filter(s => payoutMonth(s) === teacherMonth)
       .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
     const normalRows = rows.filter(r => r.type === 'normal');
     const lateRows = rows.filter(r => r.type === 'student_late_cancel');
@@ -7756,6 +8010,7 @@
     const monthOptions = months.length ? months : [teacherMonth];
 
     return `
+      ${teacherMustRead()}
       <div class="panel panel-pad tp-pay-head">
         <div class="tp-sec-head">
           <div><h2>${T('payTitle')}</h2><p>${esc(teacherDisplayName(t))} · ${esc(teacherTypeLabel(t))}</p></div>
@@ -7792,7 +8047,7 @@
             <tbody>
               ${rows.length ? rows.map(r => `
                 <tr>
-                  <td>${fmtDateLang(r.date)}<span class="sub">${fmtTimeLang(r.time)}</span></td>
+                  <td>${fmtDateLang(r.date)}<span class="sub">${fmtTimeLang(r.time)}</span>${payoutMonth(r) !== settlementMonth(r) ? `<span class="sub" style="display:block;color:#8a6410">↪ ${L(`${payoutMonth(r).replace('-', '. ')} 합산 이월`, `carried to ${payoutMonth(r)}`)}</span>` : ''}</td>
                   <td><span class="badge ${r.type === 'normal' ? 'badge-gray' : r.type === 'student_late_cancel' ? 'badge-blue' : 'badge-red'}">${typeLabel(r)}</span></td>
                   <td>${esc(r.studentName)}${isDemoEnrollmentId(r.enrollmentId) ? ' ' + demoTag() : ''}</td>
                   <td class="num">${money(baseOf(r))}</td>
@@ -7813,6 +8068,7 @@
           <li><i>·</i><span>${T('payRule2')}</span></li>
           <li><i>·</i><span>${T('payRule3')}</span></li>
           <li><i>·</i><span>${T('payRule4', { d: CFG.payroll.payoutDay, c: CFG.payroll.contact })}</span></li>
+          <li><i>·</i><span><b>${T('payRule5')}</b></span></li>
         </ul>
       </div>`;
   }
@@ -7892,8 +8148,8 @@
       },
       {
         t: L('10) 정산 — 매월 1일~말일 수업 → 다음 달 5일 송금', '10) Pay — classes of the 1st–last, paid on the 5th'),
-        b: L('정산은 매월 1일부터 말일까지 완료된 수업을 기준으로 하며, 다음 달 5일에 송금됩니다. 강사 포털 [💰 페이] 탭에서 언제든 확인할 수 있습니다.',
-          'Pay covers classes completed from the 1st to the last day of the month and is sent on the 5th of the following month. You can check it any time in [💰 Pay].')
+        b: L('정산은 매월 1일부터 말일까지 완료된 수업을 기준으로 하며, 다음 달 5일에 송금됩니다. 강사 포털 [💰 페이] 탭에서 언제든 확인할 수 있습니다. 해외송금수수료 절감을 위해 월 정산 강사료가 30,000원 이하인 경우, 다음 달 수업료와 합산하여 그 다음 달 5일에 함께 지급됩니다.',
+          'Pay covers classes completed from the 1st to the last day of the month and is sent on the 5th of the following month. You can check it any time in [💰 Pay]. To save on international wire transfer fees, if a monthly payout is KRW 30,000 or less, it will be combined with the following month’s pay and sent together on the 5th of the month after that.')
       },
       {
         t: L('11) 수업 변경·중단 — 2주 전 인수인계', '11) Changing or stopping a class — hand over two weeks ahead'),
@@ -9518,9 +9774,14 @@
   function adminSettlements() {
     ensureSettlements();
     const all = state.settlements || [];
-    const months = Array.from(new Set(all.map(settlementMonth))).filter(Boolean).sort().reverse();
+    /* 강사별로 월 정산액이 30,000원 이하이면 다음 달로 합산 이월(다다음 달 5일 지급). */
+    const byT = {}, carryBy = {};
+    all.forEach(s => { const k = s.teacherId || 'none'; (byT[k] = byT[k] || []).push(s); });
+    Object.keys(byT).forEach(k => { carryBy[k] = settlementCarryMonths(byT[k]); });
+    const payoutMonth = s => settlementPayoutMonth(s, carryBy[s.teacherId || 'none']);
+    const months = Array.from(new Set(all.map(payoutMonth))).filter(Boolean).sort().reverse();
     if (!adminSettleMonth || (!months.includes(adminSettleMonth) && months.length)) adminSettleMonth = months[0] || todayISO().slice(0, 7);
-    const rows = all.filter(s => settlementMonth(s) === adminSettleMonth)
+    const rows = all.filter(s => payoutMonth(s) === adminSettleMonth)
       .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
     const sum = (arr, key) => arr.reduce((n, r) => n + Number(r[key] || 0), 0);
     const normal = rows.filter(r => r.type === 'normal');
@@ -9593,6 +9854,7 @@
             </tbody>
           </table>
         </div>
+        <p class="pay-note">🌐 해외송금수수료 절감을 위해 월 정산 강사료가 <b>30,000원 이하</b>인 경우, 다음 달 수업료와 합산하여 그 다음 달 5일에 함께 지급됩니다. (예: 12월 정산분이 30,000원 이하 → 1월 수업분과 합산 → 2월 5일 지급) — 이월된 달은 해당 월 정산에 합산되어 표시됩니다.</p>
         <p class="pay-note">💳 수취 계좌는 강사가 ‘내 프로필’에서 직접 등록합니다. <b>📋 복사</b>를 누르면 계좌번호만 복사되어 센트비·와이어바알리·한패스에 그대로 붙여 넣을 수 있습니다. 미등록 강사에게는 등록을 안내해 주세요.</p>
       </div>
 
@@ -9606,7 +9868,7 @@
                 const t = teacherById(r.teacherId);
                 return `
                 <tr>
-                  <td>${fmtDateShort(r.date)}<span class="sub">${fmtTime(r.time)}</span></td>
+                  <td>${fmtDateShort(r.date)}<span class="sub">${fmtTime(r.time)}</span>${payoutMonth(r) !== settlementMonth(r) ? `<span class="sub" style="display:block;color:#8a6410">↪ ${payoutMonth(r).replace('-', '. ')} 합산 이월</span>` : ''}</td>
                   <td>${esc(t ? t.name.ko : '-')}</td>
                   <td>${esc(r.studentName)}</td>
                   <td><span class="badge ${r.type === 'normal' ? 'badge-gray' : r.type === 'student_late_cancel' ? 'badge-blue' : 'badge-red'}">${settlementTypeLabel(r.type)}</span></td>
@@ -10280,7 +10542,12 @@
           <div class="field full"><label>${L('이메일 (레벨테스트 결과지를 받을 주소)', 'Email (where your level test result goes)')} <span class="req">*</span></label><input id="lt-email" type="email" placeholder="${L('예) hong@example.com', 'e.g. maria@example.com')}" value="${esc(preset.email || '')}" autocomplete="email" spellcheck="false" />
             <span class="hint">${L('결과지는 담당 선생님이 작성해 이 주소로 보내 드립니다.', 'Your teacher writes the result and it is sent to this address.')}</span></div>
           <div class="field full" id="lt-coupon-wrap">
-            <label for="lt-coupon">🎟️ ${L('할인 쿠폰 코드 (선택)', 'Coupon code (optional)')}</label>
+            <label>🎟️ ${L('할인 쿠폰 선택 (선택)', 'Discount coupon (optional)')}</label>
+            <div class="cp-choice" role="radiogroup" aria-label="${L('할인 쿠폰 선택', 'Choose a discount coupon')}">
+              <button type="button" class="cp-opt${ltCp0.cls === 'ok' ? '' : ' on'}" data-lt-coupon-pick="none" role="radio" aria-checked="${ltCp0.cls !== 'ok'}">${L('쿠폰 없음', 'No coupon')}</button>
+              <button type="button" class="cp-opt${ltCp0.cls === 'ok' ? ' on' : ''}" data-lt-coupon-pick="당근1000" role="radio" aria-checked="${ltCp0.cls === 'ok'}">${L('당근1000 (-1,000원)', 'Daangn1000 (-₩1,000)')}</button>
+            </div>
+            <label for="lt-coupon" style="margin-top:8px">${L('다른 할인 코드 직접 입력', 'Or enter another coupon code')}</label>
             <div class="coupon-code-row">
               <input id="lt-coupon" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="${L('예) 당근1000', 'e.g. 당근1000')}" value="${esc(ltCouponRaw)}" />
               <button type="button" class="btn btn-line btn-sm" id="lt-coupon-check">${L('확인', 'Check')}</button>
@@ -10316,6 +10583,16 @@
       ltCouponMsg.className = 'coupon-msg' + (st.cls ? ' ' + st.cls : '');
       ltCouponMsg.textContent = st.msg;
     };
+    const ltPickCoupon = v => {
+      if (ltCouponEl) { ltCouponEl.value = v; ltCouponRaw = v; }
+      ltCouponCheck();
+      $$('[data-lt-coupon-pick]', root).forEach(x => {
+        const on = x.dataset.ltCouponPick === (v ? '당근1000' : 'none');
+        x.classList.toggle('on', on);
+        x.setAttribute('aria-checked', String(on));
+      });
+    };
+    $$('[data-lt-coupon-pick]', root).forEach(b => b.addEventListener('click', () => ltPickCoupon(b.dataset.ltCouponPick === 'none' ? '' : b.dataset.ltCouponPick)));
     if (ltCouponEl) {
       ltCouponEl.addEventListener('input', ltCouponCheck);
       ltCouponEl.addEventListener('change', ltCouponCheck);
@@ -11011,7 +11288,7 @@
     },
     {
       q: 'How and when am I paid?',
-      a: 'Pay is settled on classes completed from the 1st to the last day of each month, and sent on the 5th of the following month to the GCash/Maya/BDO account in your profile. Check the [💰 Pay] tab any time — it shows the month’s completed classes and the amount.'
+      a: 'Pay is settled on classes completed from the 1st to the last day of each month, and sent on the 5th of the following month to the GCash/Maya/BDO account in your profile. Check the [💰 Pay] tab any time — it shows the month’s completed classes and the amount.\nTo save on international wire transfer fees, if a monthly payout is KRW 30,000 or less, it will be combined with the following month\'s pay and sent together on the 5th of the month after that. (Example: a December payout of KRW 30,000 or less → combined with January classes → paid on 5 February.)'
     },
     {
       q: 'What if the student is late or does not come?',
@@ -11694,7 +11971,7 @@
         ? `<span class="sub" style="display:block;font-size:11.5px;color:#41506b;margin-top:5px">${[
           regularWanted ? `Preferred regular: ${esc(regularWanted)}${l.prefTime ? ' (KST)' : ''}` : '',
           l.prefStart ? `Start ${esc(ltDateEnShort(l.prefStart))}` : '',
-          ((l.confirmedDays || []).length || l.confirmedTime) ? `✅ confirmed ${esc([daysEnOf(l.confirmedDays), String(l.confirmedTime || '')].filter(Boolean).join(' '))}${l.confirmedTime ? ' (KST)' : ''}` : ''
+          ((l.confirmedDays || []).length || l.confirmedTime) ? `✅ confirmed ${esc([daysEnOf(l.confirmedDays), String(l.confirmedTime || '')].filter(Boolean).join(' '))}${l.confirmedTime ? ' (KST)' : ''}${l.confirmedStartDate ? ' · start ' + esc(ltDateEnShort(l.confirmedStartDate)) : ''}` : ''
         ].filter(Boolean).join(' · ')}</span>`
         : '';
       const reportLine = l.reportSentAt
@@ -11908,7 +12185,72 @@
     });
   }
 
-  /* 확정 요일·시간만 변경 — 결과지 메일 재발송 없음(2026-12-19). 강사 포털·관리자 화면 공용. */
+  /* 이 학생이 이미 정식 수강 신청(결제·등록)을 마쳤는지 — 서버 예약 명부로 판단합니다.
+     미결제 학생에게만 일정 변경·결제 안내 메일을 보냅니다(2026-12-20 대표님 지시). */
+  function ltHasBooking(lt, mode) {
+    const list = mode === 'admin' ? ((liveCache.admin && liveCache.admin.bookings) || []) : ((liveCache.me && liveCache.me.bookings) || []);
+    const nm = String(lt.name || '').replace(/\s+/g, ''), ct = String(lt.contact || '').replace(/[^0-9]/g, '');
+    return list.some(b => (nm && String(b.studentName || '').replace(/\s+/g, '') === nm) || (ct && String(b.studentContact || '').replace(/[^0-9]/g, '') === ct));
+  }
+  /* 일정 변경 안내에 쓸 금액 계산 — 바뀐 요일·시간·시작일 기준(마지막 주면 ①·② 두 금액). */
+  function schedNotice(lt, days, time, startDate) {
+    /* 안내 메일·복사 문구는 한국 학생에게 가므로 강사 화면 언어와 관계없이 국문(요일·금액 '원')으로 적습니다. */
+    const dayTxt = days.map(d => { const w = CFG.weekdays.find(x => Number(x.value) === Number(d)) || {}; return w.label || ''; }).join('·');
+    const when = `${dayTxt} ${time} (KST)`;
+    const wonKo = n => `${Number(n).toLocaleString('ko-KR')}원`;
+    const minutes = Number(lt.minutes) || Number((lt.report && lt.report.minutes) || 0) || CFG.rules.lessonMinutes;
+    const ty = lt.teacherType || CFG.defaultTeacherType;
+    const wk = Math.max(1, days.length), monthly = priceFor(wk, 1, minutes, ty);
+    const pr = ymdOk(startDate) ? prCalc(startDate, days, minutes, wk, ty) : null;
+    const alt = (pr && pr.bundle) ? prCalc(prFirstClassNextMonth(pr.start, days), days, minutes, wk, ty) : null;
+    return { when, minutes, ty, wk, monthly, pr, alt, wonKo };
+  }
+  /* 변경·결제 안내 이메일 본문 — 학생 이름·요일·시간·시작일·금액·링크({{LINK}}는 서버가 PIN 붙여 치환). */
+  function schedMailParts(lt, days, time, startDate) {
+    const s = schedNotice(lt, days, time, startDate), nm = String(lt.name || '');
+    const subject = `[샤온 레벨테스트] ${nm} 님 수업 일정이 변경되었습니다 — ${s.when}`;
+    const rows = [['확정 요일·시간', s.when]];
+    if (ymdOk(startDate)) rows.push(['첫 수업 시작일', startDate]);
+    if (s.pr) {
+      let pay;
+      if (s.pr.bundle && s.alt) {
+        pay = `① 이번 달 남은 수업 ${s.pr.count}회(${s.wonKo(s.pr.amount)}) + 다음 달 한 달(${s.wonKo(s.monthly)}) = ${s.wonKo(s.pr.amount + s.monthly)} (추천)\n` +
+          `② ${s.alt.start} 첫 수업 시작 · 한 달 정규 ${s.wonKo(s.alt.amount)}\n` +
+          `두 방법 모두 다음 결제일은 ${prNextPayDate(s.pr)}입니다.`;
+      } else {
+        pay = `${s.pr.count}회 · ${s.wonKo(s.pr.amount)} · 다음 결제일 ${prNextPayDate(s.pr)}`;
+      }
+      rows.push(['결제 금액 안내', pay]);
+    }
+    const cells = rows.map(r => `<tr><th style="text-align:left;padding:7px 10px 7px 0;color:#7a859c;font-weight:700;white-space:nowrap;vertical-align:top">${esc(r[0])}</th><td style="padding:7px 0;color:#1c2740;border-bottom:1px solid #eef2f8">${esc(r[1]).replace(/\n/g, '<br />')}</td></tr>`).join('');
+    const html = `<p style="margin:0 0 12px"><b>${esc(nm)}</b> 님, 확정된 수업 일정이 아래와 같이 바뀌었습니다.</p>` +
+      `<table style="width:100%;border-collapse:collapse;font-size:14px">${cells}</table>` +
+      `<p style="margin:14px 0 0">아래 수강 신청 화면에서 바뀐 일정과 결제 금액을 확인해 주세요.</p>` +
+      `<p style="margin:8px 0 0"><a href="{{LINK}}" style="color:#1d4f91;font-weight:700;word-break:break-all">{{LINK}}</a></p>`;
+    return { subject, html };
+  }
+  /* 카톡·문자용 안내 문구 — 비용 0원으로 그대로 붙여 넣을 수 있는 평문. */
+  function schedCopyText(lt, days, time, startDate) {
+    const s = schedNotice(lt, days, time, startDate);
+    const base = CFG.siteUrl || 'https://shaonenglish.github.io/shaon-english/';
+    const lines = [`[샤온잉글리쉬] ${lt.name || ''} 님, 수업 일정이 변경되었습니다.`, `· 확정 일정: ${s.when}`];
+    if (ymdOk(startDate)) lines.push(`· 첫 수업 시작일: ${startDate}`);
+    if (s.pr) {
+      if (s.pr.bundle && s.alt) {
+        lines.push('· 결제 금액 안내 (둘 중 하나를 골라 주세요)');
+        lines.push(`  ① 이번 달 남은 수업 ${s.pr.count}회(${s.wonKo(s.pr.amount)}) + 다음 달 한 달(${s.wonKo(s.monthly)}) = ${s.wonKo(s.pr.amount + s.monthly)} (추천)`);
+        lines.push(`  ② ${s.alt.start} 첫 수업 시작 · 한 달 정규 ${s.wonKo(s.alt.amount)}`);
+        lines.push(`  → 두 방법 모두 다음 결제일은 ${prNextPayDate(s.pr)}입니다.`);
+      } else {
+        lines.push(`· 결제 금액: ${s.pr.count}회 ${s.wonKo(s.pr.amount)} · 다음 결제일 ${prNextPayDate(s.pr)}`);
+      }
+    }
+    lines.push(`· 수강 신청 화면: ${base}#/posttest (휴대폰 뒷자리 4자리 입력)`);
+    return lines.join('\n');
+  }
+
+  /* 확정 일정(요일·시간·첫 수업 시작일) 변경 — 결과지 메일 재발송 없음(2026-12-19). 담당 강사·관리자 공용.
+     2026-12-20: 첫 수업 시작일 칸 + 미결제 학생 변경·결제 안내 이메일 옵션 + 카톡·문자용 문구 복사. */
   function openScheduleEdit(lt, mode, after) {
     const curDays = (lt.confirmedDays || []).map(Number);
     const curTime = String(lt.confirmedTime || '');
@@ -11916,10 +12258,18 @@
       /* 확정 전이면 희망값을 기본으로 */
       curDays.splice(0, curDays.length, ...(lt.prefDays || []).map(Number));
     }
+    const curStart = String(lt.confirmedStartDate || lt.prefStart || '').slice(0, 10);
+    const paid = ltHasBooking(lt, mode);
+    const readForm = () => ({
+      days: $$('[data-sched-day]', root).filter(b => b.classList.contains('on')).map(b => Number(b.dataset.schedDay)),
+      time: String(($('[data-sched-time]', root) || {}).value || ''),
+      startDate: String(($('#sched-start', root) || {}).value || '').trim()
+    });
     const root = openModal(`
       <button class="modal-x" data-close aria-label="${L('닫기', 'Close')}">✕</button>
       <h2>🗓️ ${L('확정 일정 변경', 'Edit schedule')} — ${esc(lt.name || '')}</h2>
-      <p class="modal-sub">${L('확정 요일과 시간만 바꿉니다. 결과지 메일은 다시 보내지 않으며, 학생의 인터뷰 후 수강신청 화면에 바로 반영됩니다.', 'Change only the confirmed days and time. No result email is sent again, and the student’s enrolment page updates at once.')}</p>
+      <p class="modal-sub">${L('확정 요일·시간·첫 수업 시작일을 바꿉니다. 결과지 메일은 다시 보내지 않으며, 학생의 인터뷰 후 수강신청 화면에 바로 반영됩니다.', 'Change the confirmed days, time and first class start date. No result email is sent again, and the student’s enrolment page updates at once.')}</p>
+      <p class="sched-tip">💡 ${L('아직 미결제인 학생은 취소할 수업이 없어요. 아래 첫 수업 시작일만 바꾸고 저장하세요.', "If the student hasn't paid yet, no classes exist to cancel — just change the Start Date below and save.")}</p>
       <form class="modal-form" id="sched-form">
         <div class="field full">
           <label>${L('확정 수업 요일', 'Confirmed class days')}</label>
@@ -11929,16 +12279,37 @@
           <label>${L('확정 시작 시간 (KST)', 'Confirmed start time (KST)')}</label>
           <select data-sched-time>${rptTimeOptions(curTime)}</select>
         </div>
-        <div class="modal-foot" style="margin-top:6px">
+        <div class="field">
+          <label for="sched-start">${L('첫 수업 시작일 (KST)', 'First class start date (KST)')}</label>
+          <input type="date" id="sched-start" class="lt-date-input" value="${esc(curStart)}" />
+          <span class="hint">${L('비워 두면 학생 화면은 확정 요일 기준 가장 가까운 수업일을 자동으로 고릅니다.', 'Leave blank and the student page picks the nearest class day automatically.')}</span>
+        </div>
+        <div class="field full">
+          <label class="check-line"${paid ? ' style="opacity:.65"' : ''}>
+            <input type="checkbox" id="sched-notify" ${paid ? 'disabled' : 'checked'} />
+            <span><b>${L('변경·결제 안내 이메일 발송 (미결제 학생 전용)', 'Send the change & payment notice email (unpaid students only)')}</b>
+            <span class="hint">${paid
+              ? L('이미 결제·등록을 마친 학생이라 보내지 않습니다.', 'This student has already paid and enrolled — the email is not sent.')
+              : L('저장하면 학생 이메일로 바뀐 요일·시간·시작일과 금액 안내(마지막 주면 ① 합산·② 다음 달 시작 선택 포함)를 보냅니다.', 'On save, the student is emailed the new days, time, start date and amount (including the ① bundle vs ② next-month start choices for a last-week start).')}</span></span>
+          </label>
+        </div>
+        <div class="modal-foot" style="margin-top:6px;flex-wrap:wrap">
+          <button type="button" class="btn btn-soft" id="sched-copy">📋 ${L('카톡·문자용 안내 문구 복사', 'Copy KakaoTalk/SMS notice')}</button>
           <button type="button" class="btn btn-line" data-close>${L('취소', 'Cancel')}</button>
           <button type="submit" class="btn btn-primary">💾 ${L('일정 저장', 'Save schedule')}</button>
         </div>
       </form>`, { center: true });
     $$('[data-sched-day]', root).forEach(b => b.addEventListener('click', () => b.classList.toggle('on')));
+    const copyBtn = $('#sched-copy', root);
+    if (copyBtn) copyBtn.addEventListener('click', async () => {
+      const f = readForm();
+      const txt = schedCopyText(lt, f.days, f.time, f.startDate);
+      const ok = await copyText(txt);
+      toast(ok ? L('카톡·문자용 안내 문구를 복사했습니다. 그대로 붙여 넣어 보내 주세요.', 'The KakaoTalk/SMS notice was copied — paste it as it is.') : txt, ok ? 'ok' : 'err');
+    });
     $('#sched-form', root).addEventListener('submit', async ev => {
       ev.preventDefault();
-      const days = $$('[data-sched-day]', root).filter(b => b.classList.contains('on')).map(b => Number(b.dataset.schedDay));
-      const time = String(($('[data-sched-time]', root) || {}).value || '');
+      const f = readForm(), days = f.days, time = f.time, startDate = f.startDate;
       if (!days.length || !/^\d{2}:\d{2}$/.test(time)) { toast(L('요일과 시간을 함께 골라 주세요.', 'Please choose the days and the time.'), 'err'); return; }
       if (!liveOn()) { toast(L('실시간 서버에 연결되지 않았습니다.', 'The live server is unreachable.'), 'err'); return; }
       const btn = $('#sched-form button[type=submit]', root);
@@ -11946,18 +12317,32 @@
       const cred = mode === 'admin'
         ? { adminPin: String(adminPinNow()) }
         : { login: liveCache.cred.login, pin: liveCache.cred.pin };
+      const notifyEl = $('#sched-notify', root);
+      const notify = !!(notifyEl && notifyEl.checked && !notifyEl.disabled);
+      const payload = Object.assign({ testId: lt.testId, confirmedDays: days, confirmedTime: time, startDate: startDate }, cred);
+      if (notify) {
+        const mp = schedMailParts(lt, days, time, startDate);
+        payload.notify = true; payload.mailSubject = mp.subject; payload.mailHtml = mp.html;
+      }
       try {
-        const res = await liveCall('updateConfirmedSchedule', Object.assign({ testId: lt.testId, confirmedDays: days, confirmedTime: time }, cred), { timeout: 30000 });
+        const res = await liveCall('updateConfirmedSchedule', payload, { timeout: 30000 });
         if (res && res.ok) {
-          toast(L(`확정 일정을 ${res.message || ''}(으)로 바꿨습니다. 결과지 메일은 다시 보내지 않았습니다.`, `Schedule updated to ${res.message || ''}. No result email was sent again.`), 'ok');
+          const mail = res.mail || null;
+          const mailMsg = !notify ? '' : (mail && mail.sent
+            ? L(' 변경 안내 메일도 보냈습니다.', ' The change notice email was sent too.')
+            : (mail && mail.reason === 'no_email' ? L(' (학생 이메일이 없어 메일은 보내지 않았습니다.)', ' (No student email on file — the email was not sent.)')
+              : (mail && mail.reason === 'paid' ? L(' (이미 결제된 학생이라 메일은 보내지 않았습니다.)', ' (Already paid — the email was not sent.)')
+                : L(' (메일을 보내지 못했습니다.)', ' (The email could not be sent.)'))));
+          toast(L(`확정 일정을 ${res.message || ''}(으)로 바꿨습니다.`, `Schedule updated to ${res.message || ''}.`) + mailMsg, 'ok');
           closeModal();
           if (after) await after(res);
         } else {
           const er = String((res && res.error) || '');
           const msg = er === 'schedule_required' ? L('요일과 시간을 함께 골라 주세요.', 'Please choose the days and the time.')
-            : er === 'not_your_test' ? L('내게 배정된 레벨테스트가 아닙니다.', 'This level test is not assigned to you.')
-              : er === 'not_found' ? L('레벨테스트 신청을 찾지 못했습니다.', 'Could not find that level test.')
-                : ((res && res.message) || er || L('일정을 바꾸지 못했습니다.', 'Could not update the schedule.'));
+            : er === 'bad_start_date' ? L('첫 수업 시작일 날짜를 확인해 주세요.', 'Please check the first class start date.')
+              : er === 'not_your_test' ? L('내게 배정된 레벨테스트가 아닙니다.', 'This level test is not assigned to you.')
+                : er === 'not_found' ? L('레벨테스트 신청을 찾지 못했습니다.', 'Could not find that level test.')
+                  : ((res && res.message) || er || L('일정을 바꾸지 못했습니다.', 'Could not update the schedule.'));
           toast(msg, 'err');
           if (btn) btn.disabled = false;
         }
@@ -12293,7 +12678,7 @@
                 <span class="sub">✉️ ${esc(l.email || L('없음', 'none'))}</span>
                 ${l.email ? `<button type="button" class="btn btn-line btn-sm" data-copy-text="${esc(l.email)}">📋</button>` : ''}
                 <span class="sub" style="display:block">${esc(l.program || '')}${l.reportSentAt ? ' · 📄 ' + L('결과지 전송', 'result sent') : ''}</span>
-                ${((l.prefDays || []).length || l.prefTime || l.prefStart || (l.confirmedDays || []).length || l.confirmedTime) ? `<span class="sub" style="display:block;color:#41506b">${[((l.prefDays || []).length || l.prefTime) ? `${L('희망 정규 수업', 'Wanted regular')} <b>${esc(regularWhen(l.prefDays, l.prefTime))}</b>` : '', l.prefStart ? `${L('희망 수업 시작일', 'start')} <b>${fmtDate(l.prefStart)}</b>` : '', ((l.confirmedDays || []).length || l.confirmedTime) ? `✅ ${L('확정 희망 시간', 'confirmed')} <b>${esc(regularWhen(l.confirmedDays, l.confirmedTime))}</b>` : ''].filter(Boolean).join(' · ')}</span>` : ''}</div>
+                ${((l.prefDays || []).length || l.prefTime || l.prefStart || (l.confirmedDays || []).length || l.confirmedTime || l.confirmedStartDate) ? `<span class="sub" style="display:block;color:#41506b">${[((l.prefDays || []).length || l.prefTime) ? `${L('희망 정규 수업', 'Wanted regular')} <b>${esc(regularWhen(l.prefDays, l.prefTime))}</b>` : '', l.prefStart ? `${L('희망 수업 시작일', 'start')} <b>${fmtDate(l.prefStart)}</b>` : '', ((l.confirmedDays || []).length || l.confirmedTime) ? `✅ ${L('확정 희망 시간', 'confirmed')} <b>${esc(regularWhen(l.confirmedDays, l.confirmedTime))}</b>` : '', l.confirmedStartDate ? `${L('확정 시작일', 'start')} <b>${fmtDate(l.confirmedStartDate)}</b>` : ''].filter(Boolean).join(' · ')}</span>` : ''}</div>
               <div>${l.status === 'merged'
                   ? `<span class="badge badge-gray">${L('정리됨 · 중복', 'Cleaned up · duplicate')}</span>`
                   : (l.status === 'cancelled'
@@ -12951,7 +13336,9 @@
     /* ?coupon=당근1000 — 쿠폰 페이지의 ‘당근1000 적용하고 무료 레벨테스트 신청’으로 들어오면
        레벨테스트 신청서를 바로 열고 쿠폰 코드를 채워 둡니다. */
     const couponQ = couponCanon(q.get('coupon') || '');
+    const cpQ = couponCanon(q.get('cp') || '');
     if (couponQ) presetCouponCode = couponQ;
+    if (cpQ) { urlCouponCode = cpQ; if (!presetCouponCode) presetCouponCode = cpQ; }
     const wantLevelTest = modal === 'leveltest' || modal === 'level-test' || String(q.get('leveltest') || '') === '1' || !!couponQ;
     if (!wantLevelTest) return;
     /* 초대 링크(?invite=…#/teacher)처럼 다른 화면을 여는 값과 겹치면 그쪽을 먼저 둡니다. */

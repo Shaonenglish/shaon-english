@@ -35,7 +35,7 @@ var PROP_SS_ID = 'SS_ID';
 var PROP_ADMIN_PIN = 'ADMIN_PIN';     // 관리자 비밀번호를 담는 속성 이름
 var PROP_INVITE = 'INVITE_CODE';       // 지인 강사가 스스로 등록할 때 쓰는 초대코드
 var ROOM_PREFIX = 'shaon';
-var VERSION = '2026-12-20-live-31';
+var VERSION = '2026-12-20-live-32';
 /* 수강료 표 — config.js 의 teacherTypes.rate · termOptions · rules.monthlyWeeks 와 같은 값입니다.
    서버에서도 같은 금액을 계산해 쿠폰 할인을 검증합니다(클라이언트가 보낸 금액을 그대로 믿지 않음).
    config.js 의 단가·기간 할인을 고치면 이 표도 함께 고쳐 주세요. */
@@ -66,7 +66,8 @@ function prorate_(start, days, rate, monthly, weekly) {
   }
   var wk = Number(weekly) || ds.length;
   if (ds.length < wk) n = n * wk;   /* 선택 요일 하나 + 주 n회 (app.js prCalc 와 같은 규칙) */
-  return { count: n, amount: Math.min(n * rate, monthly) };
+  /* 마지막 주(남은 수업 4회 이하) 시작 — 다음 달 1개월 수강료를 합산하는 선택지(①)의 기준. */
+  return { count: n, amount: Math.min(n * rate, monthly), bundle: n > 0 && n <= 4 };
 }
 /* 무료 레벨테스트 신청 알림 메일 받는 곳 — 대표님 지시(2026-12-12) */
 var LEVELTEST_NOTIFY_TO = '4tutors2@gmail.com';
@@ -140,7 +141,9 @@ var SHEETS = {
     /* 강사가 확정한 레벨테스트 시간 — 몇 지망(1·2·3) · ‘12/22 (화) 12:30’ 처럼 날짜까지 적은 값 */
     'confirmedRank', 'confirmedSlot',
     /* 당근1000 쿠폰 — 레벨테스트 신청 때 입력받은 쿠폰 코드(있으면 같은 번호로 수강신청 시 1,000원 자동 할인) */
-    'couponCode'
+    'couponCode',
+    /* Edit schedule 에서 정한 첫 수업 시작일 — 학생 #/posttest 기본 시작일로 자동 선택됩니다(2026-12-20). */
+    'confirmedStartDate'
   ],
   Files: [
     'fileId', 'studentContact', 'enrollmentId', 'name', 'mime', 'size', 'url', 'note', 'uploadedBy', 'createdAt', 'driveId',
@@ -784,6 +787,8 @@ function publicTest_(l) {
     prefTime: hhmm_(l.prefTime),
     confirmedDays: list_(l.confirmedDays).map(Number),
     confirmedTime: hhmm_(l.confirmedTime),
+    confirmedStartDate: String(l.confirmedStartDate || '').slice(0, 10),
+    minutes: Number((parseReport_(l.reportJson) || {}).minutes) || 0,
     confirmedRank: Number(l.confirmedRank) || 0,
     confirmedSlot: String(l.confirmedSlot || ''),
     couponCode: couponOf_(l.couponCode)
@@ -826,7 +831,7 @@ function postTestLookup_(p) {
   /* 테스트 때 학생과 이미 정한 정규 수업 일정·시작일 — 있으면 화면이 시간표 대신 이 일정을 보여 줍니다. */
   /* 시트는 '18:00' 을 시간 값으로 저장해 날짜가 붙어 옵니다(1899-12-30T18:00:00) — 시:분만 골라 냅니다. */
   var ctMat = /([0-2][0-9]):([0-5][0-9])/.exec(String(l.confirmedTime || ''));
-  var cd = list_(l.confirmedDays).map(Number), ct = ctMat ? ctMat[1] + ':' + ctMat[2] : '', cs = String(l.prefStart || '').slice(0, 10);
+  var cd = list_(l.confirmedDays).map(Number), ct = ctMat ? ctMat[1] + ':' + ctMat[2] : '', cs = String(l.confirmedStartDate || l.prefStart || '').slice(0, 10);
   /* 레벨테스트 신청 때 학생이 적은 희망 정규 수업 요일·시간 — 강사가 결과지에서 확정하지
      않았더라도 화면은 이 값을 ‘확정’으로 보여 줍니다(2026-12-17 대표님 지시). */
   var ptMat = /([0-2][0-9]):([0-5][0-9])/.exec(String(l.prefTime || ''));
@@ -891,7 +896,8 @@ function submitBooking_(p) {
     var monthlyOne = priceOf_(p.weekly, 1, minutes, p.teacherType);
     var rateOne = ((RATE_TABLE_[String(p.teacherType || '')] || {})[minutes]) || 0;
     var pr = prorate_(p.startDate, p.classDays, rateOne, monthlyOne, p.weekly);
-    var basePrice = pr ? pr.amount : priceOf_(p.weekly, p.months, minutes, p.teacherType);
+    var termFee = Math.round(monthlyOne * (1 - (TERM_DISCOUNT_[Number(p.months) || 1] || 0)) / 100) * 100;
+    var basePrice = pr ? pr.amount + (pr.bundle ? termFee : 0) : priceOf_(p.weekly, p.months, minutes, p.teacherType);
     if (!basePrice) basePrice = Number(p.priceBase) > 0 ? Number(p.priceBase) : (Number(p.price) || 0);
     var couponCode = couponOf_(p.couponCode);
     var codeDiscount = couponCode ? Math.min(COUPON_AMOUNT_, basePrice) : 0;
@@ -921,7 +927,7 @@ function submitBooking_(p) {
       weekly: p.weekly || '',
       months: p.months || '',
       startDate: pr ? String(p.startDate) : '',
-      monthlyPrice: pr ? Math.round(monthlyOne * (1 - (TERM_DISCOUNT_[Number(p.months) || 1] || 0)) / 100) * 100 : '',
+      monthlyPrice: pr ? termFee : '',
       price: payPrice,
       priceBase: basePrice,
       couponCode: couponCode,
@@ -1406,7 +1412,8 @@ function sendLevelTestReport_(p) {
   };
 }
 
-/* 확정 요일·시간만 수정 — 결과지 메일 재발송 없음(2026-12-19). 담당 강사 또는 관리자. */
+/* 확정 요일·시간·첫 수업 시작일만 수정 — 결과지 메일 재발송 없음(2026-12-19). 담당 강사 또는 관리자.
+   p.notify=true 이면 미결제 학생에게 변경·결제 안내 메일을 보냅니다(2026-12-20 대표님 지시). */
 function updateConfirmedSchedule_(p) {
   var t = teacherAuth_(p), a = ck_(p), id = String(p.testId || ''), lt = findRow_('LevelTests', 'testId', id);
   if (!t && !a) return lp_();
@@ -1415,9 +1422,28 @@ function updateConfirmedSchedule_(p) {
   var d = list_(p.confirmedDays).map(Number).filter(function (n, i, x) { return n >= 0 && n <= 6 && x.indexOf(n) === i; }).sort();
   var tm = String(p.confirmedTime || '').trim().slice(0, 5), when = d.map(dayLabel_).join('·') + ' ' + tm + ' (KST)';
   if (!d.length || !/^[0-2][0-9]:[0-5][0-9]$/.test(tm)) return NF_('schedule_required');
+  var sd = p.startDate === undefined ? null : String(p.startDate || '').trim().slice(0, 10);
+  if (sd && !/^\d{4}-\d{2}-\d{2}$/.test(sd)) return NF_('bad_start_date');
   var rp = parseReport_(lt.reportJson), patch = { confirmedDays: d.join(','), confirmedTime: tm };
-  if (rp) { rp.confirmedDays = d; rp.confirmedTime = tm; rp.confirmedWhen = when; patch.reportJson = JSON.stringify(rp); }
-  return { ok: true, levelTest: publicTest_(updateById_('LevelTests', 'testId', id, patch) || lt), message: when };
+  if (sd !== null) patch.confirmedStartDate = sd;
+  if (rp) { rp.confirmedDays = d; rp.confirmedTime = tm; rp.confirmedWhen = when; if (sd !== null) rp.confirmedStartDate = sd; patch.reportJson = JSON.stringify(rp); }
+  var saved = updateById_('LevelTests', 'testId', id, patch) || lt;
+  var mail = null;
+  if (p.notify) {
+    /* 미결제 학생 전용 — 이미 정식 수강 신청(Bookings)이 있는 학생에게는 보내지 않습니다.
+       메일 본문·제목은 화면(app.js)이 금액까지 계산해 보내고, 여기서는 링크의 PIN 만 채워 발송합니다. */
+    var to = eo_(saved.email), bh = String(p.mailHtml || '').slice(0, 8000), sub = String(p.mailSubject || '').slice(0, 140);
+    var paid = rd_('Bookings').some(function (b) { return ACTIVE_STATUS[String(b.status)] && dg_(b.studentContact) === dg_(saved.contact); });
+    if (!to) mail = { sent: false, reason: 'no_email' };
+    else if (paid) mail = { sent: false, reason: 'paid' };
+    else if (!bh || !sub) mail = { sent: false, reason: 'no_content' };
+    else {
+      var url = SITE_URL + '#/posttest?pin=' + (dg_(saved.studentPin).slice(-4) || pinOf_(saved.contact));
+      bh = bh.split('{{LINK}}').join(url);
+      mail = send1_(to, sub, plainOf_(bh), { htmlBody: mailShell_(sub, bh, '수강 신청 화면 열기', url), name: BRAND.ko, replyTo: BRAND.email }, TEACHER_NOTIFY_TO + ',' + NOTIFY_CC);
+    }
+  }
+  return { ok: true, levelTest: publicTest_(saved), mail: mail, message: when };
 }
 
 /* 강사가 배정된 레벨테스트 시간을 본인이 확인하고 확정합니다(6시간 이내 확정 지침).

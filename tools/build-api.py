@@ -19,6 +19,12 @@
   · esprima 가 없으면 예전 방식(주석·들여쓰기만 제거)으로 빌드하고 경고합니다.
     `pip install esprima` 를 하면 공백 압축까지 됩니다.
 
+2026-12-20: 99.9KB → 98KB 대. 줄바꿈·세미콜론까지 줄이는 squeeze_lines 단계를 더했습니다.
+  · 줄 끝이 ; 이고 다음 줄이 문장 시작(식별자·키워드)이면 줄바꿈을 지우고(;var …),
+    다음 줄이 } 이면 ; 와 줄바꿈을 함께 지웁니다(;}).
+  · 줄 끝이 } 이고 다음 줄이 문장 시작이면 줄바꿈을 지웁니다(}function …).
+  · 세미콜론(;) 토큰은 비교에서 빼고 토큰 목록이 같은지 확인하며, esprima 로 파싱해 문법도 확인합니다.
+
 사용법:  python3 tools/build-api.py
   · 소스는 api.src.js 입니다. api.js 는 손으로 고치지 마세요(다음 빌드에서 덮어씁니다).
 """
@@ -126,6 +132,39 @@ def tighten_lines(text: str) -> str:
     return "".join(out)
 
 
+def _safe_stmt_start(b: str) -> bool:
+    """다음 줄이 새 문장을 시작하는 글자인지 — 식별자·키워드·닫는 중괄호만.
+    (`in`·`instanceof` 는 앞 식을 이어 갈 수 있어 뺍니다. ( [ + - / . 등은 당연히 뺍니다.)"""
+    if re.match(r"^(?:in|instanceof)\b", b):
+        return False
+    return bool(re.match(r"^(?:var|function|if|for|while|return|try|switch|throw|else|do|break|continue|const|let|typeof|[A-Za-z_$]|\})", b))
+
+
+def squeeze_lines(text: str) -> str:
+    """줄바꿈·세미콜론을 더 줄입니다 (2026-12-20 · 토큰 목록과 파싱으로 안전 확인).
+    · 줄 끝 ; + 다음 줄이 문장 시작 → 줄바꿈만 지웁니다. (; 유지 → ASI 그대로)
+    · 줄 끝 ; + 다음 줄이 } → ; 와 줄바꿈을 함께 지웁니다.
+    · 줄 끝 } + 다음 줄이 문장 시작 → 줄바꿈만 지웁니다.
+    """
+    lines = text.split("\n")
+    out = [lines[0]]
+    for nxt in lines[1:]:
+        b = nxt.lstrip()
+        prev = out[-1].rstrip()
+        if b == "":
+            out.append(nxt)
+            continue
+        if prev.endswith(";") and b.startswith("}"):
+            out[-1] = prev[:-1] + b
+        elif prev.endswith(";") and _safe_stmt_start(b):
+            out[-1] = prev + b
+        elif prev.endswith("}") and _safe_stmt_start(b):
+            out[-1] = prev + b
+        else:
+            out.append(nxt)
+    return "\n".join(out)
+
+
 def build(src_text: str) -> str:
     body = strip_comments(src_text)
     try:
@@ -133,14 +172,19 @@ def build(src_text: str) -> str:
     except ImportError:
         print("경고: esprima 가 없어 공백 압축을 건너뜁니다(pip install esprima).")
     body = tighten_lines(body)
-    # 붙이기 단계가 코드를 바꾸지 않았는지 토큰 목록으로 확인합니다(주석은 빼고).
     try:
         import esprima
-        def code_tokens(t): return [(x.type, x.value) for x in t if not x.type.endswith("Comment")]
+        squeezed = squeeze_lines(body)
+        # 줄 정리 단계가 코드를 바꾸지 않았는지 확인합니다. 세미콜론(;)은 토큰 비교에서 뺍니다.
+        def code_tokens(t):
+            return [(x.type, x.value) for x in t
+                    if not x.type.endswith("Comment") and not (x.type == "Punctuator" and x.value == ";")]
         before = code_tokens(esprima.tokenize(strip_comments(src_text), {"comment": True}))
-        after = code_tokens(esprima.tokenize(body, {"comment": True}))
+        after = code_tokens(esprima.tokenize(squeezed, {"comment": True}))
         if before != after:
-            raise SystemExit("FAIL: 줄 붙이기가 토큰을 바꿨습니다 — 빌드를 멈춥니다.")
+            raise SystemExit("FAIL: 줄 정리가 토큰을 바꿨습니다 — 빌드를 멈춥니다.")
+        esprima.parseScript("var __API=(" + squeezed + ");")   # 문법(ASI 경계 포함) 확인
+        body = squeezed
     except ImportError:
         pass
     return BANNER + body

@@ -2343,3 +2343,46 @@ button.bt-more:hover{text-decoration:underline}
   .opt-row-weekly .opt span{font-size:11.5px}
   .opt-row-weekly .opt .opt-sub{font-size:10.5px}
 }
+
+/* 마지막 주(4회 이하) 시작 — 결제 방법 2지선다 + 합산 내역 (2026-12-20) */
+.pr-choice{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0 0}
+.pr-opt{position:relative;display:flex;flex-direction:column;gap:5px;text-align:left;background:#fff;border:1.5px solid #d6e8f5;border-radius:12px;padding:12px 13px;cursor:pointer;font:inherit;color:var(--ink2);line-height:1.55;transition:border-color .15s,box-shadow .15s,background .15s}
+.pr-opt:hover{border-color:#8fc4e8;background:#f7fbff}
+.pr-opt.on{border-color:#0f8a6e;background:#f0fdf8;box-shadow:0 0 0 2px rgba(15,138,110,.14)}
+.pr-opt strong{font-size:14px;color:#0f2547;font-weight:900;line-height:1.45;padding-right:4px}
+.pr-opt>span{font-size:13px;color:#3c4a63}
+.pr-opt b{color:#0a7a67;font-weight:900}
+.pr-opt .pr-opt-sub{font-size:12px;color:#5b6b86;line-height:1.5}
+.pr-opt-badge{position:absolute;top:-9px;right:10px;background:#ff5a3c;color:#fff;font-size:11px;font-weight:900;padding:2px 8px;border-radius:999px;letter-spacing:.02em}
+@media (max-width:640px){.pr-choice{grid-template-columns:1fr}}
+.pr-bundle{margin:8px 0 0;padding:10px 12px;border-radius:10px;background:#fff;border:1px solid #d6f0e8;font-size:13.5px;color:#23405c;line-height:1.75}
+.pr-bundle-row{display:block}
+.pr-bundle-row b{color:#0a7a67;font-weight:900}
+.pr-bundle-row em{font-style:normal;font-size:12px;color:#0a7a67;font-weight:700}
+.pr-bundle-row.total{margin-top:4px;padding-top:6px;border-top:1px dashed #bfe3d8;font-size:15px;font-weight:900;color:#0f2547}
+.pr-bundle-row.total b{font-size:17px;color:#0a7a67}
+.pr-bundle-row.next{font-size:12.5px;color:#5b6b86}
+.pr-next-pay{margin:8px 0 0;font-size:12.5px;color:#5b6b86;font-weight:700}
+
+/* 📌 필독사항 — 학생방·강사방 (2026-12-20) */
+.must-read{border:2px solid #f3c34f;background:linear-gradient(180deg,#fffaf0,#ffffff);box-shadow:0 4px 14px rgba(180,120,0,.08)}
+.must-read-head{display:flex;flex-direction:column;gap:6px}
+.must-read-badge{display:inline-flex;align-self:flex-start;align-items:center;gap:4px;background:#b4371f;color:#fff;font-size:12px;font-weight:900;letter-spacing:.02em;padding:3px 10px;border-radius:999px}
+.must-read h2{font-size:17px;line-height:1.4;color:#0f2547;margin:0;letter-spacing:-.01em}
+.must-read-lead{margin:10px 0 0;font-size:14px;line-height:1.75;color:#1c2740}
+.must-read-lead b,.must-read-pay b{color:#b4371f}
+.must-read-pay{margin:8px 0 0;font-size:13px;line-height:1.7;color:#23405c;background:#f1f8ff;border:1px solid #cfe4f7;border-radius:9px;padding:8px 10px}
+.must-read-fig{margin:12px 0 0}
+.must-read-fig a{display:block;border:1px solid #eadfc4;border-radius:12px;overflow:hidden;background:#fff}
+.must-read-fig img{display:block;width:100%;height:auto}
+.must-read-fig figcaption{margin-top:6px;font-size:12px;color:#7a6a45;text-align:center}
+.tp-body .must-read{margin-bottom:14px}
+.sched-tip{margin:8px 0 12px;padding:9px 12px;border-radius:10px;background:#fff8ea;border:1px solid #f3d79a;font-size:13px;line-height:1.6;color:#7a5410;font-weight:700}
+.must-read-tip{margin:8px 0 0;font-size:12.5px;line-height:1.65;color:#41506b;background:#f6f8fc;border-radius:9px;padding:8px 10px}
+.must-read-tip b{color:#0f2547}
+/* 할인 쿠폰 선택 옵션 — 쿠폰 없음 / 당근1000 (2026-12-20) */
+.cp-choice{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:6px 0 4px}
+.cp-opt{border:1.5px solid #d6e0ee;background:#fff;border-radius:10px;padding:10px 8px;font:inherit;font-size:13px;font-weight:800;color:#41506b;cursor:pointer;text-align:center;line-height:1.35;transition:border-color .15s,background .15s}
+.cp-opt:hover{border-color:#8fc4e8;background:#f7fbff}
+.cp-opt.on{border-color:#0f8a6e;background:#f0fdf8;color:#0a7a67;box-shadow:0 0 0 2px rgba(15,138,110,.14)}
+@media (max-width:400px){.cp-opt{font-size:12px;padding:9px 4px}}
