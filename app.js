@@ -1602,56 +1602,6 @@
     /* 마지막 주(남은 수업 4회 이하) 시작 시 결제 방법 — bundle(① 합산·기본) / next(② 다음 달 첫 주 시작) */
     payChoice: 'bundle'
   };
-  /* 당근 쿠폰 — 당근 동네생활에서 받은 코드를 수강 신청 화면에 넣으면 1,000원 할인 (2026-12-14 대표님 지시).
-     코드는 대소문자·띄어쓰기를 무시하고 알아봅니다(DAANGN1000 / 당근1000). 서버(api.src.js)도 같은 코드를 검증합니다. */
-  const COUPON_CODES = ['DAANGN1000', '당근1000'];
-  const COUPON_AMOUNT = 1000;
-  function couponKey(v) { return String(v || '').replace(/\s+/g, '').toUpperCase(); }
-  function isCouponCode(v) { return COUPON_CODES.indexOf(couponKey(v)) >= 0; }
-  /* 정규 표기 — DAANGN1000·당근 1000 등 어느 표기로 넣어도 화면에는 '당근1000'으로 보여 줍니다. */
-  function couponCanon(v) { return isCouponCode(v) ? '당근1000' : ''; }
-  /* 레벨테스트 신청 때 저장한 당근1000 쿠폰 (2026-12-20 대표님 지시).
-     이 브라우저(localStorage)에 전화번호(숫자만 010XXXXXXXX) → { code:'당근1000', discount:1000, savedAt } 로 둡니다.
-     테스트 후 같은 전화번호로 수강신청하면 첫 결제에서 1,000원을 자동으로 할인합니다. */
-  const COUPON_STORE_KEY = 'shaon.coupon.v1';
-  let presetCouponCode = '';   // ?coupon=당근1000 링크로 들어왔을 때 레벨테스트 신청서에 채워 둘 코드
-  let urlCouponCode = '';      // ?cp=당근1000 · ?coupon=… 링크로 들어왔을 때 수강신청·인터뷰후신청에 자동 적용할 코드
-  function couponPhoneKey(v) {
-    let d = String(v || '').replace(/[^0-9]/g, '');
-    if (d.length === 12 && d.indexOf('82') === 0) d = '0' + d.slice(2);   // +82 10-… → 010…
-    if (d.length === 10 && d.indexOf('10') === 0) d = '0' + d;            // 10-… → 010…
-    return d;
-  }
-  function couponStore() {
-    try {
-      const o = JSON.parse(localStorage.getItem(COUPON_STORE_KEY) || '{}');
-      return (o && typeof o === 'object' && !Array.isArray(o)) ? o : {};
-    } catch (e) { return {}; }
-  }
-  function saveCouponForPhone(phone, rawCode) {
-    const key = couponPhoneKey(phone);
-    const code = couponCanon(rawCode);
-    if (!code || key.length < 9) return null;
-    const map = couponStore();
-    const rec = { code, discount: COUPON_AMOUNT, savedAt: new Date().toISOString() };
-    map[key] = rec;
-    try { localStorage.setItem(COUPON_STORE_KEY, JSON.stringify(map)); } catch (e) { /* ignore */ }
-    return rec;
-  }
-  function couponForPhone(phone) {
-    const key = couponPhoneKey(phone);
-    if (key.length < 9) return null;
-    const rec = couponStore()[key];
-    return (rec && couponCanon(rec.code)) ? rec : null;
-  }
-  /* #/posttest 는 휴대폰 뒷자리 4자리만 받습니다 — 이 브라우저에 저장된 번호 중 뒷자리가 하나만 맞으면 그 쿠폰 */
-  function couponForPin(pin) {
-    const p = String(pin || '').replace(/[^0-9]/g, '').slice(-4);
-    if (p.length !== 4) return null;
-    const map = couponStore();
-    const hits = Object.keys(map).filter(k => k.slice(-4) === p && map[k] && couponCanon(map[k].code));
-    return hits.length === 1 ? map[hits[0]] : null;
-  }
   function resetApply() {
     applyState.step = 1;
     applyState.subjectIds = ['conv'];
@@ -1664,11 +1614,6 @@
     applyState.done = false;
     applyState.useCoupon = false;
     applyState.usedCouponId = '';
-    applyState.couponCode = '';
-    applyState.couponInput = '';
-    applyState.couponError = '';
-    applyState.couponSource = '';   // 'test'(인터뷰 조회) | 'auto'(같은 번호로 저장된 쿠폰) | 'manual'(직접 입력)
-    applyState.couponOff = false;   // 사용자가 [해제]를 누르면 같은 번호로 다시 자동 적용하지 않습니다
     applyState.fromTest = null;
     applyState.startDate = '';
     applyState.startAuto = true;
@@ -1761,110 +1706,18 @@
     if (!applyState.useCoupon) return 0;
     return applyCoupons().reduce((n, c) => n + Number(c.amount || 0), 0);
   }
-  /* 쿠폰 코드(당근1000 · 1,000원) 할인 — 코드를 적용했을 때 한 번만, 수강료를 넘지 않게(0원 미만 방지) */
-  function applyCodeDiscount() {
-    return applyState.couponCode ? Math.min(COUPON_AMOUNT, applyBasePrice()) : 0;
-  }
-  function applyCouponIsAuto() { return applyState.couponSource === 'auto' || applyState.couponSource === 'test'; }
   function applyDiscount() {
-    return Math.min(applyBasePrice(), applyOwnDiscount() + applyCodeDiscount());
+    return Math.min(applyBasePrice(), applyOwnDiscount());
   }
   function applyTotal() {
     return Math.max(0, applyBasePrice() - applyDiscount());
   }
-  /* 쿠폰 코드 입력 칸 — 적용 전에는 입력 상자와 [적용], 적용 뒤에는 [해제]를 보여 줍니다.
-     · suffix '' : 요약 상자(데스크톱) / '-m' : 휴대폰용 3단계 입금 안내(요약 상자가 숨는 화면) */
-  function couponBoxHTML(suffix) {
-    const sfx = suffix || '';
-    const applied = applyState.couponCode;
-    const msg = applyState.couponError
-      ? `<p class="coupon-msg err">${esc(applyState.couponError)}</p>`
-      : applied
-        ? `<p class="coupon-msg ok">✓ ${applyCouponIsAuto()
-            ? L(`당근1000 쿠폰이 적용되었습니다 — ${won(COUPON_AMOUNT)} 할인 (레벨테스트 때 같은 전화번호로 저장된 쿠폰)`, `Daangn1000 coupon applied — ${won(COUPON_AMOUNT)} off (saved with this phone number at your level test)`)
-            : L(`당근1000 쿠폰이 적용되었습니다 — ${won(COUPON_AMOUNT)} 할인`, `Daangn1000 coupon applied — ${won(COUPON_AMOUNT)} off`)}</p>`
-        : `<p class="coupon-msg">${L('당근에서 받은 쿠폰 코드(당근1000)를 넣으면 첫 결제에서 1,000원이 할인됩니다.', 'Enter the coupon code you got on Daangn (당근1000) — ₩1,000 off your first payment.')}</p>`;
-    return `<div class="coupon-code-box">
-      <label>🎟️ ${L('할인 쿠폰 선택 (선택)', 'Discount coupon (optional)')}</label>
-      <div class="cp-choice" role="radiogroup" aria-label="${L('할인 쿠폰 선택', 'Choose a discount coupon')}">
-        <button type="button" class="cp-opt${!applied ? ' on' : ''}" data-coupon-pick="none" role="radio" aria-checked="${!applied}">${L('쿠폰 없음', 'No coupon')}</button>
-        <button type="button" class="cp-opt${applied === '당근1000' ? ' on' : ''}" data-coupon-pick="당근1000" role="radio" aria-checked="${applied === '당근1000'}">${L('당근1000 (-1,000원)', 'Daangn1000 (-₩1,000)')}</button>
-      </div>
-      <label for="f-coupon-code${sfx}" style="margin-top:8px">${L('다른 할인 코드 직접 입력', 'Or enter another coupon code')}</label>
-      <div class="coupon-code-row">
-        <input id="f-coupon-code${sfx}" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="${L('예) 당근1000', 'e.g. DAANGN1000')}" value="${esc(applied || applyState.couponInput || '')}" />
-        ${applied
-          ? `<button type="button" class="btn btn-line btn-sm" id="coupon-clear${sfx}">${L('해제', 'Remove')}</button>`
-          : `<button type="button" class="btn btn-primary btn-sm" id="coupon-apply${sfx}">${L('적용', 'Apply')}</button>`}
-      </div>
-      ${msg}
-    </div>`;
-  }
-  /* 쿠폰 적용·해제 뒤 화면을 다시 그립니다 — 1·2단계에서 입력 중이던 값을 잃지 않게 먼저 담아 둡니다. */
+  /* 보유 쿠폰 체크박스를 바꾸면 화면을 다시 그립니다 — 1·2단계에서 입력 중이던 값을 잃지 않게 먼저 담아 둡니다. */
   function afterCouponChange() {
     const custom = $('#f-subject-custom');
     if (custom) applyState.subjectCustom = custom.value.trim();
     if (applyState.step === 2) collectStudent();
     renderApply();
-  }
-  function submitCouponCode(suffix) {
-    const el = $('#f-coupon-code' + (suffix || ''));
-    const raw = el ? el.value : '';
-    applyState.couponInput = raw;
-    if (!couponKey(raw)) {
-      applyState.couponCode = '';
-      applyState.couponError = L('쿠폰 코드를 입력해 주세요.', 'Please enter a coupon code.');
-      afterCouponChange();
-      return;
-    }
-    if (!isCouponCode(raw)) {
-      applyState.couponCode = '';
-      applyState.couponError = L('확인되지 않은 쿠폰 코드입니다. 당근에서 받으신 코드를 다시 확인해 주세요.', 'That coupon code is not valid — please check the code you got on Daangn.');
-      afterCouponChange();
-      return;
-    }
-    applyState.couponCode = couponCanon(raw);
-    applyState.couponSource = 'manual';
-    applyState.couponOff = false;
-    applyState.couponInput = '';
-    applyState.couponError = '';
-    afterCouponChange();
-    toast(L(`${won(COUPON_AMOUNT)} 쿠폰이 적용되었습니다.`, `${won(COUPON_AMOUNT)} coupon applied.`), 'ok');
-  }
-  /* 할인 쿠폰 선택 옵션(쿠폰 없음 / 당근1000) — 누르면 바로 적용·해제하고 다시 그립니다(2026-12-20 대표님 지시). */
-  function wireCouponPicks() {
-    $$('#view-apply [data-coupon-pick]').forEach(b => b.addEventListener('click', () => {
-      const pick = String(b.dataset.couponPick || '');
-      applyState.couponError = '';
-      applyState.couponInput = '';
-      if (pick === 'none') {
-        applyState.couponCode = ''; applyState.couponSource = ''; applyState.couponOff = true;
-      } else {
-        applyState.couponCode = couponCanon(pick); applyState.couponSource = 'manual'; applyState.couponOff = false;
-      }
-      afterCouponChange();
-    }));
-  }
-  function bindCouponBox(suffix) {
-    const sfx = suffix || '';
-    const applyBtn = $('#coupon-apply' + sfx);
-    if (applyBtn) applyBtn.addEventListener('click', () => submitCouponCode(sfx));
-    const clearBtn = $('#coupon-clear' + sfx);
-    if (clearBtn) clearBtn.addEventListener('click', () => {
-      applyState.couponCode = '';
-      applyState.couponInput = '';
-      applyState.couponError = '';
-      applyState.couponSource = '';
-      applyState.couponOff = true;   // 같은 전화번호로 다시 자동 적용하지 않습니다
-      afterCouponChange();
-      toast(L('쿠폰을 해제했습니다.', 'Coupon removed.'));
-    });
-    const input = $('#f-coupon-code' + sfx);
-    if (input) {
-      input.addEventListener('keydown', ev => {
-        if (ev.key === 'Enter') { ev.preventDefault(); submitCouponCode(sfx); }
-      });
-    }
   }
   /* 수강 신청에서 고른 분야 이름들 — 여러 개면 ‘ · ’로 이어 보여 줍니다. */
   function applySubjectText() {
@@ -2708,13 +2561,11 @@
     const types = teacherTypesFor(applyState.subjectIds);
     if (!types.some(t => t.id === applyState.teacherType)) applyState.teacherType = types[0].id;
     const subjectName = applySubjectText();
-    if (!applyState.couponCode && !applyState.couponOff && urlCouponCode) { applyState.couponCode = urlCouponCode; applyState.couponSource = 'url'; }
     const pr = applyProrate();
     const monthlyBase = applyMonthlyBase();
     const nextFee = prMonthly(monthlyBase, applyState.months);
     const basePrice = applyBasePrice();
     const total = applyTotal();
-    const codeDiscount = applyCodeDiscount();
     const ownDiscount = applyOwnDiscount();
     const discount = applyDiscount();
     const credits = creditsFor(applyState.weekly, applyState.months);
@@ -2789,12 +2640,10 @@
                   : L(`총 ${credits}회 (매월 이용)`, `Total ${credits} classes (used monthly)`)}</span></div>
                 <div class="sum-row"><span>${L('희망 시간', 'Preferred times')}</span><span>${prefRows(applyState.prefs).length ? prefRows(applyState.prefs).map(p => (isEn() ? `#${p.rank} ${weekdayLabel(p.weekday)} ${fmtTime(p.time)}` : `${p.rank}순위 ${weekdayLabel(p.weekday)} ${fmtTime(p.time)}`)).join(' · ') : L('2단계에서 입력', 'entered in step 2')}</span></div>
                 ${discount ? `<div class="sum-row"><span>${L(pr ? (pr.canChoose ? '수강료 (이번 결제)' : `수강료 (첫 달 일할 계산 ${pr.count}회)`) : '수강료', pr ? (pr.canChoose ? 'Tuition (due now)' : `Tuition (first month, ${pr.count} classes)`) : 'Tuition')}</span><span>${won(basePrice)}</span></div>` : ''}
-                ${codeDiscount ? `<div class="sum-row coupon-row"><span>🎟️ ${L('당근1000 쿠폰', 'Daangn1000 coupon')}</span><span>-${won(codeDiscount)}</span></div>` : ''}
                 ${ownDiscount ? `<div class="sum-row coupon-row"><span>${L('보유 쿠폰 할인', 'My coupon')}</span><span>-${won(ownDiscount)}</span></div>` : ''}
                 <div class="sum-row total"><span>${discount ? L(pr ? (pr.canChoose ? '최종 결제 예정 금액' : '최종 결제 예정 금액 (첫 달)') : '최종 결제 예정 금액', pr ? (pr.canChoose ? 'Final amount' : 'Final amount (first month)') : 'Final amount') : (pr ? L(pr.canChoose ? '결제 금액' : '결제 금액 (첫 달)', pr.canChoose ? 'Total' : 'Total (first month)') : L('결제 금액', 'Total'))}</span><span>${won(total)}</span></div>
                 ${pr && pr.capped ? `<p class="pr-cap-note">${L(`남은 수업 ${pr.count}회로 계산한 ${won(pr.raw)}이 1개월 수강료(${won(pr.monthly)})를 넘어 1개월 수강료로 계산했습니다.`, `The ${pr.count} classes come to ${won(pr.raw)}, above the one-month fee, so the one-month fee applies.`)}</p>` : ''}
                 <p class="pr-policy-note">${L(`매월 1일 결제·갱신합니다. ${pr ? nextNote : '수업 요일(희망 시간 1순위)을 고르면 첫 달 일할 금액이 계산됩니다.'}`, `Billed and renewed on the 1st of each month. ${pr ? nextNote : 'Pick your first preferred day to see the prorated first month.'}`)}</p>
-                ${couponBoxHTML('')}
                 ${coupons.length ? `<label class="check-line coupon-check"><input type="checkbox" id="apply-coupon" ${applyState.useCoupon ? 'checked' : ''} /><span><b>${L('보유 쿠폰 사용', 'Use my coupon')}</b> — ${coupons.length}${L('장', ' coupon(s)')} · ${won(coupons.reduce((n, c) => n + Number(c.amount || 0), 0))} ${L('할인', 'off')}</span></label>` : ''}
                 <p class="sum-note">${esc(isEn() ? CFG.notes.priceEn : CFG.notes.price)}<br />${esc(isEn() ? CFG.notes.paymentEn : CFG.notes.payment)}</p>
               </div>
@@ -2805,11 +2654,8 @@
 
     renderApplyStep();
     wirePrChoice(applyState, renderApply, '#view-apply');
-    wireCouponPicks();
     const cp = $('#apply-coupon');
     if (cp) cp.addEventListener('change', () => { applyState.useCoupon = cp.checked; afterCouponChange(); });
-    /* 쿠폰 코드 입력·적용·해제 — 화면을 다시 그려도 입력 중인 수강생 정보가 남도록 2단계는 먼저 담습니다. */
-    bindCouponBox('');
   }
 
   function stepPill(n, label) {
@@ -3089,19 +2935,6 @@
         paintPrefAvail(i);
       });
       bindApplyStart();
-      /* 전화번호를 넣고 나면 그 번호로 저장된 당근1000 쿠폰을 바로 찾아 자동 적용합니다. */
-      const phoneEl = $('#f-phone');
-      if (phoneEl) phoneEl.addEventListener('change', () => {
-        const before = applyState.couponCode;
-        collectStudent();
-        if (!before && applyState.couponCode) {
-          const y = window.scrollY;
-          renderApply();
-          window.scrollTo({ top: y, behavior: 'auto' });
-          toast(L('레벨테스트 때 같은 번호로 저장한 당근1000 쿠폰이 자동 적용되었습니다 — 1,000원 할인', 'Your 당근1000 coupon saved with this phone number at the level test is applied — ₩1,000 off'), 'ok');
-        }
-      });
-
       $('#apply-prev2').addEventListener('click', () => { collectStudent(); applyState.step = 1; renderApply(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
       $('#apply-next2').addEventListener('click', () => {
         const ok = collectStudent(true);
@@ -3116,7 +2949,6 @@
       const total = applyTotal();
       const discount = applyDiscount();
       const basePrice = applyBasePrice();
-      const codeDiscount = applyCodeDiscount();
       const ownDiscount = applyOwnDiscount();
       const s = applyState.student;
       const subjectName = applySubjectText();
@@ -3132,7 +2964,6 @@
           'After paying, you can change a class up to one day before it starts: My Classroom → Book a class, check the teacher’s available times and click another day and time.'))}
         <div class="panel panel-pad">
           <h2 style="font-size:17px;margin-bottom:14px">${L('계좌이체로 입금해 주세요', 'Please pay by bank transfer')}</h2>
-          <div class="coupon-mobile-only">${couponBoxHTML('-m')}</div>
           <div class="bank-box">
             <span class="bank-name">${esc(isEn() ? CFG.bank.bankEn : CFG.bank.bank)} · ${L('입금 계좌', 'account')}</span>
             <div class="bank-acct">${esc(CFG.bank.account)} <button type="button" class="copy-btn" id="copy-acct">${L('복사', 'Copy')}</button></div>
@@ -3162,7 +2993,6 @@
               ? `<div class="sum-row"><span>${L('다음 결제일', 'Next payment date')}</span><b>${esc(nextPayDate3)}</b> <span>· ${esc(laterMonths3 ? laterValue3 : L(`매월 ${won(next3.fee)}`, `monthly ${won(next3.fee)}`))}</span></div>`
               : (pr3 ? `<div class="sum-row"><span>${L(`다음 달(${pr3.nextMonth}월) 1일부터`, `From the 1st of ${prMonthText(pr3.nextMonth)}`)}</span><b>${esc(next3.fullMonths ? L(`매월 ${won(next3.fee)} × ${next3.fullMonths}개월 (장기할인 ${next3.pct}%)`, `monthly ${won(next3.fee)} × ${next3.fullMonths} mo (term discount ${next3.pct}%)`) : L(`매월 ${won(next3.fee)}`, `monthly ${won(next3.fee)}`))}</b></div>` : '')}
             ${discount ? `<div class="sum-row"><span>${L(pr3 ? (pr3.canChoose ? '수강료 (이번 결제)' : `수강료 (첫 달 일할 계산 ${pr3.count}회)`) : '수강료', pr3 ? (pr3.canChoose ? 'Tuition (due now)' : `Tuition (first month, ${pr3.count} classes)`) : 'Tuition')}</span><b>${won(basePrice)}</b></div>` : ''}
-            ${codeDiscount ? `<div class="sum-row"><span>🎟️ ${L('당근1000 쿠폰', 'Daangn1000 coupon')}</span><b style="color:var(--mint)">-${won(codeDiscount)}</b></div>` : ''}
             ${ownDiscount ? `<div class="sum-row"><span>${L('보유 쿠폰 할인', 'My coupon')}</span><b style="color:var(--mint)">-${won(ownDiscount)}</b></div>` : ''}
             <div class="sum-row"><span>${pr3 ? L(pr3.canChoose ? '최종 결제 예정 금액' : '최종 결제 예정 금액 (첫 달)', pr3.canChoose ? 'Final amount' : 'Final amount (first month)') : L('최종 결제 예정 금액', 'Final amount')}</span><b style="color:var(--brand-d)">${won(total)}</b></div>
           </div>
@@ -3188,8 +3018,6 @@
         setTimeout(() => { copyBtn.textContent = L('복사', 'Copy'); }, 1800);
       });
       $('#apply-submit').addEventListener('click', submitApplication);
-      /* 휴대폰에서는 요약 상자(데스크톱 aside)가 숨겨지므로 위 입금 안내에 둔 쿠폰 칸을 씁니다. */
-      bindCouponBox('-m');
     }
   }
 
@@ -3198,16 +3026,6 @@
     const s = applyState.student;
     s.name = val('f-name');
     s.phone = val('f-phone');
-    /* 레벨테스트 때 같은 전화번호로 저장한 당근1000 쿠폰이 있으면 자동 적용 (한 번만 · 0원 미만 방지).
-       전화번호를 다른 번호로 바꿔 저장된 쿠폰과 맞지 않으면 자동 적용을 풉니다. */
-    if (applyState.couponSource === 'auto' && applyState.couponCode) {
-      const rec0 = couponForPhone(s.phone);
-      if (!rec0 || couponCanon(rec0.code) !== applyState.couponCode) { applyState.couponCode = ''; applyState.couponSource = ''; }
-    }
-    if (!applyState.couponCode && !applyState.couponOff) {
-      const rec = couponForPhone(s.phone);
-      if (rec) { applyState.couponCode = couponCanon(rec.code); applyState.couponSource = 'auto'; applyState.couponError = ''; }
-    }
     s.email = val('f-email');
     s.age = val('f-age');
     s.payerName = val('f-payer') || s.name;
@@ -3272,11 +3090,8 @@
     const subjectId = subjectIds[0] || 'conv';
     const usableCoupons = applyState.useCoupon ? applyCoupons() : [];
     const couponDiscount = usableCoupons.reduce((n, c) => n + Number(c.amount || 0), 0);
-    /* 쿠폰 코드(당근 1,000원) — 적용된 경우에만 금액과 코드를 함께 남깁니다. */
     const pr = applyProrate();
     const priceBase = applyBasePrice();
-    const couponCode = applyState.couponCode || '';
-    const codeDiscount = couponCode ? Math.min(COUPON_AMOUNT, priceBase) : 0;
     const assignedTeacher = teacherPicker(applyState.teacherType);
     const fullMonths = Math.max(0, applyState.months - 1);
     const bundleExtraMonth = (pr && pr.bundle && applyState.months === 1) ? 1 : 0;
@@ -3299,14 +3114,12 @@
       student: { ...s },
       fixed: null,
       priceBase,
-      totalPrice: Math.max(0, priceBase - couponDiscount - codeDiscount),
+      totalPrice: Math.max(0, priceBase - couponDiscount),
       /* 매월 1일 결제·갱신 + 첫 달 일할 — 시작일·수업 요일·첫 달 금액·월 수강료 */
       startDate: pr ? pr.start : (applyState.startDate || ''),
       classDays: pr ? pr.days : [],
       firstMonth: pr ? { count: pr.count, rate: pr.rate, amount: pr.amount, monthly: pr.monthly, nextMonth: pr.nextMonth, bundle: !!pr.bundle, bundleFee: prBundleFee(pr, applyState.months), nextPayDate: prNextPayDate(pr) } : null,
       monthlyPrice: pr ? prMonthly(pr.monthly, applyState.months).fee : null,
-      couponCode,
-      codeDiscount,
       couponDiscount,
       couponsUsed: usableCoupons.map(c => c.id),
       status: 'pending',
@@ -3320,7 +3133,7 @@
     };
     usableCoupons.forEach(c => { c.usedAt = new Date().toISOString(); c.usedOn = e.code; c.usedAmount = Number(c.amount || 0); });
     state.enrollments.push(e);
-    log(`${s.name} 님 수강 신청 접수 (입금 대기 · ${e.code} · ${subjectName} ${e.minutes}분 · ${e.teacherTypeName})${couponDiscount ? ` · 1,000원 쿠폰 ${usableCoupons.length}장 사용(-${couponDiscount}원)` : ''}${codeDiscount ? ` · ${couponCode} 쿠폰(-${codeDiscount}원)` : ''}`);
+    log(`${s.name} 님 수강 신청 접수 (입금 대기 · ${e.code} · ${subjectName} ${e.minutes}분 · ${e.teacherTypeName})${couponDiscount ? ` · 1,000원 쿠폰 ${usableCoupons.length}장 사용(-${couponDiscount}원)` : ''}`);
     save();
     lastApply = e;
     applyState.done = true;
@@ -3352,8 +3165,7 @@
               ${e.firstMonth && e.firstMonth.bundle ? `<div class="sum-row"><span>${L('다음 결제일', 'Next payment date')}</span><b>${esc(e.firstMonth.nextPayDate || '')} ${L('(매월 1일 갱신)', '(renewed on the 1st)')}</b></div>` : (e.firstMonth && e.monthlyPrice ? `<div class="sum-row"><span>${L('다음 달 1일부터', 'From the 1st of next month')}</span><b>${L(`매월 1일 ${won(e.monthlyPrice)}`, `${won(e.monthlyPrice)} on the 1st`)}</b></div>` : '')}
               <div class="sum-row"><span>${L('강사 유형', 'Teacher')}</span><b>${esc(teacherName(e))}</b></div>
               ${prefRows(e.prefs).map(p => `<div class="sum-row"><span>${L('희망', 'Choice')} ${p.rank}${L('순위', '')}</span><b>${prefLabel(p)}</b></div>`).join('')}
-              ${(e.codeDiscount || e.couponDiscount) ? `<div class="sum-row"><span>${L(e.firstMonth ? (e.firstMonth.bundle ? '수강료 (이번 결제)' : `수강료 (첫 달 일할 계산 ${e.firstMonth.count}회)`) : '수강료', e.firstMonth ? (e.firstMonth.bundle ? 'Tuition (due now)' : `Tuition (first month, ${e.firstMonth.count} classes)`) : 'Tuition')}</span><b>${won(e.priceBase || (e.totalPrice + (e.codeDiscount || 0) + (e.couponDiscount || 0)))}</b></div>` : ''}
-              ${e.codeDiscount ? `<div class="sum-row"><span>🎟️ ${L('당근1000 쿠폰', 'Daangn1000 coupon')}</span><b style="color:var(--mint)">-${won(e.codeDiscount)}</b></div>` : ''}
+              ${e.couponDiscount ? `<div class="sum-row"><span>${L(e.firstMonth ? (e.firstMonth.bundle ? '수강료 (이번 결제)' : `수강료 (첫 달 일할 계산 ${e.firstMonth.count}회)`) : '수강료', e.firstMonth ? (e.firstMonth.bundle ? 'Tuition (due now)' : `Tuition (first month, ${e.firstMonth.count} classes)`) : 'Tuition')}</span><b>${won(e.priceBase || (e.totalPrice + (e.couponDiscount || 0)))}</b></div>` : ''}
               ${e.couponDiscount ? `<div class="sum-row"><span>${L('보유 쿠폰 할인', 'My coupon')}</span><b style="color:var(--mint)">-${won(e.couponDiscount)}</b></div>` : ''}
               <div class="sum-row"><span>${L('최종 결제 예정 금액', 'Final amount')}</span><b style="color:var(--brand-d)">${won(e.totalPrice)}</b></div>
               <div class="sum-row"><span>${L('계좌', 'Account')}</span><b>${esc(isEn() ? CFG.bank.bankEn : CFG.bank.bank)} ${esc(CFG.bank.account)}</b></div>
@@ -3382,8 +3194,6 @@
   const postTest = {
     pin: '', name: '', busy: false, res: null, err: '', minutes: CFG.rules.lessonMinutes,
     pick: { weekday: '', time: '' },
-    /* 레벨테스트 신청 때 받은 당근1000 쿠폰 — 있으면 수강신청으로 넘길 때 첫 결제 1,000원 자동 할인 */
-    couponCode: '',
     /* 첫 수업 시작일 — 비어 있거나 자동이면 확정 요일 기준 가장 가까운 수업일로 제안합니다. */
     startDate: '', startAuto: true,
     /* 마지막 주(남은 수업 4회 이하) 시작 시 결제 방법 — bundle(① 합산·기본) / next(② 다음 달 첫 주 시작) */
@@ -3468,7 +3278,6 @@
     postTest.res = null;
     postTest.err = '';
     postTest.pick = { weekday: '', time: '' };
-    postTest.couponCode = '';
     postTest.startDate = '';
     postTest.startAuto = true;
     postTest.payChoice = 'bundle';
@@ -3485,10 +3294,6 @@
         postTest.res = res;
         /* 테스트 때 정한 일정이 있으면 그 수업 길이(30·50분)로 맞춰 수강료·신청서가 어긋나지 않게 합니다. */
         if (res.minutes) postTest.minutes = Number(res.minutes) === 50 ? 50 : 30;
-        /* 당근1000 쿠폰 — 서버에 저장된 레벨테스트 쿠폰(res.cp) 또는 이 브라우저에 같은 뒷자리로 저장된 쿠폰 */
-        const cpSrv = couponCanon(res.cp || res.couponCode || '');
-        const cpLocal = cpSrv ? '' : (couponForPin(pin) || {}).code || '';
-        postTest.couponCode = cpSrv || couponCanon(cpLocal) || urlCouponCode;
       } else postTest.err = (res && res.error) || 'network';
     } catch (e) {
       postTest.err = 'network';
@@ -3552,12 +3357,6 @@
     applyState.agreedChange = false;
     applyState.done = false;
     applyState.useCoupon = false;
-    /* 레벨테스트 때 받은 당근1000 쿠폰이 있으면 수강신청으로 그대로 넘겨 자동 할인합니다. */
-    applyState.couponCode = postTest.couponCode || '';
-    applyState.couponSource = postTest.couponCode ? 'test' : '';
-    applyState.couponOff = false;
-    applyState.couponInput = '';
-    applyState.couponError = '';
     /* 수강신청 화면에서 ‘인터뷰 결과로 채웠다’는 안내와 담당 선생님 지정에 씁니다. */
     applyState.fromTest = {
       name: r.n || '', teacherId: t ? t.id : '', teacherName: t ? t.n : '', due: r.due || '',
@@ -3688,11 +3487,6 @@
     const wk = CFG.weeklyOptions.indexOf(fxN) >= 0 ? fxN : 2;
     /* 첫 달 일할 계산 — 확정 요일(또는 선택한 요일)이 있을 때만 */
     const prc = found ? ptProrate() : null;
-    /* 당근1000 쿠폰 — 있으면 첫 결제에서 1,000원 할인(한 번만 · 0원 미만 방지). 수강신청 화면에도 그대로 넘어갑니다. */
-    const cpApplied = found && !!postTest.couponCode;
-    const cpBase = prc ? prc.pr.amount + prBundleFee(prc.pr, 1) : priceFor(wk, 1, postTest.minutes, ty);
-    const cpDiscount = cpApplied ? Math.min(COUPON_AMOUNT, cpBase) : 0;
-    const cpTotal = Math.max(0, cpBase - cpDiscount);
 
     view.innerHTML = `
       <div class="page pt-page">
@@ -3752,7 +3546,6 @@
               <div class="pt-record-top">
                 <span class="badge badge-teal">${L('조회 완료', 'Found')}</span>
                 ${dueBadge}
-                ${cpApplied ? `<span class="badge badge-teal">🎟️ ${L('당근1000 쿠폰 적용', '당근1000 coupon applied')}</span>` : ''}
               </div>
               <h2>${esc(r.n)} ${L('님의 인터뷰 기록', '— your interview record')}</h2>
               <p class="pt-record-sub">
@@ -3815,18 +3608,6 @@
               <span class="bank-holder">${L('예금주', 'Holder')} ${esc(isEn() ? CFG.bank.holderEn : CFG.bank.holder)}${CFG.bank.biz ? ` · ${esc(isEn() ? (CFG.bank.bizEn || CFG.bank.biz) : CFG.bank.biz)}` : ''}</span>
             </div>
             ${prc ? ptProrateHTML(prc) : ''}
-            <div class="coupon-code-box" id="pt-coupon">
-              <label>🎟️ ${L('할인 쿠폰 선택 (선택)', 'Discount coupon (optional)')}</label>
-              <div class="cp-choice" role="radiogroup" aria-label="${L('할인 쿠폰 선택', 'Choose a discount coupon')}">
-                <button type="button" class="cp-opt${!cpApplied ? ' on' : ''}" data-pt-coupon="none" role="radio" aria-checked="${!cpApplied}">${L('쿠폰 없음', 'No coupon')}</button>
-                <button type="button" class="cp-opt${cpApplied ? ' on' : ''}" data-pt-coupon="당근1000" role="radio" aria-checked="${cpApplied}">${L('당근1000 (-1,000원)', 'Daangn1000 (-₩1,000)')}</button>
-              </div>
-              ${cpApplied ? `<p class="coupon-msg ok">✓ ${L('당근1000 쿠폰으로 첫 결제에서 1,000원이 할인됩니다. 수강신청 화면에도 그대로 적용됩니다.', 'Daangn1000 takes ₩1,000 off your first payment — carried over to the enrolment form.')}</p>
-              <div class="sum-row"><span>${L(prc ? (prc.pr.canChoose ? (prc.pr.bundle ? `수강료 (이번 달 남은 수업 + ${prc.pr.nextMonth}월 합산)` : `수강료 (${prc.pr.month}월 정규 1개월)`) : `수강료 (첫 달 일할 계산 ${prc.pr.count}회)`) : '수강료 (1개월)', prc ? (prc.pr.canChoose ? (prc.pr.bundle ? `Tuition (rest of this month + ${prMonthText(prc.pr.nextMonth)})` : `Tuition (${prMonthText(prc.pr.month)} regular month)`) : `Tuition (first month, ${prc.pr.count} classes)`) : 'Tuition (1 month)')}</span><b>${won(cpBase)}</b></div>
-              <div class="sum-row coupon-row"><span>🎟️ ${L('당근1000 쿠폰', 'Daangn1000 coupon')}</span><span>-${won(cpDiscount)}</span></div>
-              <div class="sum-row total"><span>${L('최종 결제 예정 금액', 'Final amount')}</span><span>${won(cpTotal)}</span></div>`
-                : `<p class="coupon-msg">${L('당근1000 쿠폰을 선택하면 첫 결제에서 1,000원이 할인됩니다.', 'Choose Daangn1000 to take ₩1,000 off your first payment.')}</p>`}
-            </div>
             <ul class="pt-price-list">
               <li><span>${L('회당', 'Per class')} 30${L('분', ' min')}</span><b>${won(rate.rate[30])}</b></li>
               <li><span>${L('회당', 'Per class')} 50${L('분', ' min')}</span><b>${won(rate.rate[50])}</b></li>
@@ -3876,12 +3657,6 @@
       window.scrollTo({ top: y, behavior: 'auto' });
     }));
     wirePrChoice(postTest, renderPostTest, '#view-posttest');
-    $$('#view-posttest [data-pt-coupon]').forEach(b => b.addEventListener('click', () => {
-      postTest.couponCode = b.dataset.ptCoupon === 'none' ? '' : couponCanon(b.dataset.ptCoupon);
-      const y = window.scrollY;
-      renderPostTest();
-      window.scrollTo({ top: y, behavior: 'auto' });
-    }));
     /* 첫 수업 시작일 — 바꾸면 남은 횟수·날짜 목록·첫 달 금액을 바로 다시 계산합니다. */
     const ptStartEl = $('#pt-start');
     if (ptStartEl) ptStartEl.addEventListener('change', () => {
@@ -10520,16 +10295,6 @@
         ${regBlockHtml()}`;
     }
 
-    /* 당근1000 쿠폰 (선택) — ?coupon=당근1000 링크로 들어오면 미리 채워 두고 바로 확인 안내를 보여 줍니다. */
-    let ltCouponRaw = String(preset.couponCode != null ? preset.couponCode : (presetCouponCode || ''));
-    function ltCouponState(raw) {
-      const v = String(raw || '').trim();
-      if (!v) return { cls: '', msg: L('당근에서 받은 쿠폰 코드가 있으면 넣어 주세요. 없어도 신청할 수 있습니다.', 'Have a Daangn coupon code? Enter it — optional.') };
-      if (isCouponCode(v)) return { cls: 'ok', msg: L('✅ 당근1000 (첫 수강 1,000원 할인) 적용됨 — 테스트 후 같은 전화번호로 수강신청하면 자동 할인됩니다.', '✅ 당근1000 (₩1,000 off your first course) applied — enrol with the same phone number after the test and the discount applies automatically.') };
-      return { cls: 'err', msg: L('확인되지 않은 쿠폰 코드입니다. 당근에서 받으신 코드를 다시 확인해 주세요.', 'That coupon code is not valid — please check the code you got on Daangn.') };
-    }
-    const ltCp0 = ltCouponState(ltCouponRaw);
-
     const root = openModal(`
       <button class="modal-x" data-close aria-label="${L('닫기', 'Close')}">✕</button>
       <h2>${L('무료 레벨테스트 신청', 'Free level test')}</h2>
@@ -10541,19 +10306,6 @@
           <div class="field"><label>${L('연락처', 'Phone')} <span class="req">*</span></label><input id="lt-phone" type="tel" placeholder="010-0000-0000" value="${esc(preset.phone || '')}" /></div>
           <div class="field full"><label>${L('이메일 (레벨테스트 결과지를 받을 주소)', 'Email (where your level test result goes)')} <span class="req">*</span></label><input id="lt-email" type="email" placeholder="${L('예) hong@example.com', 'e.g. maria@example.com')}" value="${esc(preset.email || '')}" autocomplete="email" spellcheck="false" />
             <span class="hint">${L('결과지는 담당 선생님이 작성해 이 주소로 보내 드립니다.', 'Your teacher writes the result and it is sent to this address.')}</span></div>
-          <div class="field full" id="lt-coupon-wrap">
-            <label>🎟️ ${L('할인 쿠폰 선택 (선택)', 'Discount coupon (optional)')}</label>
-            <div class="cp-choice" role="radiogroup" aria-label="${L('할인 쿠폰 선택', 'Choose a discount coupon')}">
-              <button type="button" class="cp-opt${ltCp0.cls === 'ok' ? '' : ' on'}" data-lt-coupon-pick="none" role="radio" aria-checked="${ltCp0.cls !== 'ok'}">${L('쿠폰 없음', 'No coupon')}</button>
-              <button type="button" class="cp-opt${ltCp0.cls === 'ok' ? ' on' : ''}" data-lt-coupon-pick="당근1000" role="radio" aria-checked="${ltCp0.cls === 'ok'}">${L('당근1000 (-1,000원)', 'Daangn1000 (-₩1,000)')}</button>
-            </div>
-            <label for="lt-coupon" style="margin-top:8px">${L('다른 할인 코드 직접 입력', 'Or enter another coupon code')}</label>
-            <div class="coupon-code-row">
-              <input id="lt-coupon" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="${L('예) 당근1000', 'e.g. 당근1000')}" value="${esc(ltCouponRaw)}" />
-              <button type="button" class="btn btn-line btn-sm" id="lt-coupon-check">${L('확인', 'Check')}</button>
-            </div>
-            <p class="coupon-msg ${ltCp0.cls}" id="lt-coupon-msg">${esc(ltCp0.msg)}</p>
-          </div>
           <div class="field"><label>${L('연령 · 학년', 'Age · level')}</label><input id="lt-age" type="text" placeholder="${L('예) 초등 4학년 / 성인', 'e.g. 28 / adult')}" value="${esc(preset.age || '')}" /></div>
           <div class="field"><label>${L('관심 분야', 'Subject you want')}</label>
             <select id="lt-focus">${visibleSubjects().map(s => `<option value="${s.id}" ${s.id === focusId ? 'selected' : ''}>${esc(bi(s, 'name'))}</option>`).join('')}</select>
@@ -10573,33 +10325,6 @@
         </div>
       </form>`, { center: true, wide: true });
 
-    /* 당근1000 쿠폰 입력 — 유효하면 바로 초록 안내, 아니면 친절한 안내. 쿠폰은 선택이라 신청을 막지 않습니다. */
-    const ltCouponEl = $('#lt-coupon', root);
-    const ltCouponMsg = $('#lt-coupon-msg', root);
-    const ltCouponCheck = () => {
-      ltCouponRaw = ltCouponEl ? ltCouponEl.value.trim() : '';
-      if (!ltCouponMsg) return;
-      const st = ltCouponState(ltCouponRaw);
-      ltCouponMsg.className = 'coupon-msg' + (st.cls ? ' ' + st.cls : '');
-      ltCouponMsg.textContent = st.msg;
-    };
-    const ltPickCoupon = v => {
-      if (ltCouponEl) { ltCouponEl.value = v; ltCouponRaw = v; }
-      ltCouponCheck();
-      $$('[data-lt-coupon-pick]', root).forEach(x => {
-        const on = x.dataset.ltCouponPick === (v ? '당근1000' : 'none');
-        x.classList.toggle('on', on);
-        x.setAttribute('aria-checked', String(on));
-      });
-    };
-    $$('[data-lt-coupon-pick]', root).forEach(b => b.addEventListener('click', () => ltPickCoupon(b.dataset.ltCouponPick === 'none' ? '' : b.dataset.ltCouponPick)));
-    if (ltCouponEl) {
-      ltCouponEl.addEventListener('input', ltCouponCheck);
-      ltCouponEl.addEventListener('change', ltCouponCheck);
-      const ltCpBtn = $('#lt-coupon-check', root);
-      if (ltCpBtn) ltCpBtn.addEventListener('click', ltCouponCheck);
-    }
-
     const focusSel = $('#lt-focus', root);
     const showCustom = () => {
       const w = $('#lt-focus-custom-wrap', root);
@@ -10618,7 +10343,6 @@
           name: val('#lt-name'), phone: val('#lt-phone'), email: val('#lt-email'), age: val('#lt-age'),
           note: val('#lt-note'), focusCustom: val('#lt-focus-custom'),
           pickDate: ltPickDate, pickTime: ltPickTime, prefStart: ltStart, prefDays: ltReg.days.slice(), prefTime: ltReg.time,
-          couponCode: ltCouponEl ? ltCouponEl.value : ltCouponRaw,
           /* 한국어 상담에서 영어 분야로 돌아오면 유형은 기본값부터 다시 고르게 합니다. */
           teacherType: koreanFocus ? (CFG.defaultTeacherType || curType) : curType,
           chosenTeacherId: chosenId
@@ -10745,9 +10469,6 @@
         toast(L('레벨테스트 결과지를 받으실 이메일 주소를 적어 주세요.', 'Please enter the email address where we send your level test result.'), 'err');
         return;
       }
-      /* 당근1000 쿠폰(선택) — 맞는 코드면 저장하고, 아니면 무시합니다(신청은 막지 않습니다). */
-      const couponRaw = $('#lt-coupon', root) ? $('#lt-coupon', root).value.trim() : '';
-      const couponCode = couponCanon(couponRaw);
       const focusId = focusSel.value;
       const subject = CFG.subjects.find(s => s.id === focusId) || visibleSubjects()[0] || CFG.subjects[0];
       const focusCustom = $('#lt-focus-custom', root).value.trim();
@@ -10790,11 +10511,8 @@
         teacherName: specific ? specific.name : '',
         prefs: filled,
         note: $('#lt-note', root).value.trim(),
-        couponCode,
         status: 'new', confirmed: null, adminNote: '', createdAt: new Date().toISOString()
       };
-      /* 같은 전화번호로 수강신청하면 1,000원을 자동 할인하도록 이 브라우저에도 저장합니다. */
-      if (couponCode) saveCouponForPhone(phone, couponCode);
       state.levelTests.push(item);
       if (liveOn()) {
         liveCall('submitLevelTest', {
@@ -10808,7 +10526,6 @@
           prefStart: ltStart,
           prefDays: ltReg.days,
           prefTime: ltReg.time,
-          couponCode,
           lang: isEn() ? 'en' : 'ko'
         }).then(res => {
           const box = $('#lt-live-result', root);
@@ -10835,7 +10552,6 @@
         <h2 style="text-align:center;padding:0">${L('신청되었습니다', 'Your request is in')}</h2>
         <p style="text-align:center;color:var(--muted);font-size:14px;margin-top:8px">${headLine}<br />${filled.length ? filled.map((p, i) => `${L(`${i + 1}순위`, `#${i + 1}`)} ${fmtDate(p.date)} ${fmtTime(p.time)}`).join('<br />') : L('희망 시간은 선생님과 따로 맞춥니다.', 'The time will be arranged with your teacher.')}${(ltStart || ltReg.days.length || ltReg.time) ? `<br />${L('희망 정규 수업', 'Regular classes')}: ${regularWhen(ltReg.days, ltReg.time)}${ltStart ? ` · ${L('시작일', 'start')} ${fmtDate(ltStart)}` : ''}` : ''}<br /><br />${L('24시간 안에 연락드릴게요.', 'We will be in touch within 24 hours.')}</p>
         <div id="lt-live-result"></div>
-        ${couponCode ? `<p style="text-align:center;color:#0a8d78;font-weight:800;font-size:13.5px;margin-top:10px">🎟️ ${L('당근1000 쿠폰이 저장되었습니다 — 테스트 후 같은 전화번호로 수강신청하면 첫 결제에서 1,000원 자동 할인됩니다.', 'Your 당근1000 coupon is saved — enrol with the same phone number after the test and ₩1,000 comes off your first payment automatically.')}</p>` : ''}
         ${isPhonicsId(subject.id) ? `<div style="margin:16px 0 0;text-align:left">${phonicsBuyCard()}</div>` : ''}
         <div class="modal-foot" style="justify-content:center">
           <button class="btn btn-primary" data-close>${L('확인', 'OK')}</button>
@@ -11713,8 +11429,6 @@
       classDays: e.classDays || [],
       price: e.totalPrice,
       priceBase: e.priceBase || '',
-      couponCode: e.couponCode || '',
-      couponDiscount: e.codeDiscount || 0,
       ownCouponDiscount: e.couponDiscount || 0,
       note: e.student.note || ''
     };
@@ -13333,25 +13047,12 @@
     try { q = new URLSearchParams(location.search); } catch (e) { return; }
     const modal = String(q.get('modal') || '').toLowerCase();
     if (modal === 'admin' || modal === 'teachers') { openAdminDeepLink(q); return; }
-    /* ?coupon=당근1000 — 쿠폰 페이지의 ‘당근1000 적용하고 무료 레벨테스트 신청’으로 들어오면
-       레벨테스트 신청서를 바로 열고 쿠폰 코드를 채워 둡니다. */
-    const couponQ = couponCanon(q.get('coupon') || '');
-    const cpQ = couponCanon(q.get('cp') || '');
-    if (couponQ) presetCouponCode = couponQ;
-    if (cpQ) { urlCouponCode = cpQ; if (!presetCouponCode) presetCouponCode = cpQ; }
-    const wantLevelTest = modal === 'leveltest' || modal === 'level-test' || String(q.get('leveltest') || '') === '1' || !!couponQ;
+    const wantLevelTest = modal === 'leveltest' || modal === 'level-test' || String(q.get('leveltest') || '') === '1';
     if (!wantLevelTest) return;
     /* 초대 링크(?invite=…#/teacher)처럼 다른 화면을 여는 값과 겹치면 그쪽을 먼저 둡니다. */
     if (q.get('invite')) return;
     setTimeout(() => {
       if ($('#modal-root .modal')) return;   // 이미 다른 창이 떠 있으면 그대로 둡니다
-      if (couponQ) {
-        try {
-          const u = new URL(location.href);
-          u.searchParams.delete('coupon');
-          history.replaceState(null, '', u.pathname + (u.search || '') + u.hash);
-        } catch (e) { /* ignore */ }
-      }
       openLevelTest();
     }, 300);
   }

@@ -35,19 +35,13 @@ var PROP_SS_ID = 'SS_ID';
 var PROP_ADMIN_PIN = 'ADMIN_PIN';     // 관리자 비밀번호를 담는 속성 이름
 var PROP_INVITE = 'INVITE_CODE';       // 지인 강사가 스스로 등록할 때 쓰는 초대코드
 var ROOM_PREFIX = 'shaon';
-var VERSION = '2026-12-20-live-32';
+var VERSION = '2026-12-21-live-33';
 /* 수강료 표 — config.js 의 teacherTypes.rate · termOptions · rules.monthlyWeeks 와 같은 값입니다.
-   서버에서도 같은 금액을 계산해 쿠폰 할인을 검증합니다(클라이언트가 보낸 금액을 그대로 믿지 않음).
+   서버에서도 같은 금액을 계산합니다(클라이언트가 보낸 금액을 그대로 믿지 않음).
    config.js 의 단가·기간 할인을 고치면 이 표도 함께 고쳐 주세요. */
 var RATE_TABLE_ = { ph: { 30: 8000, 50: 12000 }, kr: { 30: 13000, 50: 25000 } };
 var TERM_DISCOUNT_ = { 1: 0, 3: 0.05, 6: 0.1 };
 var MONTHLY_WEEKS_ = 4;
-/* 당근 쿠폰(2026-12-14 대표님 지시) — 수강 신청 화면의 쿠폰 코드 입력 칸과 같은 코드입니다.
-   대소문자·띄어쓰기를 무시하고 DAANGN1000 / 당근1000 을 1,000원 할인으로 인정합니다. */
-var COUPON_CODES_ = ['DAANGN1000', '당근1000'];
-var COUPON_AMOUNT_ = 1000;
-function couponKey_(v) { return String(v == null ? '' : v).replace(/\s+/g, '').toUpperCase(); }
-function couponOf_(v) { var k = couponKey_(v); return COUPON_CODES_.indexOf(k) >= 0 ? k : ''; }
 function priceOf_(weekly, months, minutes, teacherType) {
   var rate = ((RATE_TABLE_[String(teacherType || '')] || {})[Number(minutes)]) || 0;
   var w = Number(weekly) || 0, m = Number(months) || 0;
@@ -120,8 +114,8 @@ var SHEETS = {
     'bookingId', 'studentName', 'studentContact', 'studentPin', 'program', 'duration', 'days', 'time',
     'teacherType', 'matchedTeacherId', 'matchedTeacherName', 'roomName', 'roomSecret', 'status', 'createdAt',
     'subject', 'studentAge', 'prefs', 'weekly', 'months', 'price', 'matchedAt', 'note', 'updatedAt',
-    /* 쿠폰 — priceBase 할인 전 정가 / couponCode 사용한 쿠폰 코드(당근 1,000원)
-       couponDiscount 코드 할인액 / ownCouponDiscount 보유 쿠폰(강사 당일취소 보상) 할인액 */
+    /* 할인 — priceBase 할인 전 정가 / ownCouponDiscount 보유 쿠폰(강사 당일취소 보상) 할인액.
+       couponCode·couponDiscount 는 예전 쿠폰 코드 기록(2026-12-21 쿠폰 종료 뒤 신규 저장은 빈 값·0, 기존 행 보존용). */
     'priceBase', 'couponCode', 'couponDiscount', 'ownCouponDiscount',
     /* 매월 1일 결제·갱신 — 첫 수업 시작일 / 다음 달 1일부터 낼 월 수강료(기간 할인 반영) */
     'startDate', 'monthlyPrice',
@@ -140,7 +134,7 @@ var SHEETS = {
     'prefStart', 'prefDays', 'prefTime', 'confirmedDays', 'confirmedTime',
     /* 강사가 확정한 레벨테스트 시간 — 몇 지망(1·2·3) · ‘12/22 (화) 12:30’ 처럼 날짜까지 적은 값 */
     'confirmedRank', 'confirmedSlot',
-    /* 당근1000 쿠폰 — 레벨테스트 신청 때 입력받은 쿠폰 코드(있으면 같은 번호로 수강신청 시 1,000원 자동 할인) */
+    /* 예전 쿠폰 코드 기록 — 2026-12-21 쿠폰 종료 뒤 신규 신청은 빈 값(기존 행 보존용 열) */
     'couponCode',
     /* Edit schedule 에서 정한 첫 수업 시작일 — 학생 #/posttest 기본 시작일로 자동 선택됩니다(2026-12-20). */
     'confirmedStartDate'
@@ -790,8 +784,7 @@ function publicTest_(l) {
     confirmedStartDate: String(l.confirmedStartDate || '').slice(0, 10),
     minutes: Number((parseReport_(l.reportJson) || {}).minutes) || 0,
     confirmedRank: Number(l.confirmedRank) || 0,
-    confirmedSlot: String(l.confirmedSlot || ''),
-    couponCode: couponOf_(l.couponCode)
+    confirmedSlot: String(l.confirmedSlot || '')
   };
 }
 
@@ -841,9 +834,7 @@ function postTestLookup_(p) {
   return {
     ok: true, found: true, n: ptMask_(l.name), pg: String(l.program || ''), due: due, t: ty,
     confirmedDays: cd, confirmedTime: ct, confirmedStartDate: cs, minutes: mi,
-    pfD: pd, pfT: ptm,
-    /* 레벨테스트 신청 때 받은 당근1000 쿠폰 — 있으면 수강신청 화면에서 1,000원 자동 할인 */
-    cp: couponOf_(l.couponCode)
+    pfD: pd, pfT: ptm
   };
 }
 
@@ -889,7 +880,7 @@ function submitBooking_(p) {
     var teacher = match ? match.teacher : null;
     var pref = match ? match.pref : (prefs[0] || {});
 
-    /* 금액·쿠폰은 서버에서 다시 계산합니다 — 코드가 맞을 때만 1,000원을 빼고, 최소 0원 밑으로
+    /* 금액은 서버에서 다시 계산합니다 — 보유 쿠폰(강사 당일취소 보상) 할인만 반영하고 최소 0원 밑으로
        내려가지 않게 합니다. 화면이 보낸 price 는 참고용으로만 쓰고 저장은 서버 계산값으로 합니다. */
     /* 첫 달 일할 계산 — 시작일·수업 요일이 오면 그 달 말일까지의 실제 수업 횟수 × 회당 단가로
        서버에서 다시 계산합니다(정규 1개월 수강료 상한). 없으면 기존 기간 금액 그대로. */
@@ -899,11 +890,9 @@ function submitBooking_(p) {
     var termFee = Math.round(monthlyOne * (1 - (TERM_DISCOUNT_[Number(p.months) || 1] || 0)) / 100) * 100;
     var basePrice = pr ? pr.amount + (pr.bundle ? termFee : 0) : priceOf_(p.weekly, p.months, minutes, p.teacherType);
     if (!basePrice) basePrice = Number(p.priceBase) > 0 ? Number(p.priceBase) : (Number(p.price) || 0);
-    var couponCode = couponOf_(p.couponCode);
-    var codeDiscount = couponCode ? Math.min(COUPON_AMOUNT_, basePrice) : 0;
     var ownDiscount = Math.max(0, Number(p.ownCouponDiscount) || 0);
-    if (ownDiscount > basePrice - codeDiscount) ownDiscount = Math.max(0, basePrice - codeDiscount);
-    var payPrice = Math.max(0, basePrice - codeDiscount - ownDiscount);
+    if (ownDiscount > basePrice) ownDiscount = Math.max(0, basePrice);
+    var payPrice = Math.max(0, basePrice - ownDiscount);
 
     var row = {
       bookingId: bookingId,
@@ -930,8 +919,8 @@ function submitBooking_(p) {
       monthlyPrice: pr ? termFee : '',
       price: payPrice,
       priceBase: basePrice,
-      couponCode: couponCode,
-      couponDiscount: codeDiscount,
+      couponCode: '',
+      couponDiscount: 0,
       ownCouponDiscount: ownDiscount,
       matchedAt: teacher ? nw_() : '',
       note: String(p.note || '').slice(0, 500),
@@ -1007,9 +996,6 @@ function levelTestMail_(row, prefs, opt) {
     ['희망 시간', when || '(미정)'],
     ['메모', String(row.note || '') || '(없음)']
   ];
-  /* 당근1000 쿠폰으로 신청했으면 대표님 알림 메일에도 함께 적습니다. */
-  var cpTxt = couponOf_(row.couponCode);
-  if (cpTxt) rows.push(['쿠폰', cpTxt + ' (1,000원 할인)']);
   rows.push(['접수 시각', timeText + ' (KST)']);
   rows.push(['상태', statusText]);
   var subject = MAIL_TAG.lt + ' 무료 레벨테스트 신청 — ' + String(row.name || '') + ' · ' + programName;
@@ -1606,9 +1592,7 @@ function submitLevelTest_(p) {
       /* 희망 정규 수업 — 시작일·요일·시간(1개월 고정 시간표의 기준) */
       prefStart: String(p.prefStart || '').slice(0, 10),
       prefDays: list_(p.prefDays).join(','),
-      prefTime: String(p.prefTime || '').slice(0, 5),
-      /* 당근1000 쿠폰 — 신청서에 입력한 코드가 맞을 때만 저장합니다. */
-      couponCode: couponOf_(p.couponCode)
+      prefTime: String(p.prefTime || '').slice(0, 5)
     };
     /* 중복 접수 방지 — 같은 이름·연락처·희망 시간으로 12시간 안에 여러 번 눌렸으면
        (2026-12-16 23:01~23:07 이어인 3건 · 확정 메일 5통) 새로 넣지 않고 이미 접수된 건을 돌려줍니다.
