@@ -10555,8 +10555,8 @@
             const title = isAct ? L('이미 진행 중인 무료 레벨테스트가 있습니다', 'You already have a free level test in progress')
               : L('신청을 접수하지 못했습니다', 'We could not take your request');
             const detail = isAct
-              ? L(`${tn ? `<b>${esc(tn)}</b> 선생님과 ` : ''}진행 중인 신청이 있습니다.<br /><b>${esc(t.testId || '')}</b> · ${esc(stTxt)}<br />${tn ? `${esc(tn)} 선생님이 가능한 시간 안에서 시간을 바꿀 수 있고, ` : ''}다른 선생님으로 바꾸려면 샤온잉글리쉬 카카오톡 채널로 문의해 주세요.`,
-                `${tn ? `Your active request is with <b>${esc(tn)}</b>.` : 'Your request is already with us.'}<br /><b>${esc(t.testId || '')}</b> · ${esc(stTxt)}<br />You can pick or change times within that teacher’s available schedule, or message the ShaOn English KakaoTalk channel to switch teachers.`)
+              ? L(`${tn ? `<b>${esc(tn)}</b> 선생님과 ` : ''}진행 중인 신청이 있습니다.<br /><b>${esc(t.testId || '')}</b> · ${esc(stTxt)}<br />${tn ? `시간을 바꾸거나 다른 선생님으로 바꾸려면 ` : '다른 선생님으로 바꾸려면 '}샤온잉글리쉬 카카오톡 채널로 문의해 주세요.`,
+                `${tn ? `Your active request is with <b>${esc(tn)}</b>.` : 'Your request is already with us.'}<br /><b>${esc(t.testId || '')}</b> · ${esc(stTxt)}<br />To change your time within that teacher’s available schedule or switch teachers, message the ShaOn English KakaoTalk channel.`)
               : esc(res.message || L('잠시 후 다시 시도해 주세요.', 'Please try again in a moment.'));
             root.innerHTML = `<div class="modal-back mid"><div class="modal centered">
               <div class="done-ico" style="margin:0 auto 18px;background:#fff5e0;color:#b7791f">!</div>

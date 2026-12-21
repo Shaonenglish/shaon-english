@@ -35,7 +35,7 @@ var PROP_SS_ID = 'SS_ID';
 var PROP_ADMIN_PIN = 'ADMIN_PIN';     // 관리자 비밀번호를 담는 속성 이름
 var PROP_INVITE = 'INVITE_CODE';       // 지인 강사가 스스로 등록할 때 쓰는 초대코드
 var ROOM_PREFIX = 'shaon';
-var VERSION = '2026-12-22-live-35';
+var VERSION = '2026-12-22-live-36';
 /* 수강료 표 — config.js 의 teacherTypes.rate · termOptions · rules.monthlyWeeks 와 같은 값입니다.
    서버에서도 같은 금액을 계산합니다(클라이언트가 보낸 금액을 그대로 믿지 않음).
    config.js 의 단가·기간 할인을 고치면 이 표도 함께 고쳐 주세요. */
@@ -1585,7 +1585,7 @@ function submitLevelTest_(p) {
         activeTest: { testId: act.testId, status: ast, teacherName: tn },
         message: '이미 ' + (tn ? tn + ' 선생님과 ' : '') + '진행 중인 무료 레벨테스트가 있습니다. (' +
           (tn ? tn + ' · ' : '') + act.testId + ' · ' + stKo + ') ' +
-          (tn ? tn + ' 선생님 가능 시간 안에서 시간을 바꿀 수 있고, ' : '') +
+          (tn ? tn + ' 선생님 가능 시간 안에서 시간을 바꾸거나 ' : '') +
           '다른 선생님으로 바꾸려면 샤온잉글리쉬 카카오톡 채널로 문의해 주세요.'
       };
     }
