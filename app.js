@@ -6859,6 +6859,7 @@
         <li><b>2. ${L('마칠 때 꼭 확인', 'Before you say goodbye')}</b>${L('희망 시작일 · 주당 횟수(1~7회)와 수업 길이(30·50분) · 선호 요일·시간대 1·2순위(KST)를 확인하고 [✅ 시간 확정]으로 바로 잡아 주세요.', 'Agree the start date, classes per week (1–7) and length (30/50 min), and the first and second choice of days and times (KST), then lock it in with [✅ Confirm time].')}</li>
         <li><b>3. ${L('통화 후 15분 안에 결과지', 'Result within 15 minutes')}</b>${L('[📝 결과지 작성 및 전송]에서 영역별 평가·추천 과정·수업시간·확정 요일·시작 시간을 골라 보내 주세요. 학생은 결과지를 받은 뒤 7일 안에 결제합니다.', 'Send the result sheet ([📝 Write & send result]) with the areas, course, length, days and start time. The student enrols within 7 days of receiving it.')}</li>
       </ul>
+      <p class="tp-lt-cheerline">💡 <b>${L('무료 레벨테스트에 대한 한마디', 'A note on free level tests')}</b> — ${L('무료 레벨테스트가 바로 등록으로 이어지지 않을 수 있지만, 모든 학생은 소중한 예상 고객입니다. 따뜻하고 좋은 첫인상을 남길 수 있도록 최선을 다해 주세요!', 'A free level test may not always lead to immediate enrollment, but every student is a potential regular student. Please do your very best to make a warm, great first impression!')}</p>
       <div class="tp-lt-actions">
         <button type="button" class="btn btn-primary btn-sm" data-open-teach-guide="free-level-test-guide" data-guide-lang="${isEn() ? 'en' : 'ko'}">🎓 ${L('레벨테스트 가이드 열기', 'Open the level test guide')}</button>
         <button type="button" class="btn btn-line btn-sm" data-ttab-go="files">📁 ${L('수업 자료에서 보기', 'Open in Teaching materials')}</button>
@@ -10099,6 +10100,11 @@
       if (fixedTarget) return !limitedTime(fixedTarget);
       return candidates().length === 0;
     }
+    /* 2026-12-22 대표님 지시: 무료 레벨테스트는 선생님 한 분만 선택하고, 시간은 그 선생님 가능 시간 안에서만 고릅니다.
+       대기 중인 선생님이 있는데 아직 고르지 않았으면 시간표·신청 전에 선생님 선택을 먼저 안내합니다. */
+    function needPickTeacher() {
+      return !fixedTarget && !chosenOne() && ltCandidates(curType, curSubject).length > 0;
+    }
     function slotsForDate(dateStr) {
       if (freeSelection()) return timeSlots();
       const wd = parseDate(dateStr).getDay();
@@ -10151,7 +10157,7 @@
       if (sl.indexOf(ltPickTime) < 0) ltPickTime = '';
       return `<div class="lt-first">
         <div class="lt-first-label"><b>${L('① 테스트 희망일 · 시간 (1순위)', '① Preferred test date & time (1st choice)')}</b>
-          <span class="hint">${L('달력에서 날짜를 누르면 그 날 선생님이 가능한 시간이 나옵니다. 시간을 누르면 1순위로 담깁니다.', 'Tap a date to see the times your teacher is free that day; tap a time to set your first choice.')}</span></div>
+          <span class="hint">${L('고르신 선생님이 가능한 시간만 나옵니다. 달력에서 날짜를 누르고, 그 날 가능한 시간을 누르면 1순위로 담깁니다.', 'Only your teacher’s available times are shown. Tap a date, then tap a time to set your first choice.')}</span></div>
         <div class="lt-month"><b>${isEn() ? `${parseDate(sel).getFullYear()}. ${parseDate(sel).getMonth() + 1}` : `${parseDate(sel).getFullYear()}년 ${parseDate(sel).getMonth() + 1}월`}</b></div>
         <div class="date-strip">${dates.map(d => `<button type="button" class="date-chip ${d === sel ? 'on' : ''}" data-lt-pick="${d}"><span class="dc-w">${(isEn() ? DAYS_EN : DAYS)[parseDate(d).getDay()]}</span><span class="dc-d">${parseDate(d).getDate()}</span></button>`).join('')}</div>
         <div class="slot-grid" style="margin-top:8px">${sl.length
@@ -10217,7 +10223,7 @@
           </div>`;
     }
     /* 희망 강사 — 카드에서 온 신청은 그 선생님으로 고정,
-       일반 신청은 유형을 고르고 이름을 고르면 그 한 사람, 비워 두면 자동 배정입니다. */
+       일반 신청은 유형을 고르고 선생님 한 분을 선택합니다(2026-12-22 대표님 지시 — 한 명만 선택, 시간은 그 안에서). */
     function teacherPickHtml() {
       if (fixedTarget) {
         return `<div class="field"><label>${L('희망 강사', 'Preferred teacher')}</label>
@@ -10236,13 +10242,13 @@
             <select id="lt-type">${teacherTypesFor(curSubject).map(t => `<option value="${t.id}" ${t.id === curType ? 'selected' : ''}>${esc(typeName(t))}</option>`).join('')}</select>
             <span class="hint" id="lt-teacher-rate">${L('회당', 'Per class')} 30 ${L('분', 'min')} ${rateHTML(30, curType)} · 50 ${L('분', 'min')} ${rateHTML(50, curType)}</span>
           </div>
-          <div class="field"><label>${L('선생님 고르기', 'Choose a teacher')}</label>
+          <div class="field"><label>${L('선생님 고르기 (한 분만)', 'Choose one teacher')} <span class="req">*</span></label>
             <select id="lt-teacher">
-              <option value="">${L('자동 배정 — 시간에 맞는 선생님', 'Auto — any teacher who is free')}</option>
+              <option value="">${L('— 선생님을 한 분 골라 주세요 —', '— Choose one teacher —')}</option>
               ${cands.map((t, i) => `<option value="${esc(t.id)}" ${t.id === chosenId ? 'selected' : ''}>${esc(named[i])}</option>`).join('')}
             </select>
             <span class="hint">${cands.length
-              ? L('한 분을 고르시면 그 선생님이 가능한 시간만 보입니다.', 'Pick one teacher to see only that teacher’s times.')
+              ? L('무료 레벨테스트는 선생님 한 분만 선택합니다. 한 분을 고르시면 그 선생님이 가능한 시간 안에서 1·2·3순위 시간을 고릅니다.', 'A free level test is with one teacher only. Pick one teacher, then choose your 1st, 2nd and 3rd times within that teacher’s available schedule.')
               : L('지금은 이 유형에 대기 중인 선생님이 없습니다.', 'No teacher of this type is on standby right now.')}</span>
             ${teacherDetailRow(chosenId)}
           </div>`;
@@ -10256,7 +10262,7 @@
     /* 시간 안내 문구 — 자동 배정/특정 선생님/대기 강사 0명(매칭 대기)을 구분합니다. */
     function timesHintHtml() {
       if (fixedTarget || chosenOne()) {
-        return L('고른 선생님이 가능한 요일·시간만 보입니다. 이미 예약된 시간은 빼 두었습니다.', 'Only this teacher’s available days and times are shown; already-booked slots are hidden.');
+        return L('고른 선생님이 가능한 요일·시간만 보입니다. 1·2·3순위 모두 이 안에서 골라 주세요. 이미 예약된 시간은 빼 두었습니다.', 'Only this teacher’s available days and times are shown — choose all your 1st, 2nd and 3rd times from them. Already-booked slots are hidden.');
       }
       const cands = candidates();
       if (!cands.length) {
@@ -10277,6 +10283,11 @@
         return `<div class="notice-box info" style="margin-top:8px"><strong>${L('선생님 가능 시간을 불러오고 있습니다', 'Loading teacher availability')}</strong>
           <p>${L('잠시만 기다려 주세요. 대기 중인 선생님이 열어 둔 시간이 곧 표시됩니다.', 'One moment — the times your teachers are free will appear shortly.')}</p></div>`;
       }
+      /* 2026-12-22 대표님 지시: 선생님 한 분을 고르기 전에는 시간표를 열지 않고 먼저 선택을 안내합니다. */
+      if (needPickTeacher()) {
+        return `<div class="notice-box info" style="margin-top:8px"><strong>${L('선생님을 한 분 골라 주세요', 'Please choose one teacher first')}</strong>
+          <p>${L('무료 레벨테스트는 선생님 한 분만 선택합니다. 위에서 선생님을 고르면 그 선생님이 가능한 날짜·시간만 보이고, 그 안에서 1·2·3순위를 고를 수 있습니다.', 'A free level test is with one teacher. Pick a teacher above and only their available dates and times appear — choose your 1st, 2nd and 3rd times from them.')}</p></div>`;
+      }
       const dates = dateList();
       if (!dates.length) {
         return `<div class="notice-box info" style="margin-top:8px"><strong>${L('지금은 2주 안에 가능한 시간이 없습니다', 'No open time in the next two weeks')}</strong>
@@ -10292,14 +10303,14 @@
     function dynHtml() {
       return `<div class="form-grid">${teacherPickHtml()}</div>
         ${timesBlockHtml()}
-        ${regBlockHtml()}`;
+        ${needPickTeacher() ? '' : regBlockHtml()}`;
     }
 
     const root = openModal(`
       <button class="modal-x" data-close aria-label="${L('닫기', 'Close')}">✕</button>
       <h2>${L('무료 레벨테스트 신청', 'Free level test')}</h2>
-      <p class="modal-sub">${L('10~15분 정도 걸립니다. 가능한 시간을 1·2·3순위까지 남겨 주시면 24시간 안에 확정해 연락드려요.',
-        'It takes about 10–15 minutes. Leave up to three times that suit you and we confirm one within 24 hours.')}</p>
+      <p class="modal-sub">${L('10~15분 정도 걸립니다. 선생님 한 분을 고르고, 그 선생님이 가능한 시간 안에서 1·2·3순위를 남겨 주시면 24시간 안에 확정해 연락드려요.',
+        'It takes about 10–15 minutes. Choose one teacher, then leave up to three times from that teacher’s available schedule and we confirm one within 24 hours.')}</p>
       <form class="modal-form" id="lt-form">
         <div class="form-grid">
           <div class="field"><label>${L('이름', 'Name')} <span class="req">*</span></label><input id="lt-name" type="text" placeholder="${L('예) 김민준', 'e.g. Maria Santos')}" value="${esc(preset.name || '')}" /></div>
@@ -10460,6 +10471,7 @@
         toast(L('현재 강사 준비 중입니다. 1:1 카카오톡 채널로 문의해 주세요.', 'A teacher for this class is being prepared — please message us on KakaoTalk 1:1 chat.'), 'err');
         return;
       }
+      if (needPickTeacher()) { toast(L('선생님을 한 분 골라 주세요.', 'Please choose one teacher.'), 'err'); return; }
       const name = $('#lt-name', root).value.trim();
       const phone = $('#lt-phone', root).value.trim();
       if (name.length < 2 || !/^[0-9()+\-\s]{9,}$/.test(phone)) { toast(L('이름과 연락처를 확인해 주세요.', 'Please check your name and phone number.'), 'err'); return; }
@@ -10528,8 +10540,39 @@
           prefTime: ltReg.time,
           lang: isEn() ? 'en' : 'ko'
         }).then(res => {
+          if (!res) return;
+          /* 서버가 거절한 신청(예: 같은 연락처로 이미 진행 중인 무료 레벨테스트) — 방금 저장한 로컬 신청을 지우고 안내 */
+          if (res.ok === false) {
+            state.levelTests = (state.levelTests || []).filter(x => x.id !== item.id);
+            save();
+            const t = res.activeTest || {};
+            const tn = String(t.teacherName || t.matchedTeacherName || t.requestedTeacherName || '');
+            const stK = String(t.status || '');
+            const stTxt = stK === 'confirmed' ? L('시간 확정', 'Time confirmed')
+              : (stK === 'matched' ? L('선생님 배정 · 시간 확정 전', 'Teacher assigned · time not confirmed yet')
+                : L('선생님 배정 대기', 'Waiting for a teacher'));
+            const isAct = res.error === 'active_leveltest';
+            const title = isAct ? L('이미 진행 중인 무료 레벨테스트가 있습니다', 'You already have a free level test in progress')
+              : L('신청을 접수하지 못했습니다', 'We could not take your request');
+            const detail = isAct
+              ? L(`${tn ? `<b>${esc(tn)}</b> 선생님과 ` : ''}진행 중인 신청이 있습니다.<br /><b>${esc(t.testId || '')}</b> · ${esc(stTxt)}<br />${tn ? `${esc(tn)} 선생님이 가능한 시간 안에서 시간을 바꿀 수 있고, ` : ''}다른 선생님으로 바꾸려면 샤온잉글리쉬 카카오톡 채널로 문의해 주세요.`,
+                `${tn ? `Your active request is with <b>${esc(tn)}</b>.` : 'Your request is already with us.'}<br /><b>${esc(t.testId || '')}</b> · ${esc(stTxt)}<br />You can pick or change times within that teacher’s available schedule, or message the ShaOn English KakaoTalk channel to switch teachers.`)
+              : esc(res.message || L('잠시 후 다시 시도해 주세요.', 'Please try again in a moment.'));
+            root.innerHTML = `<div class="modal-back mid"><div class="modal centered">
+              <div class="done-ico" style="margin:0 auto 18px;background:#fff5e0;color:#b7791f">!</div>
+              <h2 style="text-align:center;padding:0">${title}</h2>
+              <p style="text-align:center;color:var(--muted);font-size:14px;margin-top:8px;line-height:1.7">${detail}</p>
+              <div class="modal-foot" style="justify-content:center">
+                <button class="btn btn-primary" data-close>${L('확인', 'OK')}</button>
+              </div>
+            </div></div>`;
+            $$('[data-close]', root).forEach(b => b.addEventListener('click', closeModal));
+            const back2 = $('.modal-back', root);
+            if (back2) back2.addEventListener('click', e => { if (e.target === back2) closeModal(); });
+            return;
+          }
           const box = $('#lt-live-result', root);
-          if (!box || !res) return;
+          if (!box) return;
           if (res.duplicate) {
             box.innerHTML = `<div class="live-match-box waiting"><h3>${L('이미 접수된 신청입니다', 'This request is already in')}</h3><p style="font-size:13px;color:#6b768c">${L('같은 시간으로 이미 신청이 들어와 있습니다. 담당 선생님이 시간을 확정하면 알려 드립니다.', 'The same request is already with us. We will let you know as soon as your teacher confirms a time.')}</p></div>`;
           } else if (res.ok && res.matched && res.levelTest) {
@@ -11607,6 +11650,10 @@
             <p style="font-size:13px;color:var(--muted)">${L('학생이 신청하면 조건에 맞는 대기 강사 중 배정이 가장 적은 강사에게 바로 배정됩니다.', 'A new request goes straight to the matching teacher with the fewest classes.')}</p>
           </div>
           <span class="live-pill ${liveOn() && me ? '' : 'off'}"><span class="dot"></span>${liveOn() && me ? L('실시간 연결됨', 'Live') : L('서버 미연결 · 이 브라우저에 저장', 'Offline — saved in this browser')}</span>
+        </div>
+        <div class="tp-lt-cheer" role="note">
+          <strong>💡 ${L('무료 레벨테스트에 대한 한마디', 'A note on free level tests')}</strong>
+          <p>${L('무료 레벨테스트가 바로 등록으로 이어지지 않을 수 있지만, 모든 학생은 소중한 예상 고객입니다. 따뜻하고 좋은 첫인상을 남길 수 있도록 최선을 다해 주세요!', 'A free level test may not always lead to immediate enrollment, but every student is a potential regular student. Please do your very best to make a warm, great first impression!')}</p>
         </div>
         ${(myB.length || groups.length) ? `<p class="kind-legend">
           <span class="badge badge-teal">📘 ${L('정규 수업', 'Regular class')} ${myB.length}</span>

@@ -35,7 +35,7 @@ var PROP_SS_ID = 'SS_ID';
 var PROP_ADMIN_PIN = 'ADMIN_PIN';     // 관리자 비밀번호를 담는 속성 이름
 var PROP_INVITE = 'INVITE_CODE';       // 지인 강사가 스스로 등록할 때 쓰는 초대코드
 var ROOM_PREFIX = 'shaon';
-var VERSION = '2026-12-21-live-34';
+var VERSION = '2026-12-22-live-35';
 /* 수강료 표 — config.js 의 teacherTypes.rate · termOptions · rules.monthlyWeeks 와 같은 값입니다.
    서버에서도 같은 금액을 계산합니다(클라이언트가 보낸 금액을 그대로 믿지 않음).
    config.js 의 단가·기간 할인을 고치면 이 표도 함께 고쳐 주세요. */
@@ -1476,6 +1476,9 @@ function teacherConfirmTest_(p) {
   var nowAt = Date.parse(nw_().replace(' ', 'T'));
   rd_('LevelTests').forEach(function (l) {
     if (merged > 9 || String(l.testId) === testId) return;
+    /* 2026-12-22 대표님 지시: 이번 한 번만 두 선생님을 비교하기로 한 두 신청(LT261222-006·LT261222-007)은
+       한쪽이 확정돼도 다른 쪽을 'merged'로 정리하지 않습니다. */
+    if (KEEP_LT_[testId] && KEEP_LT_[String(l.testId)]) return;
     if (String(l.status) !== 'waiting' && String(l.status) !== 'matched') return;
     var same = (!!ct && dg_(l.contact) === ct && String(l.name || '').replace(/\s+/g, '') === nm) ||
       (!!em && String(eo_(l.email) || '').toLowerCase() === em);
@@ -1550,12 +1553,42 @@ function sendStudentWelcome_(p) {
   var mail = sendNoticeMail_(to, subject, text, bodyHtml, '내 강의실 열기', '');
   return { ok: !!mail.sent, mail: mail };
 }
+/* 이번 한 번만 두 선생님 비교를 허용하는 레벨테스트 신청 — 확정 시 자동 'merged' 정리에서 뺍니다(2026-12-22). */
+var KEEP_LT_ = { 'LT261222-006': 1, 'LT261222-007': 1 };
+/* 진행 중(대기·배정·확정)인 레벨테스트를 연락처 숫자만으로 찾습니다. 30일이 지난 신청은 봐 주지 않습니다. */
+function activeLevelTest_(contact) {
+  var ct = dg_(contact), now = Date.parse(nw_().replace(' ', 'T')), hit = null;
+  if (ct.length < 4) return null;
+  rd_('LevelTests').forEach(function (l) {
+    if (hit || !/^(waiting|matched|confirmed)$/.test(String(l.status)) || dg_(l.contact) !== ct) return;
+    var at = Date.parse(String(l.createdAt || '').replace(' ', 'T'));
+    if (!(at && now && now - at > 30 * 864e5)) hit = l;
+  });
+  return hit;
+}
 function submitLevelTest_(p) {
   return locked_(function () {
     var name = String(p.name || '').trim();
     var contact = String(p.contact || '').trim();
     if (name.length < 2) return NF_('name required');
     if (dg_(contact).length < 4) return NF_('contact required');
+
+    /* 무료 레벨테스트는 연락처(숫자만)당 선생님 한 분·진행 중 신청 1건만(2026-12-22 대표님 지시).
+       같은 연락처에 대기·배정·확정 상태의 신청이 있으면 새로 만들지 않고 안내만 돌려줍니다. */
+    var act = activeLevelTest_(contact);
+    if (act) {
+      var tn = String(act.matchedTeacherName || act.requestedTeacherName || '');
+      var ast = String(act.status);
+      var stKo = ast === 'confirmed' ? '시간 확정' : (ast === 'matched' ? '선생님 배정 · 확정 전' : '선생님 배정 대기');
+      return {
+        ok: false, error: 'active_leveltest',
+        activeTest: { testId: act.testId, status: ast, teacherName: tn },
+        message: '이미 ' + (tn ? tn + ' 선생님과 ' : '') + '진행 중인 무료 레벨테스트가 있습니다. (' +
+          (tn ? tn + ' · ' : '') + act.testId + ' · ' + stKo + ') ' +
+          (tn ? tn + ' 선생님 가능 시간 안에서 시간을 바꿀 수 있고, ' : '') +
+          '다른 선생님으로 바꾸려면 샤온잉글리쉬 카카오톡 채널로 문의해 주세요.'
+      };
+    }
 
     var prefs = parsePrefs_(p.prefs);
     var minutes = Number(p.duration) || 30;
@@ -1595,29 +1628,6 @@ function submitLevelTest_(p) {
       prefDays: list_(p.prefDays).join(','),
       prefTime: String(p.prefTime || '').slice(0, 5)
     };
-    /* 중복 접수 방지 — 같은 이름·연락처·희망 시간으로 12시간 안에 여러 번 눌렸으면
-       (2026-12-16 23:01~23:07 이어인 3건 · 확정 메일 5통) 새로 넣지 않고 이미 접수된 건을 돌려줍니다.
-       대표님 알림 메일도 다시 보내지 않습니다. */
-    var dupKey = JSON.stringify(prefs);
-    var dup = null;
-    var nowAt = Date.parse(nw_().replace(' ', 'T'));
-    rd_('LevelTests').forEach(function (l) {
-      if (dup) return;
-      if (String(l.name) === name && dg_(l.contact) === dg_(contact) && String(l.prefs || '') === dupKey) {
-        var at = Date.parse(String(l.createdAt || '').replace(' ', 'T'));
-        if (!isNaN(at) && !isNaN(nowAt) && Math.abs(nowAt - at) < 12 * 3600 * 1000) dup = l;
-      }
-    });
-    if (dup) {
-      var again = publicTest_(dup);
-      again.prefRank = pref.rank || '';
-      again.waiting = !dup.matchedTeacherId;
-      return {
-        ok: true, duplicate: true, levelTest: again, matched: !!dup.matchedTeacherId,
-        notify: { sent: false, reason: 'duplicate' },
-        message: '이미 접수된 신청입니다. 담당 강사가 시간을 확정하면 안내드립니다.'
-      };
-    }
     append_('LevelTests', row);
 
     /* 새 레벨테스트 신청 → 대표님 메일로 즉시 알림.

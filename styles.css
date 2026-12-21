@@ -1477,6 +1477,12 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px;min-width:720px}
 .tp-lt-steps li{background:var(--cream2);border:1px solid #f7ece4;border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.62;color:var(--ink2)}
 .tp-lt-steps b{display:block;margin-bottom:3px;font-size:12.5px;color:#b6421f;letter-spacing:-.01em}
 .tp-lt-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+/* 무료 레벨테스트에 대한 한마디 — 강사용 응원 배너 (2026-12-22 대표님 지시) */
+.tp-lt-cheer{background:#fffbeb;border:1.5px solid #f0d98a;border-left:5px solid #e0a021;border-radius:14px;padding:12px 16px;margin:0 0 14px;box-shadow:0 8px 20px -18px rgba(150,100,10,.6)}
+.tp-lt-cheer strong{display:block;font-size:14.5px;color:#7a5200;letter-spacing:-.01em}
+.tp-lt-cheer p{margin:4px 0 0;font-size:13px;line-height:1.65;color:#6b5320}
+.tp-lt-cheerline{margin:12px 0 0;padding:10px 12px;background:#fffbeb;border:1px solid #f0d98a;border-radius:10px;font-size:12.5px;line-height:1.65;color:#6b5320}
+.tp-lt-cheerline b{color:#7a5200}
 
 /* 수업이 있는 날 응원 공지 */
 .tp-cheer{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:#fff7ef;border:1px solid #ffd9c2;color:#b6421f;border-radius:14px;padding:13px 18px;margin:0 0 12px;font-weight:800}
