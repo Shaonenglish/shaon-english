@@ -35,7 +35,7 @@ var PROP_SS_ID = 'SS_ID';
 var PROP_ADMIN_PIN = 'ADMIN_PIN';     // 관리자 비밀번호를 담는 속성 이름
 var PROP_INVITE = 'INVITE_CODE';       // 지인 강사가 스스로 등록할 때 쓰는 초대코드
 var ROOM_PREFIX = 'shaon';
-var VERSION = '2026-12-21-live-33';
+var VERSION = '2026-12-21-live-34';
 /* 수강료 표 — config.js 의 teacherTypes.rate · termOptions · rules.monthlyWeeks 와 같은 값입니다.
    서버에서도 같은 금액을 계산합니다(클라이언트가 보낸 금액을 그대로 믿지 않음).
    config.js 의 단가·기간 할인을 고치면 이 표도 함께 고쳐 주세요. */
@@ -222,6 +222,7 @@ var ROUTES_ = {
   monthComments: monthComments_,
   warmup: warmup_,
   adminCheck: adminCheck_,
+  adminSetAdminPin: adminSetAdminPin_,
   adminState: adminState_,
   adminRegisterTeacher: adminRegisterTeacher_,
   adminSetInviteCode: adminSetInviteCode_,
@@ -2581,6 +2582,19 @@ function adminCheck_(p) {
   if (!adminPin_()) return NFM_('admin_pin_unset', '서버 속성 ADMIN_PIN 이 설정되지 않았습니다.');
   if (!ck_(p)) return NP_();
   return { ok: true, version: VERSION };
+}
+
+/* 관리자 비밀번호 변경 — 지금 비밀번호(adminPin)를 확인한 뒤 ScriptProperties 의 ADMIN_PIN 을
+   새 값(newPin)으로 바꿉니다. 숫자 4~12자리(앞뒤 공백 무시), 새 값은 응답에 돌려주지 않습니다.
+   편집기 화면에 들어가지 못할 때 쓰는 경로입니다. */
+function adminSetAdminPin_(p) {
+  if (!adminPin_()) return NFM_('admin_pin_unset', '서버 속성 ADMIN_PIN 이 설정되지 않았습니다.');
+  if (!ck_(p)) return NP_();
+  var next = String(p.newPin == null ? '' : p.newPin).trim();
+  if (!/^[0-9]{4,12}$/.test(next)) return NFM_('pin_format', '관리자 비밀번호는 숫자 4~12자리입니다.');
+  if (next === adminPin_()) return NFM_('same_pin', '지금 비밀번호와 같습니다.');
+  PropertiesService.getScriptProperties().setProperty(PROP_ADMIN_PIN, next);
+  return { ok: true, length: next.length };
 }
 
 /* ------------------------------------------------------------------ */
