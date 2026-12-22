@@ -4439,6 +4439,85 @@
     const m = CFG.media || {};
     return `https://${m.domain || 'jitsi.riot.im'}/${encodeURIComponent(room)}`;
   }
+  /* ---- 수업 중 대기 게이트 (무료 Jitsi 대기실 대체 · 2026-12-22) ----
+     학생 입장 시 강사가 다른 수업 중이면 Jitsi 로 넘기지 않고 대기 화면을 띄우고,
+     강사가 수업을 끝내거나(End class) 종료 시간이 되면 저절로 입장합니다. */
+  function clsTeacherId(e) { return String((e && (e.teacherId || e.matchedTeacherId)) || ''); }
+  function clsKeyOf(e) { return String((e && e.id) || ''); }
+  function sessionEndMs(e) {
+    if (!e) return 0;
+    const now = new Date(), koDay = '일월화수목금토'[now.getDay()];
+    let time = '', mins = 30;
+    if (e.fixed && e.fixed.time) {
+      time = e.fixed.time; mins = minutesOf(e);
+      if (e.fixed.weekday !== undefined && e.fixed.weekday !== null && Number(e.fixed.weekday) !== now.getDay()) return 0;
+    } else {
+      time = String(e.time || ''); mins = Number(e.minutes) || Number(e.duration) || 30;
+      if (e.days && String(e.days).indexOf(koDay) < 0) return 0;
+    }
+    const m = String(time).match(/^(\d{1,2}):(\d{2})/);
+    if (!m) return 0;
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), Number(m[1]), Number(m[2]), 0, 0);
+    return d.getTime() + mins * 60000;
+  }
+  function fmtKstHM(ms) {
+    try { return new Date(ms).toLocaleTimeString('en-GB', { timeZone: 'Asia/Seoul', hour12: false }).slice(0, 5); } catch (e) { return ''; }
+  }
+  function clsWaitMsg(active) {
+    const end = active && Number(active.e) ? fmtKstHM(Number(active.e)) : '';
+    return end
+      ? L(`수업 중입니다. 수업 종료 (${end})까지 잠시만 대기해 주세요.`, `Class is in session. Please wait until ${end} (KST).`)
+      : L('현재 진행 중인 수업이 끝날 때까지 잠시만 대기해 주세요.', 'A class is in progress. Please wait until it ends.');
+  }
+  let clsWaitTimer = null;
+  function stopClsWait() { if (clsWaitTimer) { clearInterval(clsWaitTimer); clsWaitTimer = null; } }
+  async function enterClassroom(e, role, opts) {
+    if (!e) return;
+    if (role === 'teacher' || !liveOn()) { openClassroom(e, role, opts); return; }
+    const tid = clsTeacherId(e), key = clsKeyOf(e);
+    if (!tid || !key) { openClassroom(e, role, opts); return; }
+    let res = null;
+    try {
+      res = await liveCall('classEnter', { teacherId: tid, key: key, name: (e.student && e.student.name) || '', end: sessionEndMs(e) }, { timeout: 8000 });
+    } catch (err) { res = null; }
+    if (!res || !res.ok || !res.busy) { openClassroom(e, role, opts); return; }
+    showClassWait(e, role, opts, res);
+  }
+  function showClassWait(e, role, opts, res) {
+    stopClsWait();
+    const tid = clsTeacherId(e), key = clsKeyOf(e);
+    openModal(`
+      <button class="modal-x" data-close aria-label="${L('닫기', 'Close')}">✕</button>
+      <div style="text-align:center;padding:26px 10px 8px">
+        <div style="font-size:46px">⏳</div>
+        <h2 style="font-size:19px;margin:8px 0">${L('수업 중입니다', 'Class in session')}</h2>
+        <p id="cls-wait-msg" style="font-size:15px;font-weight:800;color:#8a6410;line-height:1.7">${esc(clsWaitMsg(res && res.active))}</p>
+        <p class="note-line">${esc(L('수업이 끝나면 이 화면이 저절로 입장으로 바뀝니다. 잠시만 기다려 주세요.', 'This screen opens the classroom automatically as soon as the class before yours ends.'))}</p>
+        <div class="modal-foot" style="justify-content:center">
+          <button type="button" class="btn btn-line" data-close>${L('닫기', 'Close')}</button>
+        </div>
+      </div>`, { center: true });
+    const poll = async () => {
+      if (!document.getElementById('cls-wait-msg')) {
+        stopClsWait();
+        if (liveOn()) liveCall('classLeave', { teacherId: tid, key: key }, { timeout: 6000 }).catch(() => {});
+        return;
+      }
+      let r = null;
+      try { r = await liveCall('classStatus', { teacherId: tid }, { timeout: 8000 }); } catch (err) { r = null; }
+      if (!r || !r.ok) return;
+      if (!r.active) {
+        stopClsWait();
+        closeModal();
+        toast(L('앞 수업이 끝나 수업방으로 입장합니다.', 'The class before yours has ended — joining the classroom now.'), 'ok');
+        enterClassroom(e, role, opts);
+        return;
+      }
+      const msg = document.getElementById('cls-wait-msg');
+      if (msg) msg.textContent = clsWaitMsg(r.active);
+    };
+    clsWaitTimer = setInterval(poll, 6000);
+  }
   function roomBaseUrl(e) {
     const m = CFG.media || {};
     const room = roomName(e);
@@ -4705,6 +4784,13 @@
     /* 상단 시계(KST·PHT·수업 경과) + 📅 스케줄/달력 패널 */
     wireClassroomClock(leveltest);
 
+    /* 강사가 수업방을 열면 ‘수업 중’ 신호를 올립니다 — 다음 학생은 대기 화면으로. */
+    if (role === 'teacher' && liveOn()) {
+      const tid = clsTeacherId(e) || (teacher && teacher.id) || '';
+      const key = clsKeyOf(e);
+      if (tid && key) liveCall('classEnter', { teacherId: tid, key: key, name: (e.student && e.student.name) || '', end: sessionEndMs(e), teacher: true }, { timeout: 8000 }).catch(() => {});
+    }
+
     /* ===== 렉 복구 · 저대역폭 모드 · 교재 바로 열기 (2026-12-13) =====
        방(room) 이름은 그대로 두고 iframe 만 새로 붙이므로,
        나갔다 들어오지 않고 1초 안에 연결을 다시 맺습니다. */
@@ -4791,6 +4877,8 @@
     const endBtn = $('#room-end');
     if (endBtn) endBtn.addEventListener('click', () => {
       const t = currentTeacher();
+      const endTid = clsTeacherId(e) || (t && t.id) || '';
+      if (liveOn() && endTid) liveCall('classEnd', { teacherId: endTid, key: clsKeyOf(e) }, { timeout: 8000 }).catch(() => {});
       const b = t ? teacherLessonForEnrollment(e, t) : null;
       closeModal();
       openLessonComment(b ? b.id : '', { enrollmentId: e.id });
@@ -4911,6 +4999,8 @@
           studentName: e.student.name, studentContact: phoneKey(e.student.phone),
           date: date, line1: line1, line2: line2
         }, { timeout: 20000 }).catch(() => { });
+        /* 수업 종료 — 대기 중인 다음 학생이 바로 입장할 수 있게 ‘수업 중’ 신호를 내립니다. */
+        liveCall('classEnd', { teacherId: t.id || '', key: '' }, { timeout: 6000 }).catch(() => { });
       }
       closeModal();
       showTeacherCheer();
@@ -6780,12 +6870,14 @@
       </div>
       <div class="page tp-body" style="padding-top:0">
         <div class="wrap" id="tp-body">
+          ${pending ? '' : '<div id="tp-wait-banner"></div>'}
           ${pending ? teacherPendingNotice(t) : `${withTeacherEn(() => teacherAgreementNotice(t))}\n          ${withTeacherEn(() => teacherRoomBar(t))}\n          ${teacherTab === 'pay' ? '' : teacherMustRead()}\n          ${teacherPrincipleNotice()}\n          ${teacherLevelTestNotice()}\n          ${teacherCheerNotice(t)}`}
           ${teacherTabBody(t)}
         </div>
       </div>`;
 
     wireTeacher(t);
+    if (!pending) startWaitWatch(t); else stopWaitWatch();
   }
 
   /* 승인 대기 강사에게 보이는 안내 — 승인되면 무엇이 열리는지 한 번에 알려 줍니다. */
@@ -7147,8 +7239,11 @@
     }));
     wireAvailQuick(t);
 
-    /* 수업 종료 · 2줄 코멘트 */
-    $$('[data-end-lesson]').forEach(b => b.addEventListener('click', () => openLessonComment(b.dataset.endLesson)));
+    /* 수업 종료 · 2줄 코멘트 — 대기 중인 다음 학생이 바로 입장하게 ‘수업 중’ 신호를 내립니다. */
+    $$('[data-end-lesson]').forEach(b => b.addEventListener('click', () => {
+      if (liveOn() && t && t.id) liveCall('classEnd', { teacherId: t.id, key: '' }, { timeout: 6000 }).catch(() => {});
+      openLessonComment(b.dataset.endLesson);
+    }));
 
     /* 오늘 수업 취소 */
     $$('[data-tcancel]').forEach(b => b.addEventListener('click', () => openTeacherCancel(b.dataset.tcancel)));
@@ -11579,17 +11674,22 @@
 
   /* 라이브 배정 건으로 수업방 열기 */
   function liveBookingToEnrollment(b) {
+    const me = liveMe();
+    const mine = me && me.bookings ? me.bookings.find(x => x.bookingId === b.bookingId) : null;
     return {
       id: b.bookingId,
       teacherId: b.matchedTeacherId,
       teacherType: b.teacherType,
       student: { name: b.studentName || '' },
+      days: b.days || (mine && mine.days) || '',
+      time: b.time || (mine && mine.time) || '',
+      minutes: Number(b.duration) || Number(mine && mine.duration) || 30,
       liveRoomName: b.roomName || ''
     };
   }
   function openLiveClassroom(b) {
     if (!b) return;
-    openClassroom(liveBookingToEnrollment(b), session && session.role === 'teacher' ? 'teacher' : 'student');
+    enterClassroom(liveBookingToEnrollment(b), session && session.role === 'teacher' ? 'teacher' : 'student');
   }
 
   /* ------------------------------------------------------------------ */
@@ -11605,6 +11705,28 @@
   /* 강사 포털 탭은 영어 전용 — 배지·안내문·요일·버튼까지 언어 설정과 무관하게 영어로 그립니다
      (강사는 필리핀 원어민 · 2026-12-16 대표님 지시). */
   /* 강사 포털 맨 위 — 내 고정 수업방 링크(인터뷰·레벨테스트·정규 수업 공통) + 복사 버튼 + 겹침 방지 안내. */
+  /* 강사 포털 상단 — 다음 학생이 대기 중이면 눈에 띄는 알림 배너(8초마다 확인). */
+  let tpWaitTimer = null;
+  function stopWaitWatch() { if (tpWaitTimer) { clearInterval(tpWaitTimer); tpWaitTimer = null; } }
+  function startWaitWatch(t) {
+    stopWaitWatch();
+    const me = liveMe();
+    const tid = (me && me.teacher && me.teacher.teacherId) || (t && t.id) || '';
+    if (!tid || !liveOn()) return;
+    const paint = async () => {
+      const box = document.getElementById('tp-wait-banner');
+      if (!box) { stopWaitWatch(); return; }
+      let r = null;
+      try { r = await liveCall('classStatus', { teacherId: tid }, { timeout: 8000 }); } catch (err) { r = null; }
+      if (!r || !r.ok) return;
+      const names = (r.waiting || []).map(x => x.n).filter(Boolean);
+      if (!names.length) { box.innerHTML = ''; return; }
+      const list = names.join(', ');
+      box.innerHTML = `<div class="notice-box" style="background:#fff4e0;border:2px solid #f0a000;border-radius:12px;padding:12px 16px;margin-bottom:14px;font-weight:800;color:#7a4a00" role="alert">⏰ ${esc(withTeacherEn(() => L(`${list} 학생이 대기 중입니다. 정시 종료 부탁드립니다.`, `${list} is waiting for the next class. Please finish on time.`)))}</div>`;
+    };
+    paint();
+    tpWaitTimer = setInterval(paint, 8000);
+  }
   function teacherRoomBar(t) {
     const me = liveMe();
     const tid = (me && me.teacher && me.teacher.teacherId) || (t && t.id) || '';
@@ -12189,7 +12311,9 @@
       const me = liveMe();
       const lt = ((me && me.levelTests) || []).find(x => String(x.testId) === String(b.dataset.ltJoin));
       if (!lt) { toast(L('레벨테스트 신청을 찾지 못했습니다.', 'Could not find that level test.'), 'err'); return; }
-      openClassroom({ id: lt.testId, teacherId: lt.matchedTeacherId, teacherType: lt.teacherType, student: { name: lt.name } }, 'teacher', { leveltest: true });
+      const slot = String(lt.confirmedSlot || ''), tm = slot.match(/(\d{1,2}):(\d{2})/) || [], dm = slot.match(/(\d{1,2})\/(\d{1,2})/) || [], now = new Date();
+      const timeOk = tm.length && (!dm.length || (Number(dm[1]) === now.getMonth() + 1 && Number(dm[2]) === now.getDate()));
+      enterClassroom({ id: lt.testId, teacherId: lt.matchedTeacherId, teacherType: lt.teacherType, student: { name: lt.name }, time: timeOk ? tm[1] + ':' + tm[2] : '', minutes: 15 }, 'teacher', { leveltest: true });
     }));
     /* 레벨테스트 결과지 — 내게 배정된 테스트만 작성·전송합니다. */
     $$('[data-report-open]').forEach(b => b.addEventListener('click', () => {
@@ -13033,7 +13157,7 @@
         const en = state.enrollments.find(x => x.id === joinEl.dataset.joinRoom);
         if (!en) { toast(L('수업 정보를 찾지 못했습니다.', 'Could not find that class.'), 'err'); return; }
         const isTeacherView = session && session.role === 'teacher';
-        openClassroom(en, isTeacherView ? 'teacher' : 'student');
+        enterClassroom(en, isTeacherView ? 'teacher' : 'student');
         return;
       }
       const liveJoin = ev.target.closest('[data-live-join]');
@@ -13044,7 +13168,7 @@
         const fromCache = ((liveCache.student && liveCache.student.bookings) || []).find(x => x.bookingId === bid)
           || (((liveCache.me && liveCache.me.bookings) || []).find(x => x.bookingId === bid));
         if (fromCache) openLiveClassroom(fromCache);
-        else if (mine && mine.live) openLiveClassroom({ bookingId: mine.live.bookingId, matchedTeacherId: mine.live.matchedTeacherId, teacherType: mine.teacherType, student: { name: mine.student.name }, roomName: mine.live.roomName });
+        else if (mine && mine.live) openLiveClassroom({ bookingId: mine.live.bookingId, matchedTeacherId: mine.live.matchedTeacherId, teacherType: mine.teacherType, student: { name: mine.student.name }, roomName: mine.live.roomName, days: mine.live.days, time: mine.live.time, duration: minutesOf(mine) });
         return;
       }
       const copyAny = ev.target.closest('[data-copy-text]');

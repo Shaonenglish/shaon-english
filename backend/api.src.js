@@ -50,7 +50,7 @@ var LEGACY_LT_ROOM_ = {
 /* 무료 Jitsi 방에는 대기실이 없습니다 — 앞 수업과 겹치지 않게 정시 입장 안내. */
 var OVL_KO_ = '앞 수업이 진행 중일 수 있으니 정시(또는 1~2분 전)에 입장해 주세요.';
 var OVL_EN_ = 'Another class may be in session right before yours — please join right on time (or 1–2 minutes early).';
-var VERSION = '2026-12-22-live-37';
+var VERSION = '2026-12-22-live-38';
 /* 수강료 표 — config.js 의 teacherTypes.rate · termOptions · rules.monthlyWeeks 와 같은 값입니다.
    서버에서도 같은 금액을 계산합니다(클라이언트가 보낸 금액을 그대로 믿지 않음).
    config.js 의 단가·기간 할인을 고치면 이 표도 함께 고쳐 주세요. */
@@ -250,6 +250,10 @@ var ROUTES_ = {
   adminDelete: adminDelete_,
   adminInquiries: adminInquiries_,
   adminReply: adminReply_,
+  classStatus: classStatus_,
+  classEnter: classEnter_,
+  classEnd: classEnd_,
+  classLeave: classLeave_,
   ping: function (p) { return { ok: true, time: nw_(), db: getDb_().getId() }; },
   pool: function (p) { return { ok: true, pool: pool_() }; }
 };
@@ -688,6 +692,67 @@ function testRoom_(lt) {
 }
 function overlapHtml_(ko) {
   return '<p style="margin:10px 0 0;color:#8a6410;font-size:13px;line-height:1.6"><b>' + (ko ? OVL_KO_ : OVL_EN_) + '</b></p>';
+}
+
+/* ---- 수업 중 / 대기 신호 (무료 Jitsi 대기실 대체 · 2026-12-22) ----
+   CacheService 에만 둡니다(시트 그대로). cls:<teacherId> = 수업 중, clsw:<teacherId> = 대기 학생 목록. */
+function clsNow_() { return new Date().getTime(); }
+function clsActive_(tid) {
+  var c = CacheService.getScriptCache(), k = 'cls:' + tid, a = null;
+  try { a = JSON.parse(c.get(k) || 'null'); } catch (err) { a = null; }
+  if (a && a.e && clsNow_() >= a.e) { c.remove(k); a = null; }
+  return a;
+}
+function clsWaits_(tid) {
+  var w = [];
+  try { w = JSON.parse(CacheService.getScriptCache().get('clsw:' + tid) || '[]') || []; } catch (err) { w = []; }
+  var cut = clsNow_() - 15 * 60000;
+  return w.filter(function (x) { return x && x.t > cut; }).slice(0, 8);
+}
+function clsSave_(tid, w) { CacheService.getScriptCache().put('clsw:' + tid, JSON.stringify(w || []), 3600); }
+function clsActivePut_(tid, o) {
+  var left = o.e ? Math.ceil((o.e - clsNow_()) / 1000) + 300 : 1800;
+  CacheService.getScriptCache().put('cls:' + tid, JSON.stringify(o), Math.max(60, Math.min(21600, left)));
+}
+function classStatus_(p) {
+  var tid = String(p.teacherId || '').slice(0, 60);
+  if (!tid) return NF_('teacherId required');
+  var a = clsActive_(tid), w = clsWaits_(tid);
+  if (!a && w.length) { clsSave_(tid, []); w = []; }
+  return { ok: true, active: a, waiting: w };
+}
+function classEnter_(p) {
+  var tid = String(p.teacherId || '').slice(0, 60), key = String(p.key || '').slice(0, 80);
+  if (!tid || !key) return NF_('teacherId and key required');
+  var now = clsNow_(), end = Number(p.end) || 0;
+  if (end && end < now) end = 0;
+  var name = String(p.name || '').slice(0, 40) || 'Student';
+  var a = clsActive_(tid);
+  if (a && a.k !== key && !tr_(p.teacher)) {
+    var w = clsWaits_(tid).filter(function (x) { return x.k !== key; });
+    w.unshift({ n: name, k: key, t: now });
+    clsSave_(tid, w.slice(0, 8));
+    return { ok: true, busy: true, active: a, waiting: w.slice(0, 8) };
+  }
+  var cur = a;
+  if (!a || a.k !== key || tr_(p.teacher)) { cur = { s: name, k: key, e: end, t: now }; clsActivePut_(tid, cur); }
+  var keep = clsWaits_(tid).filter(function (x) { return x.k !== key; });
+  clsSave_(tid, keep);
+  return { ok: true, busy: false, active: cur, waiting: keep };
+}
+function classEnd_(p) {
+  var tid = String(p.teacherId || '').slice(0, 60);
+  if (!tid) return NF_('teacherId required');
+  var c = CacheService.getScriptCache(), a = clsActive_(tid);
+  if (!a || !p.key || String(a.k) === String(p.key)) c.remove('cls:' + tid);
+  clsSave_(tid, []);
+  return { ok: true };
+}
+function classLeave_(p) {
+  var tid = String(p.teacherId || '').slice(0, 60), key = String(p.key || '').slice(0, 80);
+  if (!tid || !key) return NF_('teacherId and key required');
+  clsSave_(tid, clsWaits_(tid).filter(function (x) { return x.k !== key; }));
+  return { ok: true };
 }
 
 /* ------------------------------------------------------------------ */
