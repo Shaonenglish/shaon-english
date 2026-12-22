@@ -34,6 +34,9 @@
     try { return fn(); } finally { teacherEnDepth -= 1; }
   }
   const isEn = () => teacherEnDepth > 0 || lang === 'en';
+  /* 2026-12-23 대표님 지시 — 학생이 보는 영어 화면(lang=en)에서는 대표강사 클라라 한 분만 보입니다.
+     강사 포털은 withTeacherEn() 이 isEn() 을 켜므로, 화면 언어가 실제로 en 인지로 판단합니다. */
+  const enClaraOnly = () => lang === 'en';
   /* 인라인 번역: L('한국어', 'English') */
   const L = (ko, en) => (isEn() && en != null ? en : ko);
   function setLang(next) {
@@ -57,13 +60,24 @@
   function selectableSubjects() { return (CFG.subjects || []).filter(s => s && !s.hidden); }
   function subjectVisible(s) { if (!s || s.hidden) return false; return isEn() || !s.korean; }
   function visibleSubjects() { return (CFG.subjects || []).filter(subjectVisible); }
+  /* 영어 화면(클라라 한 분)의 기본 분야 — 클라라가 가르치는 첫 한국어 분야(한글 기초). */
+  function firstKoreanSubjectId() {
+    const s = visibleSubjects().find(x => x && x.korean);
+    return s ? s.id : '';
+  }
+  function defaultApplySubject() {
+    if (enClaraOnly()) { const id = firstKoreanSubjectId(); if (id) return id; }
+    return 'conv';
+  }
   function koreanOnlySubjects(subs) {
     const list = (subs || []).filter(Boolean);
     return list.length > 0 && list.every(id => isKoreanSubject(id));
   }
   function teacherVisible(t) {
-    if (isEn()) return true;
     if (!t) return false;
+    /* 2026-12-23 대표님 지시 — 영어 화면에서는 대표강사 클라라 한 분만 보입니다. */
+    if (enClaraOnly()) return isKoreanTutor(t);
+    if (isEn()) return true;
     if (isKoreanTutor(t)) return false;
     /* 한국어 분야만 가르치는 강사도 국문 화면에서는 빼 둡니다. */
     const subs = Array.isArray(t.subjects) ? t.subjects : [];
@@ -207,9 +221,21 @@
     const b1 = toMin(startB), b2 = b1 + Number(minutesB || 30);
     return a1 < b2 && b1 < a2;
   }
-  function slotsFor(minutes) {
+  /* 시간 칸 — 기본은 10:00~21:00(closeHour+60 이내 종료).
+     2026-12-23: 영어 화면(클라라 한 분)에서는 클라라가 열어 둔 이른 아침(07:00~)·늦은 밤(21:00~) 시간도 함께 보여 줍니다. */
+  function slotsFor(minutes, teacher) {
+    const mins = Number(minutes || CFG.rules.lessonMinutes);
     const limit = CFG.rules.closeHour * 60 + 60;
-    return timeSlots().filter(t => toMin(t) + Number(minutes || CFG.rules.lessonMinutes) <= limit);
+    const base = timeSlots().filter(t => toMin(t) + mins <= limit);
+    if (!enClaraOnly() || !teacher || !teacher.availability) return base;
+    const set = {};
+    base.forEach(x => { set[x] = 1; });
+    Object.keys(teacher.availability).forEach(d => {
+      (teacher.availability[d] || []).forEach(x => {
+        if (teacherFreeForWeekday(teacher, Number(d), x, mins)) set[x] = 1;
+      });
+    });
+    return Object.keys(set).sort();
   }
   function teacherOf(id) {
     return CFG.teacherTypes.find(t => t.id === id) || CFG.teacherTypes[0];
@@ -499,11 +525,17 @@
      한국어 수업(korean: true 분야)은 국내 거주 강사만 맡으므로 그대로 열어 둡니다. */
   function closedTypeIds() { return (CFG.studentClosedTypes || []).map(String); }
   function isClosedType(typeId) { return closedTypeIds().indexOf(String(typeId)) >= 0; }
-  /* 차단한 유형이라도 그 분야가 한국어 수업이면 열어 둡니다. (분야가 없으면 영어 수업으로 봅니다) */
-  function typeClosedFor(typeId, subjectIds) { return isClosedType(typeId) && !isKoreanSubject(subjectIds); }
+  /* 차단한 유형이라도 그 분야가 한국어 수업이면 열어 둡니다. (분야가 없으면 영어 수업으로 봅니다)
+     2026-12-23 대표님 지시 — 영어 화면은 대표강사 클라라 한 분만 보이므로 국내 거주 유형을 닫지 않습니다. */
+  function typeClosedFor(typeId, subjectIds) { return !enClaraOnly() && isClosedType(typeId) && !isKoreanSubject(subjectIds); }
   function teacherTypesFor(subjectId) {
     const all = CFG.teacherTypes;
     if (isKoreanSubject(subjectId)) {
+      const list = all.filter(t => t.korean);
+      if (list.length) return list;
+    }
+    /* 2026-12-23 대표님 지시 — 영어 화면은 대표강사 클라라(국내 거주 유형) 한 분만 보입니다. */
+    if (enClaraOnly()) {
       const list = all.filter(t => t.korean);
       if (list.length) return list;
     }
@@ -607,7 +639,12 @@
     if (!e) return null;
     return teacherById(e.teacherId) || teachersOfType(teacherIdOf(e))[0] || null;
   }
-  function teacherPicker(typeId) { const list = teachersOfType(typeId); return list[0] || null; }
+  function teacherPicker(typeId) {
+    const list = teachersOfType(typeId);
+    /* 2026-12-23 대표님 지시 — 영어 화면에서는 대표강사 클라라 한 분만. */
+    if (enClaraOnly()) { const c = list.find(isKoreanTutor); if (c) return c; }
+    return list[0] || null;
+  }
   function teacherDisplayName(t) { return t ? (isEn() ? (t.name.en || t.name.ko) : t.name.ko) : ''; }
 
   /* ------------------------------------------------------------------ */
@@ -666,11 +703,20 @@
     const step = CFG.rules.slotStepMinutes || 30;
     if (tpl && tpl.days && typeof tpl.days === 'object') {
       Object.keys(tpl.days).forEach(wd => {
-        const d = tpl.days[wd] || {};
-        const from = toMin(d.from || '10:00');
-        const to = toMin(d.to || d.from || '21:00');
+        /* d는 {from,to} 또는 [{from,to}, …] — 하루에 창이 여럿이면 배열(토요일 오전·밤). */
+        const raw = tpl.days[wd];
+        const wins = Array.isArray(raw) ? raw : [raw];
         const list = [];
-        for (let m = from; m < to; m += step) list.push(`${pad2(Math.floor(m / 60))}:${pad2(m % 60)}`);
+        wins.forEach(d => {
+          d = d || {};
+          const from = toMin(d.from || '10:00');
+          const to = toMin(d.to || d.from || '21:00');
+          for (let m = from; m < to; m += step) {
+            const s = `${pad2(Math.floor(m / 60))}:${pad2(m % 60)}`;
+            if (list.indexOf(s) < 0) list.push(s);
+          }
+        });
+        list.sort((a, b) => toMin(a) - toMin(b));
         out[Number(wd)] = list;
       });
       return out;
@@ -681,14 +727,18 @@
     weekdays.forEach(wd => { out[wd] = timeSlots().filter(t => toMin(t) >= from && toMin(t) <= to); });
     return out;
   }
-  /* 요일별 ‘가능 창’(시작~끝) — tpl.days 를 쓴 강사만 돌려줍니다. 없으면 null. */
+  /* 요일별 ‘가능 창’(시작~끝) — tpl.days 를 쓴 강사만 돌려줍니다. 없으면 null.
+     하루에 창이 둘 이상이면 그 요일 값은 [{from,to}, …] 배열입니다(예: 토 오전·밤). */
   function templateWindows(tpl) {
     if (!tpl || !tpl.days || typeof tpl.days !== 'object') return null;
     const out = {};
     Object.keys(tpl.days).forEach(wd => {
-      const d = tpl.days[wd] || {};
-      if (!d.from || !d.to) return;
-      out[Number(wd)] = { from: d.from, to: d.to };
+      const raw = tpl.days[wd];
+      const wins = (Array.isArray(raw) ? raw : [raw]).filter(d => d && d.from && d.to);
+      if (!wins.length) return;
+      out[Number(wd)] = wins.length > 1
+        ? wins.map(d => ({ from: d.from, to: d.to }))
+        : { from: wins[0].from, to: wins[0].to };
     });
     return Object.keys(out).length ? out : null;
   }
@@ -700,24 +750,30 @@
     if (w) t.availabilityWindows = w;
     return t;
   }
-  /* 하루의 가능 창 — availabilityWindows 가 있으면 그 값, 없으면 이어진 30분 칸의 끝으로 계산합니다. */
-  function dayWindow(t, wd) {
+  /* 하루의 가능 창 목록 — availabilityWindows 가 있으면 그 값(하루에 창이 여럿이면 배열),
+     없으면 이어진 30분 칸의 처음~끝으로 계산합니다. */
+  function dayWindows(t, wd) {
     const slots = (slotsOfDay(t, wd) || []).map(toMin).sort((a, b) => a - b);
+    const raw = (t && t.availabilityWindows)
+      ? (t.availabilityWindows[wd] || t.availabilityWindows[String(wd)]) : null;
+    if (raw) {
+      const wins = (Array.isArray(raw) ? raw : [raw])
+        .filter(w => w && w.from && w.to)
+        .map(w => ({ from: toMin(w.from), to: toMin(w.to) }))
+        .filter(w => w.to > w.from);
+      if (wins.length) return wins;
+    }
     if (!slots.length) return null;
     const step = CFG.rules.slotStepMinutes || 30;
-    const meta = (t && t.availabilityWindows)
-      ? (t.availabilityWindows[wd] || t.availabilityWindows[String(wd)]) : null;
-    const from = meta && meta.from ? toMin(meta.from) : slots[0];
-    const to = meta && meta.to ? toMin(meta.to) : slots[slots.length - 1] + step;
-    if (!(to > from)) return null;
-    return { from, to };
+    return [{ from: slots[0], to: slots[slots.length - 1] + step }];
   }
-  /* 그 요일·시간에 수업(기본 30분)을 시작해 창 안에서 끝낼 수 있는지 */
+  /* 그 요일·시간에 수업(기본 30분)을 시작해 창 안에서 끝낼 수 있는지 — 어느 한 창 안에 들어가면 됩니다. */
   function windowFits(t, wd, time, minutes) {
-    const w = dayWindow(t, wd);
-    if (!w) return false;
+    const list = dayWindows(t, wd);
+    if (!list) return false;
     const start = toMin(time);
-    return start >= w.from && start + Number(minutes || 30) <= w.to;
+    const end = start + Number(minutes || 30);
+    return list.some(w => start >= w.from && end <= w.to);
   }
   function slotsOfDay(t, wd) {
     if (!t || !t.availability) return [];
@@ -778,10 +834,10 @@
       const wd = d.value;
       const slots = slotsOfDay(t, wd);
       if (!slots || !slots.length) return;
-      const w = dayWindow(t, wd);
+      const wins = dayWindows(t, wd);
       const hasWindow = !!(t.availabilityWindows && (t.availabilityWindows[wd] || t.availabilityWindows[String(wd)]));
-      const ranges = hasWindow && w
-        ? [`${f(w.from)}~${f(w.to)}`]
+      const ranges = hasWindow && wins && wins.length
+        ? wins.map(w => `${f(w.from)}~${f(w.to)}`)
         : slotRanges(slots);
       if (!ranges.length) return;
       const key = ranges.join(', ');
@@ -901,7 +957,7 @@
       bestTeachersAt = Date.now();
       if (!res || !res.ok || !Array.isArray(res.teachers)) return;
       const server = res.teachers.map(t => bestModelFromTeacher({
-        id: t.teacherId, name: t.name, type: t.type, strengths: t.strengths, photo: t.photo,
+        id: t.teacherId, name: t.name, type: t.type, subjects: t.subjects, strengths: t.strengths, photo: t.photo,
         appeal: t.appeal, place: t.place, availability: t.availability, busy: t.busy, login: t.login
       })).filter(Boolean);
       /* 서버에 아직 없는(권한 승인 전 등록한) 이 브라우저의 강사도 함께 보여 줍니다. */
@@ -1013,6 +1069,19 @@
   /* 레벨테스트 자동 배정 후보 — 승인·대기 ON 이면서 이 유형·분야를 가르칠 수 있는 강사.
      서버 후보 규칙(candidates_)과 같습니다 — 분야를 하나도 적지 않은 강사는 모든 분야로 봅니다. */
   function ltCandidates(typeId, subjectId) {
+    /* 2026-12-23 대표님 지시 — 영어 화면에서는 대표강사 클라라 한 분만 후보입니다(분야와 관계없이). */
+    if (enClaraOnly()) {
+      const c = (state && koreanTutorModel()) || null;
+      return c ? [{
+        id: String(c.id || 't_clara'),
+        name: bestTeacherName(c),
+        type: c.type || 'kr',
+        subjects: Array.isArray(c.subjects) ? c.subjects.slice() : [],
+        availability: c.availability || null,
+        availabilityWindows: c.availabilityWindows || null,
+        busy: Array.isArray(c.busy) ? c.busy : []
+      }] : [];
+    }
     const wanted = String(subjectId || '');
     return standbyPoolList().filter(t => {
       if (!t || !t.type || String(t.type) !== String(typeId)) return false;
@@ -1595,7 +1664,7 @@
   let session = null;
   const emptyPrefs = () => [{ weekday: '', time: '' }, { weekday: '', time: '' }, { weekday: '', time: '' }];
   const applyState = {
-    step: 1, subjectId: 'conv', subjectIds: ['conv'], subjectCustom: '', minutes: CFG.rules.lessonMinutes,
+    step: 1, subjectId: defaultApplySubject(), subjectIds: [defaultApplySubject()], subjectCustom: '', minutes: CFG.rules.lessonMinutes,
     weekly: 2, months: 1, teacherType: CFG.defaultTeacherType, prefs: emptyPrefs(), student: {},
     /* 첫 수업 시작일 — 비어 있거나 자동이면 확정·선택 요일 기준 가장 가까운 수업일로 제안 */
     startDate: '', startAuto: true,
@@ -1604,8 +1673,8 @@
   };
   function resetApply() {
     applyState.step = 1;
-    applyState.subjectIds = ['conv'];
-    applyState.subjectId = 'conv';
+    applyState.subjectIds = [defaultApplySubject()];
+    applyState.subjectId = applyState.subjectIds[0] || defaultApplySubject();
     applyState.subjectCustom = '';
     applyState.prefs = emptyPrefs();
     applyState.student = {};
@@ -2073,9 +2142,9 @@
         try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) { console.warn(e); }
       }
     }
-    /* 2026-12-12 대표님 지시 — 이미 쓰던 브라우저에 저장된 클라라 가능 시간도
-       월 10:00 · 토 18:00~20:00 · 일 18:00~21:00 로 한 번 맞춥니다(다른 요일·시간 없음). */
-    if (s.claraHoursFix !== 'clara-windows-20261212') {
+    /* 2026-12-23 대표님 지시 — 이미 쓰던 브라우저에 저장된 클라라 가능 시간도
+       월·화·수 07:00~09:00 · 토 09:00~10:00, 21:00~23:00 로 한 번 맞춥니다(다른 요일·시간 없음). */
+    if (s.claraHoursFix !== 'clara-windows-20261223') {
       const c = CFG.teachers.find(t => t.id === 't_clara');
       (s.teachers || []).forEach(t => {
         if (!t || t.id !== 't_clara' || !c) return;
@@ -2083,7 +2152,7 @@
         t.availability = built.availability;
         t.availabilityWindows = built.availabilityWindows;
       });
-      s.claraHoursFix = 'clara-windows-20261212';
+      s.claraHoursFix = 'clara-windows-20261223';
       try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) { console.warn(e); }
     }
     /* 2026-12-12 학습자료(파일) 목록을 담을 자리 —예전 저장값에는 없으므로 비어 있으면 만듭니다. */
@@ -2887,7 +2956,7 @@
                 </select>
                 <select id="f-pref-t${i}">
                   <option value="">${L('시간 선택', 'Choose a time')}</option>
-                  ${slotsFor(applyState.minutes).map(t => `<option value="${t}" ${applyState.prefs[i] && applyState.prefs[i].time === t ? 'selected' : ''}>${fmtTime(t)}</option>`).join('')}
+                  ${slotsFor(applyState.minutes, teacherPicker(applyState.teacherType)).map(t => `<option value="${t}" ${applyState.prefs[i] && applyState.prefs[i].time === t ? 'selected' : ''}>${fmtTime(t)}</option>`).join('')}
                 </select>
                 <span class="pref-avail" id="pref-avail-${i}"></span>
               </div>`).join('')}
@@ -3063,7 +3132,7 @@
 
     const first = applyState.prefs[0];
     if (!hasDay(first.weekday) || !first.time) { toast(L('1순위 희망 요일과 시간을 골라 주세요.', 'Please choose a day and time for your first choice.'), 'err'); return false; }
-    const allowed = slotsFor(applyState.minutes);
+    const allowed = slotsFor(applyState.minutes, teacherPicker(applyState.teacherType));
     if (applyState.prefs.some(p => p.time && !allowed.includes(p.time))) {
       toast(L(`${applyState.minutes}분 수업은 늦어도 ${fmtTime(allowed[allowed.length - 1])}에 시작합니다. 희망 시간을 다시 골라 주세요.`,
         `A ${applyState.minutes}-minute class starts no later than ${fmtTime(allowed[allowed.length - 1])}. Please choose another time.`), 'err');
@@ -3105,8 +3174,9 @@
       teacherType: applyState.teacherType,
       teacherTypeName: teacherOf(applyState.teacherType).name,
       teacherId: assignedTeacher ? assignedTeacher.id : '',
-      /* 인터뷰 후 수강신청에서 왔으면 테스트를 본 담당 선생님을 지정합니다. */
-      preferredTeacherId: (applyState.fromTest && applyState.fromTest.teacherId) || '',
+      /* 인터뷰 후 수강신청에서 왔으면 테스트를 본 담당 선생님을 지정합니다.
+         영어 화면(클라라 한 분)에서는 분야와 관계없이 서버도 클라라로 배정되도록 클라라를 지정합니다. */
+      preferredTeacherId: (applyState.fromTest && applyState.fromTest.teacherId) || (enClaraOnly() ? String((koreanTutorCfg() || {}).teacherId || 't_clara') : ''),
       minutes: applyState.minutes,
       weekly: applyState.weekly,
       months: applyState.months,
@@ -5277,7 +5347,7 @@
     const dates = bookableDates();
     if (!bookingDate || !dates.includes(bookingDate)) bookingDate = dates[0];
     const dayFixed = e.fixed && Number(e.fixed.weekday) === parseDate(bookingDate).getDay() ? e.fixed.time : null;
-    const slots = slotsFor(minutesOf(e)).map(t => slotHTML(e, bookingDate, t)).join('');
+    const slots = slotsFor(minutesOf(e), teacherOfEnrollment(e)).map(t => slotHTML(e, bookingDate, t)).join('');
 
     return `
       ${kstLine()}
@@ -6637,7 +6707,7 @@
           <span class="dc-d">${parseDate(d).getDate()}</span>
         </button>`).join('');
       $$('[data-rs-date]', root).forEach(el => el.addEventListener('click', () => { pickDate = el.dataset.rsDate; paint(); }));
-      $('#rs-slots', root).innerHTML = slotsFor(minutesOf(e)).map(t => {
+      $('#rs-slots', root).innerHTML = slotsFor(minutesOf(e), teacherOfEnrollment(e)).map(t => {
         const st = slotState(e, pickDate, t);
         if (st.state === 'mine' && st.booking.id === b.id) return `<button class="slot mine" disabled>${fmtTime(t)}<small>${L('현재 수업', 'current')}</small></button>`;
         if (st.state === 'free') return `<button class="slot" data-rs-slot="${pickDate}|${t}">${fmtTime(t)}<small>${L('가능', 'free')}</small></button>`;
@@ -7846,7 +7916,10 @@
   }
 
   function teacherAvailTab(t) {
-    const times = timeSlots();
+    /* 그 강사가 실제로 열어 둔 시간 칸 — 기본 10:00~21:00 밖(클라라 07:00~09:00 · 21:00~23:00)도 표에 보입니다. */
+    const extra = {};
+    Object.keys(t.availability || {}).forEach(d => (t.availability[d] || []).forEach(x => { extra[x] = 1; }));
+    const times = Array.from(new Set(timeSlots().concat(Object.keys(extra)))).sort();
     return `
       <div class="panel panel-pad">
         <div class="tp-sec-head">
@@ -10169,13 +10242,18 @@
        카드 없이 한국어 수업(한글 기초·회화·문법)을 고르면 대표강사 클라라 한 분만 나옵니다.
        (preset = 분야를 바꿔 다시 그릴 때 입력해 둔 값) */
     preset = preset || {};
+    /* 2026-12-23 대표님 지시 — 영어 화면에서는 대표강사 클라라 한 분만 보입니다. */
+    const claraOnly = enClaraOnly();
     const pool = (bestTeachers || []).concat(localBestTeachers(), (state.teachers || []));
     const picked = teacherId
       ? (pool.find(t => String(t.id || '') === String(teacherId) || String(t.teacherId || '') === String(teacherId))
         || (CFG.teachers || []).find(t => String(t.id) === String(teacherId)) || null)
       : null;
     let pickedModel = picked ? bestModelFromTeacher(picked) : null;
-    const focusId0 = preset.focusId || ((picked && picked.subjects && picked.subjects.length) ? picked.subjects[0] : ((CFG.subjects[0] || {}).id));
+    let focusId0 = preset.focusId || ((picked && picked.subjects && picked.subjects.length) ? picked.subjects[0] : ((CFG.subjects[0] || {}).id));
+    /* 영어 화면(클라라 한 분)에서는 기본 분야가 한국어여야 클라라가 그대로 걸립니다
+       — 기본값 Daily conversation 으로 열리지 않게 첫 한국어 분야(한글 기초)로 맞춥니다. */
+    if (claraOnly && !preset.focusId && !isKoreanSubject(focusId0 || '')) focusId0 = firstKoreanSubjectId() || focusId0;
     /* 국문 화면에는 한국어 분야가 없습니다 — 영어 분야로 돌려 놓습니다. */
     const focusId = (!isEn() && isKoreanSubject(focusId0 || '')) ? (((visibleSubjects()[0] || {}).id) || focusId0) : focusId0;
     const koreanFocus = isKoreanSubject(focusId || '');
@@ -10184,8 +10262,10 @@
        자동 배정으로 되돌립니다 — 대표님 지시 2026-12-14. */
     let pickedTeacher = picked;
     if (pickedModel && typeClosedFor(pickedModel.type, focusId)) { pickedTeacher = null; pickedModel = null; }
+    /* 영어 화면은 클라라 한 분만 — 다른 강사 카드·링크로 들어와도 클라라로 고정합니다. */
+    if (claraOnly && pickedModel && !isKoreanTutor(pickedModel)) { pickedTeacher = null; pickedModel = null; }
     /* 카드에서 고른 선생님·한국어 대표강사는 그 한 사람으로 고정됩니다. */
-    const fixedTarget = pickedModel || (koreanFocus ? clara : null);
+    const fixedTarget = pickedModel || ((koreanFocus || claraOnly) ? clara : null);
     /* 레벨테스트는 30분 — 가능 창(예: 10:00~10:50)을 넘기는 시작 시간은 빼 둡니다. */
     const LT_MINUTES = 30;
     /* 희망 강사를 비워 두면(자동 배정) 승인·대기 ON 강사 전원의 가능 시간을 합쳐 보여 줍니다. */
@@ -10231,12 +10311,20 @@
     function needPickTeacher() {
       return !fixedTarget && !chosenOne() && ltCandidates(curType, curSubject).length > 0;
     }
+    /* 시간 칸 전체 — 기본 시간표(10:00~21:00) 밖의 이른 아침·늦은 밤 시간도
+       강사가 열어 두었으면 보여 줍니다(클라라 07:00~09:00 · 21:00~23:00). */
+    function slotUniverse(cands) {
+      const set = {};
+      timeSlots().forEach(t => { set[t] = 1; });
+      cands.forEach(t => Object.keys((t && t.availability) || {}).forEach(d => ((t.availability[d]) || []).forEach(x => { set[x] = 1; })));
+      return Object.keys(set).sort();
+    }
     function slotsForDate(dateStr) {
       if (freeSelection()) return timeSlots();
       const wd = parseDate(dateStr).getDay();
       const cands = candidates();
       /* 그 시간에 한 명이라도 가능한 강사가 있으면 선택지로 보여 줍니다(합집합). */
-      return timeSlots().filter(time => cands.some(t => slotOpen(t, wd, time)));
+      return slotUniverse(cands).filter(time => cands.some(t => slotOpen(t, wd, time)));
     }
     function dateUsable(dateStr) {
       if (freeSelection()) return parseDate(dateStr).getDay() !== 0;
@@ -10380,10 +10468,10 @@
           </div>`;
     }
     /* 한국어 수업 안내 — 대표강사 이름과 고정 가능 시간(KST)을 그대로 보여 줍니다. */
-    const koreanNote = koreanFocus
+    const koreanNote = (koreanFocus || (claraOnly && fixedTarget && isKoreanTutor(fixedTarget)))
       ? `<p class="note-line lt-korean-note" id="lt-korean-note">🇰🇷 ${L(
-        `한국어 수업은 대표강사 <b>${esc((koreanTutorCfg() || {}).name ? ((koreanTutorCfg().name || {}).ko || '클라라') : '클라라')}</b> 선생님이 맡습니다. 가능 시간(KST): <b>${esc(teacherTimesText(fixedTarget || clara).join(' · ') || '월 10:00~10:50 · 토 18:00~20:00 · 일 18:00~21:00')}</b>`,
-        `Korean classes are taught by <b>${esc(((koreanTutorCfg() || {}).name || {}).en || 'Clara')}</b>. Available times (KST): <b>${esc(teacherTimesText(fixedTarget || clara).join(' · ') || 'Mon 10:00–10:50 · Sat 18:00–20:00 · Sun 18:00–21:00')}</b>`)}</p>`
+        `한국어 수업은 대표강사 <b>${esc((koreanTutorCfg() || {}).name ? ((koreanTutorCfg().name || {}).ko || '클라라') : '클라라')}</b> 선생님이 맡습니다. 가능 시간(KST): <b>${esc(teacherTimesText(fixedTarget || clara).join(' · ') || '월·화·수 07:00~09:00 · 토 09:00~10:00, 21:00~23:00')}</b>`,
+        `Korean classes are taught by <b>${esc(((koreanTutorCfg() || {}).name || {}).en || 'Clara')}</b>. Available times (KST): <b>${esc(teacherTimesText(fixedTarget || clara).join(' · ') || 'Mon–Wed 07:00–09:00 · Sat 09:00–10:00, 21:00–23:00')}</b>`)}</p>`
       : '';
     /* 시간 안내 문구 — 자동 배정/특정 선생님/대기 강사 0명(매칭 대기)을 구분합니다. */
     function timesHintHtml() {
@@ -10405,7 +10493,9 @@
         return `<div style="margin-top:8px">${trackClosedBox('in-modal')}</div>`;
       }
       /* 처음 불러오는 중에는 자유 시간표를 먼저 보여 주면 고를 수 없는 시간이 섞이므로 대기 안내만 봅니다. */
-      if (standbyPool === null && standbyPoolBusy && liveOn()) {
+      /* 클라라(한국어 대표강사) 한 분으로 고정된 신청은 가능 시간을 config.js 에서 바로 읽으므로
+         대기 강사 명부를 기다리지 않고 시간표를 바로 보여 줍니다. */
+      if (standbyPool === null && standbyPoolBusy && liveOn() && !(fixedTarget && isKoreanTutor(fixedTarget))) {
         return `<div class="notice-box info" style="margin-top:8px"><strong>${L('선생님 가능 시간을 불러오고 있습니다', 'Loading teacher availability')}</strong>
           <p>${L('잠시만 기다려 주세요. 대기 중인 선생님이 열어 둔 시간이 곧 표시됩니다.', 'One moment — the times your teachers are free will appear shortly.')}</p></div>`;
       }
