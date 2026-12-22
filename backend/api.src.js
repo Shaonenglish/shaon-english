@@ -35,7 +35,22 @@ var PROP_SS_ID = 'SS_ID';
 var PROP_ADMIN_PIN = 'ADMIN_PIN';     // 관리자 비밀번호를 담는 속성 이름
 var PROP_INVITE = 'INVITE_CODE';       // 지인 강사가 스스로 등록할 때 쓰는 초대코드
 var ROOM_PREFIX = 'shaon';
-var VERSION = '2026-12-22-live-36';
+/* 강사별 고정 수업방(2026-12-22) — config.js media.roomSecret 과 같은 값. app.js teacherRoomName 과 같은 계산입니다. */
+var ROOM_SECRET = 'shaon-room-1900';
+var ROOM_DOMAIN = 'https://jitsi.riot.im/';
+/* 대표님이 직접 정한 강사 고정 방(2026-12-22): Teacher Gi 는 이미 안내한 방을 그대로 고정 방으로 씁니다. */
+var FIXED_TEACHER_ROOMS_ = { 'T261212223537': 'shaon-222006-1gaf8ft' };
+/* 이미 안내 메일이 나간 레벨테스트 4건은 그때 보낸 방 링크를 그대로 씁니다. */
+var LEGACY_LT_ROOM_ = {
+  'LT261216-004': 'shaon-216004-1gse8p4',
+  'LT261221-005': 'shaon-221005-1urgo89',
+  'LT261222-006': 'shaon-222006-1gaf8ft',
+  'LT261222-007': 'shaon-222007-ynh6uw'
+};
+/* 무료 Jitsi 방에는 대기실이 없습니다 — 앞 수업과 겹치지 않게 정시 입장 안내. */
+var OVL_KO_ = '앞 수업이 진행 중일 수 있으니 정시(또는 1~2분 전)에 입장해 주세요.';
+var OVL_EN_ = 'Another class may be in session right before yours — please join right on time (or 1–2 minutes early).';
+var VERSION = '2026-12-22-live-37';
 /* 수강료 표 — config.js 의 teacherTypes.rate · termOptions · rules.monthlyWeeks 와 같은 값입니다.
    서버에서도 같은 금액을 계산합니다(클라이언트가 보낸 금액을 그대로 믿지 않음).
    config.js 의 단가·기간 할인을 고치면 이 표도 함께 고쳐 주세요. */
@@ -159,6 +174,7 @@ var SHEETS = {
 
 var ACTIVE_STATUS = { matched: 1, confirmed: 1, active: 1 };
 var DAY_LABEL = { 1: '월', 2: '화', 3: '수', 4: '목', 5: '금', 6: '토', 0: '일' };
+var DAY_LABEL_EN = { 1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri', 6: 'Sat', 0: 'Sun' };
 /* 요일 값이 실제로 골라졌는지 — 일요일은 0이라 거짓으로 판정되므로 따로 봅니다. */
 function hasDay_(v) { return v !== '' && v !== null && v !== undefined && !isNaN(Number(v)); }
 /* 시트가 시간 값을 Date(1899-12-30T10:00:00)로 돌려줄 때 'HH:MM'만 골라 냅니다. */
@@ -656,10 +672,22 @@ function matchTeacher_(type, subject, prefs, minutes, subjects) {
   return null;
 }
 
-function roomNameFor_(bookingId, teacherId, secret) {
-  var token = hash_(bookingId + '|' + (teacherId || '') + '|' + secret).slice(0, 8);
-  var who = String(bookingId).replace(/[^a-zA-Z0-9]/g, '').slice(-6).toLowerCase() || 'class';
-  return ROOM_PREFIX + '-' + who + '-' + token;
+/* 강사별 고정 수업방 — 인터뷰·레벨테스트·정규 수업 모두 같은 방을 씁니다(2026-12-22).
+   app.js 의 teacherRoomName 과 같은 계산이어야 합니다. */
+function teacherRoom_(teacherId) {
+  var id = String(teacherId || '');
+  if (!id) return '';
+  if (FIXED_TEACHER_ROOMS_[id]) return FIXED_TEACHER_ROOMS_[id];
+  var who = id.replace(/[^a-zA-Z0-9]/g, '').slice(-6).toLowerCase() || 'teacher';
+  return ROOM_PREFIX + '-t-' + who + '-' + hash_('teacher|' + id + '|' + ROOM_SECRET).slice(0, 8);
+}
+function roomUrl_(room) { return ROOM_DOMAIN + room; }
+/* 레벨테스트 방 — 이미 안내된 4건은 예전 링크, 나머지는 강사 고정 방. */
+function testRoom_(lt) {
+  return LEGACY_LT_ROOM_[String((lt && lt.testId) || '')] || teacherRoom_(lt && lt.matchedTeacherId);
+}
+function overlapHtml_(ko) {
+  return '<p style="margin:10px 0 0;color:#8a6410;font-size:13px;line-height:1.6"><b>' + (ko ? OVL_KO_ : OVL_EN_) + '</b></p>';
 }
 
 /* ------------------------------------------------------------------ */
@@ -749,7 +777,7 @@ function publicBooking_(b) {
     teacherType: b.teacherType,
     matchedTeacherId: b.matchedTeacherId || '',
     matchedTeacherName: b.matchedTeacherName || '',
-    roomName: b.roomName || '',
+    roomName: teacherRoom_(b.matchedTeacherId) || b.roomName || '',
     status: b.status,
     createdAt: b.createdAt,
     prefs: parsePrefs_(b.prefs),
@@ -773,6 +801,7 @@ function publicTest_(l) {
     teacherType: l.teacherType || '',
     matchedTeacherId: l.matchedTeacherId || '',
     matchedTeacherName: l.matchedTeacherName || '',
+    roomName: testRoom_(l),
     status: l.status,
     createdAt: l.createdAt,
     prefs: parsePrefs_(l.prefs),
@@ -865,7 +894,6 @@ function submitBooking_(p) {
     var minutes = Number(p.duration) || 30;
 
     var bookingId = seqId_('Bookings', 'bookingId', 'BK', 'bookingId');
-    var secret = rand_(6);
     /* ‘인터뷰 후 수강신청’에서 온 신청 — 테스트를 본 담당 강사가 그 시간에 비어 있으면
        그 선생님으로 바로 배정합니다(자동 매칭보다 우선). 쉬는 중(OFF)·미승인이거나
        그 시간이 비어 있지 않으면 평소처럼 자동 매칭으로 넘깁니다. */
@@ -908,8 +936,8 @@ function submitBooking_(p) {
       teacherType: p.teacherType || '',
       matchedTeacherId: teacher ? teacher.teacherId : '',
       matchedTeacherName: teacher ? teacher.name : '',
-      roomName: teacher ? roomNameFor_(bookingId, teacher.teacherId, secret) : '',
-      roomSecret: teacher ? secret : '',
+      roomName: teacher ? teacherRoom_(teacher.teacherId) : '',
+      roomSecret: '',
       status: teacher ? 'matched' : 'waiting',
       createdAt: nw_(),
       studentAge: p.studentAge || '',
@@ -1062,13 +1090,15 @@ function teacherLevelTestNotifyMail_(row, prefs, teacher) {
       rows.push(['Preferred time', 'To be arranged with the student']);
     }
     rows.push(['Note', note || '(none)']);
+    var room = teacherRoom_(teacher && teacher.teacherId);
+    if (room) rows.push(['Classroom (fixed link)', roomUrl_(room)]);
 
 
     var bodyHtml = '<p style="margin:0 0 10px">' + (teacherName ? ('Hello, <b>' + esc_(teacherName) + '</b>.') : 'Hello.') + '</p>' +
       '<p style="' + S3_ + '">A student has booked a <b>free level test</b> with you.</p>' +
       tbRows_(rows) +
       '<div style="margin:16px 0 0;background:#fff8e8;border:1px solid #f0dfb6;border-radius:12px;padding:13px 15px;color:#8a6410;line-height:1.6">' +
-      esc_(ask) + '</div>';
+      esc_(ask) + '</div>' + overlapHtml_(0);
     var text = subject + '\n\n' + plainOf_(bodyHtml) + '\n\nTeacher Portal: ' + portalUrl;
     return sendNoticeMail_(to, subject, text, bodyHtml, 'Open Teacher Portal', '', portalUrl);
   } catch (err) {
@@ -1513,8 +1543,11 @@ function levelTestConfirmMail_(lt, t, to) {
       ['결과지', '테스트 직후 담당 강사가 이메일로 보내 드립니다.'],
       ['안내', '결과지 수령 후 7일 이내에 등록해 주세요. 이후 재신청은 유료 테스트(5,000원)입니다.']
     ];
+    var room = testRoom_(lt) || teacherRoom_(t && t.teacherId);
     var bodyHtml = '<p style="margin:0 0 12px"><b>' + esc_(name) + '</b> 님, 레벨테스트 시간이 확정되었습니다.</p>' +
       tbRows_(rows) +
+      (room ? '<p style="margin:14px 0 0"><b>수업방 링크</b> <a href="' + roomUrl_(room) + '" style="color:#1d4f91;font-weight:700">' + roomUrl_(room) + '</a></p>' : '') +
+      overlapHtml_(1) +
       '<p style="margin:14px 0 0;' + N48S_ + '">' + REPORT_48H_KO + '</p>';
     var text = subject + '\n\n' + plainOf_(bodyHtml) + '\n\n' + SITE_URL;
     return sendNoticeMail_(to, subject, text, bodyHtml, '사이트 열기', TEACHER_NOTIFY_TO + ',' + NOTIFY_CC);
@@ -1533,6 +1566,7 @@ function sendStudentWelcome_(p) {
   var name = String(p.studentName || '수강생').slice(0, 40);
   var teacher = String(p.teacherName || '').slice(0, 40);
   var first = String(p.firstClass || '').slice(0, 80);
+  var room = teacherRoom_(p.teacherId);
   var subject = MAIL_TAG.lesson + ' 샤온 멤버로서 꼭 지켜 주세요 — 첫 수업 시작 안내';
   var rules = [
     ['① 수업 시작 5분 전 입장', '수업 시작 5분 전에 사이트 내장 수업방에 미리 들어와 주세요. 지각하거나 당일에 참석하지 못하면 수업 1회가 차감됩니다.'],
@@ -1547,7 +1581,9 @@ function sendStudentWelcome_(p) {
       (first ? (teacher ? ' · ' : '') + '첫 수업 <b>' + esc_(first) + '</b> (KST)' : '') + '</p>' : '') +
     '<div style="margin:16px 0 0;' + FW_ + ';color:#41506b">' +
     '<b style="color:#0f2547">수업방 입장</b><br />' + SITE_URL + ' → <b>내 강의실</b> → 수업 시간에 ‘수업방 입장’을 누르면 사이트 안에서 바로 열립니다.<br />' +
+    (room ? '<b style="color:#0f2547">고정 수업방 링크</b> <a href="' + roomUrl_(room) + '" style="color:#1d4f91">' + roomUrl_(room) + '</a><br />' : '') +
     '<b style="color:#0f2547">카카오톡 채널</b> <a href="' + KAKAO_CHAT_URL + '" style="color:#1d4f91">' + KAKAO_CHAT_URL + '</a></div>' +
+    overlapHtml_(1) +
     '<p style="margin:12px 0 0;' + N48S_ + '">' + REPORT_48H_KO + '</p>';
   var text = subject + '\n\n' + plainOf_(bodyHtml);
   var mail = sendNoticeMail_(to, subject, text, bodyHtml, '내 강의실 열기', '');
@@ -1893,9 +1929,11 @@ function teacherClassMail_(b, t) {
       ['Class time (KST)', when || 'To be confirmed'],
       ['Class length', String(b.duration || '') + ' min']
     ];
+    var room = teacherRoom_(t && t.teacherId);
+    if (room) rows.push(['Classroom (fixed link)', roomUrl_(room)]);
     var bodyHtml = '<p style="margin:0 0 12px">Hello <b>' + esc_(name) + '</b>,</p>' +
       '<p style="' + S3_ + '">Congratulations — your <b>first regular class is booked</b>. Please read the rules and sign the class agreement before class.</p>' +
-      tbRows_(rows) + '<div style="margin:14px 0 0">' + tb2_(CLASS_RULES_EN_) + '</div>';
+      tbRows_(rows) + overlapHtml_(0) + '<div style="margin:14px 0 0">' + tb2_(CLASS_RULES_EN_) + '</div>';
     var text = subject + '\n\n' + plainOf_(bodyHtml) + '\n\nTeacher Portal: ' + SITE_URL + '#/teacher';
     return send1_(to, subject, text, {
       htmlBody: mailShell_(subject, bodyHtml, 'Open Class Agreement', SITE_URL + '#/teacher'),
@@ -2887,9 +2925,8 @@ function adminAssign_(p) {
       patch.status = 'confirmed';
       patch.matchedAt = nw_();
       if (kind !== 'leveltest') {
-        var secret = rand_(6);
-        patch.roomSecret = secret;
-        patch.roomName = roomNameFor_(id, teacher.teacherId, secret);
+        patch.roomSecret = '';
+        patch.roomName = teacherRoom_(teacher.teacherId);
       }
     }
     updateById_(sheetName, key, id, patch);

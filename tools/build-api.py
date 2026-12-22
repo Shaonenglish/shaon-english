@@ -106,6 +106,66 @@ def compress_spaces(text: str) -> str:
     return packed
 
 
+def mangle_names(text: str) -> str:
+    """내부 이름(끝에 _ 가 붙은 함수·상수)을 짧게 바꿔 api.js 크기를 줄입니다 (2026-12-22).
+
+    코드 전체가 function(e){...} 한 덩어리라 안쪽 이름은 파일 밖으로 나가지 않습니다.
+    · .뒤(속성)나 :앞(객체 키·삼항)에 나오는 이름은 건드리지 않습니다.
+    · 토큰 목록과 esprima 파싱으로 결과를 다시 확인합니다.
+    """
+    import esprima
+    import itertools
+    toks = esprima.tokenize(text, {"range": True, "comment": True})
+    bad = set()
+    cnt = {}
+    used = set()
+    for i, tok in enumerate(toks):
+        if tok.type != "Identifier":
+            continue
+        used.add(tok.value)
+        name = tok.value
+        if not name.endswith("_") or len(name) <= 3:
+            continue
+        prev = toks[i - 1].value if i > 0 else ""
+        nxt = toks[i + 1].value if i + 1 < len(toks) else ""
+        if prev == "." or nxt == ":":
+            bad.add(name)
+        cnt[name] = cnt.get(name, 0) + 1
+    names = [n for n in cnt if n not in bad]
+    names.sort(key=lambda n: (-(len(n) * cnt[n]), n))
+    reserved = {"break", "case", "catch", "class", "const", "continue", "debugger", "default", "delete", "do", "else", "enum", "export", "extends", "false", "finally", "for", "function", "if", "implements", "import", "in", "instanceof", "interface", "let", "new", "null", "package", "private", "protected", "public", "return", "static", "super", "switch", "this", "throw", "true", "try", "typeof", "var", "void", "while", "with", "yield"}
+    alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ$"
+    pool = itertools.chain(alphabet, ("".join(p) for p in itertools.product(alphabet + "0123456789", repeat=2)))
+    mapping = {}
+    for n in names:
+        for cand in pool:
+            if cand not in used and cand not in reserved:
+                mapping[n] = cand
+                used.add(cand)
+                break
+    out = []
+    prev_end = 0
+    for tok in toks:
+        if tok.type == "Identifier" and tok.value in mapping:
+            out.append(text[prev_end:tok.range[0]])
+            out.append(mapping[tok.value])
+            prev_end = tok.range[1]
+    out.append(text[prev_end:])
+    res = "".join(out)
+
+    # 이름을 바꿨을 뿐 코드가 그대로인지 토큰으로 확인합니다.
+    def code_tokens(t):
+        return [(x.type, mapping.get(x.value, x.value) if x.type == "Identifier" else x.value)
+                for x in t if not x.type.endswith("Comment")]
+    before = code_tokens(toks)
+    after = [(x.type, x.value) for x in esprima.tokenize(res, {"comment": True})
+             if not x.type.endswith("Comment")]
+    if before != after:
+        raise SystemExit("FAIL: 이름 줄이기가 토큰을 바꿨습니다 — 빌드를 멈춥니다.")
+    esprima.parseScript("var __API=(" + res + ");")
+    return res
+
+
 def tighten_lines(text: str) -> str:
     """줄 끝이 ‘아직 식이 끝나지 않은’ 토큰일 때 다음 줄을 붙입다(2026-12-18).
 
@@ -169,6 +229,7 @@ def build(src_text: str) -> str:
     body = strip_comments(src_text)
     try:
         body = compress_spaces(body)
+        body = mangle_names(body)
     except ImportError:
         print("경고: esprima 가 없어 공백 압축을 건너뜁니다(pip install esprima).")
     body = tighten_lines(body)
@@ -179,7 +240,7 @@ def build(src_text: str) -> str:
         def code_tokens(t):
             return [(x.type, x.value) for x in t
                     if not x.type.endswith("Comment") and not (x.type == "Punctuator" and x.value == ";")]
-        before = code_tokens(esprima.tokenize(strip_comments(src_text), {"comment": True}))
+        before = code_tokens(esprima.tokenize(body, {"comment": True}))
         after = code_tokens(esprima.tokenize(squeezed, {"comment": True}))
         if before != after:
             raise SystemExit("FAIL: 줄 정리가 토큰을 바꿨습니다 — 빌드를 멈춥니다.")

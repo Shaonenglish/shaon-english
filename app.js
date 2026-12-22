@@ -4401,14 +4401,43 @@
     for (let i = 0; i < v.length; i++) { h ^= v.charCodeAt(i); h = Math.imul(h, 16777619); }
     return (h >>> 0).toString(36);
   }
+  /* 강사별 고정 수업방(2026-12-22) — 인터뷰·레벨테스트·정규 수업 모두 같은 방.
+     backend/api.src.js teacherRoom_ 과 같은 계산이어야 합니다. */
+  /* 대표님이 직접 정한 강사 고정 방(2026-12-22): Teacher Gi 는 이미 안내한 방을 그대로 고정 방으로 씁니다. */
+  const FIXED_TEACHER_ROOMS = { 'T261212223537': 'shaon-222006-1gaf8ft' };
+  const LT_LEGACY_ROOMS = {
+    'LT261216-004': 'shaon-216004-1gse8p4',
+    'LT261221-005': 'shaon-221005-1urgo89',
+    'LT261222-006': 'shaon-222006-1gaf8ft',
+    'LT261222-007': 'shaon-222007-ynh6uw'
+  };
+  /* 무료 Jitsi 방에는 대기실이 없어 앞 수업과 겹칠 수 있습니다 — 정시 입장 안내. */
+  const ROOM_OVERLAP_KO = '앞 수업이 진행 중일 수 있으니 정시(또는 1~2분 전)에 입장해 주세요.';
+  const ROOM_OVERLAP_EN = 'Another class may be in session right before yours — please join right on time (or 1–2 minutes early).';
+  function teacherRoomName(teacherId) {
+    const id = String(teacherId || '').trim();
+    if (!id) return '';
+    if (FIXED_TEACHER_ROOMS[id]) return FIXED_TEACHER_ROOMS[id];
+    const m = CFG.media || {};
+    const who = id.replace(/[^a-zA-Z0-9]/g, '').slice(-6).toLowerCase() || 'teacher';
+    const token = roomHash('teacher|' + id + '|' + (m.roomSecret || '')).slice(0, 8);
+    return `${m.roomPrefix || 'shaon'}-t-${who}-${token}`;
+  }
   function roomName(e) {
     if (!e) return '';
+    const id = String(e.id || '');
+    if (LT_LEGACY_ROOMS[id]) return LT_LEGACY_ROOMS[id];
+    if (e.teacherId) return teacherRoomName(e.teacherId);
     if (e.liveRoomName) return String(e.liveRoomName);
     const m = CFG.media || {};
-    const base = `${e.id}|${e.teacherId || e.teacherType || ''}|${m.roomSecret || ''}`;
+    const base = `${id}|${e.teacherType || ''}|${m.roomSecret || ''}`;
     const token = roomHash(base).slice(0, 8);
-    const who = String(e.id).replace(/[^a-zA-Z0-9]/g, '').slice(-6) || 'class';
+    const who = id.replace(/[^a-zA-Z0-9]/g, '').slice(-6) || 'class';
     return `${m.roomPrefix || 'shaon'}-${who}-${token}`;
+  }
+  function roomUrlOfName(room) {
+    const m = CFG.media || {};
+    return `https://${m.domain || 'jitsi.riot.im'}/${encodeURIComponent(room)}`;
   }
   function roomBaseUrl(e) {
     const m = CFG.media || {};
@@ -4417,7 +4446,7 @@
       const tpl = m.roomUrlTemplate || m.linkUrl || '';
       if (tpl) return tpl.split('{room}').join(room);
     }
-    return `https://${m.domain || 'meet.ffmuc.net'}/${encodeURIComponent(room)}`;
+    return roomUrlOfName(room);
   }
   /* Jitsi 주소 — 1:1 수업에 맞춘 설정을 해시로 넘깁니다 (2026-12-13).
      · p2p.enabled: 1:1 이면 서버를 거치지 않고 두 사람끼리 직접 연결 → 렉이 크게 줄어듭니다.
@@ -4474,7 +4503,7 @@
     }
     return `<div class="notice-box info">
       <strong>🎥 ${L('사이트 내장 화상 수업방에서 바로 수업 (별도 앱 설치 불필요)', 'Class in the built-in video room — no app to install')}</strong>
-      <p>${esc(isEn() ? m.guideEn : m.guide)}<br />${esc(isEn() ? m.joinNoteEn : m.joinNote)}</p>
+      <p>${esc(isEn() ? m.guideEn : m.guide)}<br />${esc(isEn() ? m.joinNoteEn : m.joinNote)}<br /><b style="color:#8a6410">⏰ ${esc(L(ROOM_OVERLAP_KO, ROOM_OVERLAP_EN))}</b></p>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
         ${classroomBtn(e)}
         <a class="btn btn-line btn-sm" href="${roomBaseUrl(e)}" target="_blank" rel="noopener">${L('새 창에서 열기', 'Open in a new window')}</a>
@@ -4670,6 +4699,7 @@
         <iframe class="room-frame" id="room-frame" src="${url}" title="${L('화상 수업방', 'Video classroom')}" allow="camera; microphone; fullscreen; display-capture; autoplay; clipboard-write; speaker-selection"></iframe>
       </div>
       <div class="room-cal" id="room-cal" hidden>${classroomScheduleHtml(leveltest)}</div>
+      <p class="note-line" style="color:#8a6410;font-weight:800">⏰ ${esc(L(ROOM_OVERLAP_KO, ROOM_OVERLAP_EN))}</p>
       <p class="note-line">${esc(isEn() ? m.backupNoteEn : m.backupNote)}</p>`, { center: true, wide: true, cls: 'room' });
 
     /* 상단 시계(KST·PHT·수업 경과) + 📅 스케줄/달력 패널 */
@@ -6750,7 +6780,7 @@
       </div>
       <div class="page tp-body" style="padding-top:0">
         <div class="wrap" id="tp-body">
-          ${pending ? teacherPendingNotice(t) : `${withTeacherEn(() => teacherAgreementNotice(t))}\n          ${teacherTab === 'pay' ? '' : teacherMustRead()}\n          ${teacherPrincipleNotice()}\n          ${teacherLevelTestNotice()}\n          ${teacherCheerNotice(t)}`}
+          ${pending ? teacherPendingNotice(t) : `${withTeacherEn(() => teacherAgreementNotice(t))}\n          ${withTeacherEn(() => teacherRoomBar(t))}\n          ${teacherTab === 'pay' ? '' : teacherMustRead()}\n          ${teacherPrincipleNotice()}\n          ${teacherLevelTestNotice()}\n          ${teacherCheerNotice(t)}`}
           ${teacherTabBody(t)}
         </div>
       </div>`;
@@ -9806,6 +9836,7 @@
         adminPin: String(adminPinNow()),
         studentName: e.student.name, studentEmail: welcomeTo,
         teacherName: teacherName(e),
+        teacherId: e.teacherId || '',
         firstClass: e.fixed ? `${wd ? wd.label : e.fixed.weekday} ${e.fixed.time}` : ''
       }, { timeout: 40000 }).then(res => {
         if (res && res.ok) toast(L('학생 이메일로 샤온 멤버 필독 안내도 보냈습니다.', 'The ShaOn member guide was emailed to the student.'), 'ok');
@@ -11542,6 +11573,7 @@
         <button type="button" class="btn btn-primary btn-sm" data-live-join="${esc(e.live.bookingId)}">🎥 ${L('수업방 입장', 'Join classroom')}</button>
         <a class="btn btn-line btn-sm" href="#/mypage">${L('내 강의실에서 보기', 'Open My Classroom')}</a>
       </div>
+      <p class="note-line" style="margin-top:8px;color:#8a6410;font-weight:800">⏰ ${esc(L(ROOM_OVERLAP_KO, ROOM_OVERLAP_EN))}</p>
     </div>`;
   }
 
@@ -11572,6 +11604,26 @@
 
   /* 강사 포털 탭은 영어 전용 — 배지·안내문·요일·버튼까지 언어 설정과 무관하게 영어로 그립니다
      (강사는 필리핀 원어민 · 2026-12-16 대표님 지시). */
+  /* 강사 포털 맨 위 — 내 고정 수업방 링크(인터뷰·레벨테스트·정규 수업 공통) + 복사 버튼 + 겹침 방지 안내. */
+  function teacherRoomBar(t) {
+    const me = liveMe();
+    const tid = (me && me.teacher && me.teacher.teacherId) || (t && t.id) || '';
+    const room = teacherRoomName(tid);
+    if (!room) return '';
+    const url = roomUrlOfName(room);
+    return `<div class="panel panel-pad tp-room-bar" style="margin-bottom:16px" role="note">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+        <div>
+          <h2 style="font-size:15px;margin-bottom:4px">🎥 My fixed classroom link</h2>
+          <p style="font-size:12.5px;color:var(--muted);margin:0">The same room for all your classes — free level tests, interviews and regular classes.</p>
+        </div>
+        <a class="btn btn-line btn-sm" href="${esc(url)}" target="_blank" rel="noopener">Open room</a>
+        <button type="button" class="btn btn-primary btn-sm" data-copy-text="${esc(url)}">📋 Copy link</button>
+      </div>
+      <p class="note-line" style="margin-top:8px;word-break:break-all"><b>${esc(url)}</b></p>
+      <p class="note-line" style="margin-top:6px;color:#8a6410"><b>⏰ ${esc(ROOM_OVERLAP_EN)}</b></p>
+    </div>`;
+  }
   function teacherLiveTab(t) { return withTeacherEn(() => teacherLiveTabHTML(t)); }
   function teacherLiveTabHTML(t) {
     const me = liveMe();
@@ -11756,6 +11808,7 @@
           }).join('')}
         </div>`
           : `<span class="sub" style="display:block;font-size:12px;color:#8a6410;margin-top:5px">No preferred time was recorded — please check with the student.</span>`);
+      const ltLegacy = !!LT_LEGACY_ROOMS[l.testId];
       return `<div class="live-class-card lt-card${confirmed ? ' done' : ''}">
       <div style="flex:1 1 260px;min-width:0">
         <strong style="font-size:14.5px">${esc(l.name)} <span class="badge badge-yellow kind-badge" style="margin-left:6px">🎫 Free level test</span>${dupRest ? ` <span class="badge badge-gray">${dupRest + 1} duplicate requests merged</span>` : ''}</strong>
@@ -11767,6 +11820,8 @@
       </div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         <span class="badge ${confirmed ? 'badge-mint' : 'badge-blue'}">${confirmed ? 'Confirmed' : 'Auto-matched'}</span>
+        <button type="button" class="btn btn-primary btn-sm" data-lt-join="${esc(l.testId)}">🎥 Join classroom</button>
+        ${ltLegacy ? '<span class="sub" style="font-size:11px;color:#8a6410">Existing link for this session (already emailed)</span>' : ''}
         <button type="button" class="btn ${l.reportSentAt ? 'btn-line' : 'btn-primary'} btn-sm" data-report-open="${esc(l.testId)}">${l.reportSentAt ? '📄 Result sheet' : '📝 Write & send result'}</button>
         ${l.reportSentAt ? `<button type="button" class="btn btn-line btn-sm" data-sched-edit="${esc(l.testId)}">✏️ Edit schedule</button>` : ''}
         ${confirmed ? '' : (prefs.length ? '' : `<button type="button" class="btn btn-primary btn-sm" data-lt-confirm="${esc(l.testId)}" data-lt-rank="0" data-lt-slot="">✅ Confirm time</button>`)}
@@ -12128,6 +12183,13 @@
         }
         renderTeacher();
       }));
+    }));
+    /* 레벨테스트 수업방 입장 — 이미 안내된 4건은 예전 링크, 나머지는 내 고정 방. */
+    $$('[data-lt-join]').forEach(b => b.addEventListener('click', () => {
+      const me = liveMe();
+      const lt = ((me && me.levelTests) || []).find(x => String(x.testId) === String(b.dataset.ltJoin));
+      if (!lt) { toast(L('레벨테스트 신청을 찾지 못했습니다.', 'Could not find that level test.'), 'err'); return; }
+      openClassroom({ id: lt.testId, teacherId: lt.matchedTeacherId, teacherType: lt.teacherType, student: { name: lt.name } }, 'teacher', { leveltest: true });
     }));
     /* 레벨테스트 결과지 — 내게 배정된 테스트만 작성·전송합니다. */
     $$('[data-report-open]').forEach(b => b.addEventListener('click', () => {
