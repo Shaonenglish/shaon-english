@@ -6875,6 +6875,8 @@
       </div>
       <p class="must-read-lead">${L('매월 <b>30일까지</b> 마지막 수업 시간에 담당 강사와 <b>수업 출결표(출석·결석·보강·당일취소)</b>를 함께 확인해 주세요. <b>학생이 출결표 확인을 마쳐야 강사료 정산·지급이 진행</b>됩니다.',
         'By the <b>30th of every month</b>, please review and confirm the <b>Attendance &amp; Make-up Sheet</b> (completed, absent, make-up, same-day cancellations) together with your student during the last class of the month. <b>Monthly payout is released after the student confirms the attendance sheet.</b>')}</p>
+      <p class="must-read-book">📚 ${L('<b>학생별 수업 교재 업로드</b> — 각 강사는 담당 학생마다 해당 수업 교재를 <b>학생이 다운로드할 수 있도록</b> 올려 두고, <b>첫 정규 수업이 확정되면</b> 해당 교재 자료를 반드시 첨부해 주세요. (<b>📁 수업 자료 → 📤 학생 배포용 수업자료</b> · 아래 <b>📚 학생별 수업 교재 업로드</b> 안내 참고)',
+        '<b>Upload each student’s class textbook</b> — every teacher uploads the class textbook for each student so the student can download it, and <b>when the first regular class is confirmed</b>, the textbook material must be attached. (<b>📁 Teaching materials → 📤 Material for students</b> · see the 📚 notice below)')}</p>
       <p class="must-read-pay">🌐 ${L('해외송금수수료 절감을 위해 월 정산 강사료가 <b>30,000원 이하</b>인 경우, <b>다음 달 수업료와 합산하여 그 다음 달 5일</b>에 함께 지급됩니다.',
         'To save on international wire transfer fees, if a monthly payout is <b>KRW 30,000 or less</b>, it will be combined with the following month\'s pay and sent together on the <b>5th of the month after that</b>.')}</p>
       <p class="must-read-tip">🗓️ ${L('이미 정규 결제·예약된 수업의 취소·보강·결석 처리는 <b>🎯 대기·매칭 / 📅 오늘 수업</b>의 수업 카드 버튼에서 하시면 됩니다. (미결제 학생은 취소할 수업이 없어 <b>✏️ Edit schedule</b>에서 시작일만 바꿔 저장하시면 됩니다.)',
@@ -6885,6 +6887,28 @@
         </a>
         <figcaption>${L('눌러서 크게 보기 — 학생과 함께 확인하는 출결표 예시', 'Tap to enlarge — the attendance sheet example you check with your student')}</figcaption>
       </figure>
+    </div>`;
+  }
+
+  /* 📚 학생별 수업 교재 업로드 안내 — 강사 포털 상단 공지 (2026-12-23 대표님 지시)
+     · 담당 학생마다 해당 수업 교재를 올려 두어 학생이 내려받을 수 있게 합니다.
+     · 첫 정규 수업이 확정되면 해당 교재 자료를 반드시 첨부(업로드)합니다. */
+  function teacherMaterialNotice() {
+    return `<div class="tp-mat-notice" role="note" id="teacher-material-notice">
+      <div class="tp-mat-notice-head">
+        <span class="tp-mat-notice-ico" aria-hidden="true">📚</span>
+        <div>
+          <strong>${L('학생별 수업 교재 업로드 (필독)', 'Upload each student’s class textbook (required)')}</strong>
+          <span>${L('담당 학생마다 그 학생의 수업 교재를 올려 두어야 학생이 내려받아 예습할 수 있습니다.', 'Every student needs their own class textbook uploaded so they can download it before class.')}</span>
+        </div>
+      </div>
+      <ol class="tp-mat-notice-steps">
+        <li><b>${L('① 학생별 교재 업로드 — 학생 다운로드 가능', '① Upload per student — students can download')}</b>${L('<b>📁 수업 자료 → 📤 학생 배포용 수업자료</b>에서 그 학생 카드의 [파일 고르기]로 해당 수업 교재(PDF·이미지·문서)를 골라 [올리기]를 누르세요. 올린 교재는 그 학생의 <b>내 강의실 → 📎 학습자료</b>에 바로 뜨고, 학생이 [내려받기]·[인쇄]할 수 있습니다. 2MB가 넘는 파일은 구글 드라이브 링크로 올려 주세요. <i>자사 교재(와우파닉스 · 안녕, 한글!)는 같은 화면의 [📚 교재 배정]으로 화면 열람 전용으로 열어 주며, 내려받기·인쇄는 되지 않습니다.</i>', 'In <b>📁 Teaching materials → 📤 Material for students</b>, open the student’s card, choose the textbook (PDF, image or document) with [Choose file] and press [Upload]. It appears at once in the student’s <b>My Classroom → 📎 Materials</b>, where they can [Download] or [Print] it. For files over 2MB, paste a Google Drive link. <i>Our own textbooks (Wow! Phonics · Annyeong, Hangeul!) are assigned with [📚 Assign] as view-only on screen — download and print stay blocked.</i>')}</li>
+        <li><b>${L('② 첫 정규 수업 확정 시 교재 자료 첨부', '② When the first regular class is confirmed — attach the textbook material')}</b>${L('<b>첫 정규 수업이 확정되면</b> 첫 수업 전까지 그 학생의 해당 교재 자료를 반드시 올려 주세요. 첫 수업 확정 안내 메일을 받으면 바로 <b>📁 수업 자료</b>에서 교재를 올리고, [✉️ 학생 이메일로 안내 메일 보내기]를 체크해 학생에게도 보내 주세요.', '<b>As soon as a student’s first regular class is confirmed</b>, upload that student’s textbook material before the first class. When the “Congratulations on your first class” email arrives, go to <b>📁 Teaching materials</b>, upload the textbook and keep [✉️ Email this material to the student] ticked.')}</li>
+      </ol>
+      <div class="tp-mat-notice-actions">
+        <button type="button" class="btn btn-primary btn-sm" data-ttab-go="files">📁 ${L('수업 자료에서 교재 올리기', 'Upload in Teaching materials')}</button>
+      </div>
     </div>`;
   }
 
@@ -6941,7 +6965,7 @@
       <div class="page tp-body" style="padding-top:0">
         <div class="wrap" id="tp-body">
           ${pending ? '' : '<div id="tp-wait-banner"></div>'}
-          ${pending ? teacherPendingNotice(t) : `${withTeacherEn(() => teacherAgreementNotice(t))}\n          ${withTeacherEn(() => teacherRoomBar(t))}\n          ${teacherTab === 'pay' ? '' : teacherMustRead()}\n          ${teacherPrincipleNotice()}\n          ${teacherLevelTestNotice()}\n          ${teacherCheerNotice(t)}`}
+          ${pending ? teacherPendingNotice(t) : `${withTeacherEn(() => teacherAgreementNotice(t))}\n          ${withTeacherEn(() => teacherRoomBar(t))}\n          ${teacherTab === 'pay' ? '' : teacherMustRead()}\n          ${teacherTab === 'pay' ? '' : teacherMaterialNotice()}\n          ${teacherPrincipleNotice()}\n          ${teacherLevelTestNotice()}\n          ${teacherCheerNotice(t)}`}
           ${teacherTabBody(t)}
         </div>
       </div>`;
@@ -8617,7 +8641,7 @@
           </div>
           <div class="tp-mat-card is-key">
             <b>📤 ${L('학생 배포용 수업자료', 'Material for students')}</b>
-            <span>${L('아래에서 학생별로 올리면 학생 ‘내 강의실’에서 내려받기·인쇄합니다. PDF는 📖 판서 뷰어로 열어 수업합니다.', 'Upload below for a student — they download or print it in My Classroom. PDFs open in the 📖 annotation viewer.')}</span>
+            <span>${L('아래에서 학생별로 교재·자료를 올리면 학생 ‘내 강의실 → 📎 학습자료’에서 내려받기·인쇄합니다. <b>첫 정규 수업이 확정되면 해당 교재를 반드시 올려 주세요.</b> PDF는 📖 판서 뷰어로 열어 수업합니다.', 'Upload below for a student — they download or print it in My Classroom → 📎 Materials. <b>When the first regular class is confirmed, upload that student’s textbook right away.</b> PDFs open in the 📖 annotation viewer.')}</span>
           </div>
         </div>
         ${teacherLibraryHTML()}
@@ -9058,7 +9082,7 @@
       ${teacherMaterialsGuideHTML()}
       <div class="panel panel-pad">
         <div class="tp-sec-head">
-          <div><h2>📤 ${L('학생 배포용 수업자료', 'Material for students')}</h2><p>${L('학생을 골라 PDF·이미지·문서를 올리면 그 학생의 ‘내 수업 → 학습자료’에 바로 나타납니다. 결제 확인된 학생에게는 안내 메일이 함께 나갑니다. PDF에는 📖 판서 뷰어로 열기 버튼이 붙습니다.', 'Upload for a student and it appears in their My Classroom; paid students also get an email. PDFs get an Annotate button.')}</p></div>
+          <div><h2>📤 ${L('학생 배포용 수업자료', 'Material for students')}</h2><p>${L('학생을 골라 PDF·이미지·문서를 올리면 그 학생의 ‘내 강의실 → 📎 학습자료’에 바로 나타납니다. 결제 확인된 학생에게는 안내 메일이 함께 나갑니다. PDF에는 📖 판서 뷰어로 열기 버튼이 붙습니다. <b>첫 정규 수업이 확정되면 해당 학생의 수업 교재를 이곳에서 꼭 올려 주세요.</b>', 'Upload for a student and it appears in their My Classroom → 📎 Materials; paid students also get an email. PDFs get an Annotate button. <b>When a first regular class is confirmed, upload that student’s textbook here.</b>')}</p></div>
         </div>
         <p class="note-line">${L(`파일은 ${fileBytesText(FILE_MAX_BYTES)}까지 올릴 수 있고, 그보다 큰 파일은 구글 드라이브 링크로 넣어 주세요.`, `Files up to ${fileBytesText(FILE_MAX_BYTES)}; for anything bigger, paste a Google Drive link.`)}</p>
       </div>
@@ -11255,7 +11279,11 @@
     },
     {
       q: 'What are the four steps from level test to the first regular class?',
-      a: '1) A student books a free level test with you — an email arrives, confirm the time within 6 hours in [Standby & matches].\n2) Run the test for 10–15 minutes using the Free Level Test Guide.\n3) Send the result sheet right after the test ([📝 Write & send result]) — the student enrols within 7 days.\n4) Once payment is confirmed, the first regular class is booked and you receive a congratulations email with the Class Agreement.'
+      a: '1) A student books a free level test with you — an email arrives, confirm the time within 6 hours in [Standby & matches].\n2) Run the test for 10–15 minutes using the Free Level Test Guide.\n3) Send the result sheet right after the test ([📝 Write & send result]) — the student enrols within 7 days.\n4) Once payment is confirmed, the first regular class is booked and you receive a congratulations email with the Class Agreement. Upload the student’s textbook right away (see the next question).'
+    },
+    {
+      q: 'How do I upload the class textbook for each student so they can download it?',
+      a: '1) Open 📁 Teaching materials → 📤 Material for students and find the student’s card.\n2) Press [Choose file] and pick the class textbook (PDF, image or document), then press [Upload]. Keep [✉️ Email this material to the student] ticked so the student is emailed too.\n3) The file appears at once in the student’s My Classroom → 📎 Materials, where they can [Download] or [Print] it. Files up to 2MB; for bigger files paste a Google Drive link.\n4) When a first regular class is confirmed, upload that student’s textbook before the first class.\nYour own textbooks and worksheets go here. Our own books (Wow! Phonics · Annyeong, Hangeul!) are assigned with [📚 Assign] as view-only on screen — download and print stay blocked.'
     },
     {
       q: 'The student has not decided the regular schedule yet. What do I put in the result sheet?',

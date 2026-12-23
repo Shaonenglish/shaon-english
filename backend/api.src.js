@@ -50,7 +50,7 @@ var LEGACY_LT_ROOM_ = {
 /* 무료 Jitsi 방에는 대기실이 없습니다 — 앞 수업과 겹치지 않게 정시 입장 안내. */
 var OVL_KO_ = '앞 수업이 진행 중일 수 있으니 정시(또는 1~2분 전)에 입장해 주세요.';
 var OVL_EN_ = 'Another class may be in session right before yours — please join right on time (or 1–2 minutes early).';
-var VERSION = '2026-12-22-live-38';
+var VERSION = '2026-12-23-live-39';
 /* 수강료 표 — config.js 의 teacherTypes.rate · termOptions · rules.monthlyWeeks 와 같은 값입니다.
    서버에서도 같은 금액을 계산합니다(클라이언트가 보낸 금액을 그대로 믿지 않음).
    config.js 의 단가·기간 할인을 고치면 이 표도 함께 고쳐 주세요. */
@@ -1998,7 +1998,9 @@ function teacherClassMail_(b, t) {
     if (room) rows.push(['Classroom (fixed link)', roomUrl_(room)]);
     var bodyHtml = '<p style="margin:0 0 12px">Hello <b>' + esc_(name) + '</b>,</p>' +
       '<p style="' + S3_ + '">Congratulations — your <b>first regular class is booked</b>. Please read the rules and sign the class agreement before class.</p>' +
-      tbRows_(rows) + overlapHtml_(0) + '<div style="margin:14px 0 0">' + tb2_(CLASS_RULES_EN_) + '</div>';
+      tbRows_(rows) + overlapHtml_(0) +
+      '<div style="margin:14px 0 0;padding:12px 14px;border-radius:10px;background:#e9fbf2;border:1px solid #17a673;color:#0b3d2e;line-height:1.65"><b>📚 Before the first class — upload the class textbook for this student.</b><br />Open Teacher Portal → <b>📁 Teaching materials → 📤 Material for students</b>, upload the class textbook for ' + esc_(String(b.studentName || 'your student')) + ' before the first class and keep <b>[✉️ Email this material to the student]</b> ticked, so the student can download and print it in <b>My Classroom → 📎 Materials</b>. Our own books (Wow! Phonics · Annyeong, Hangeul!) are assigned with [📚 Assign] as view-only on screen.</div>' +
+      '<div style="margin:14px 0 0">' + tb2_(CLASS_RULES_EN_) + '</div>';
     var text = subject + '\n\n' + plainOf_(bodyHtml) + '\n\nTeacher Portal: ' + SITE_URL + '#/teacher';
     return send1_(to, subject, text, {
       htmlBody: mailShell_(subject, bodyHtml, 'Open Class Agreement', SITE_URL + '#/teacher'),
