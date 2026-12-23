@@ -2333,6 +2333,7 @@
     document.title = pageTitle(route);
     window.scrollTo({ top: 0, behavior: 'auto' });
     updateHeader();
+    syncAiHelper(route);
   }
 
   /* ------------------------------------------------------------------ */
@@ -13243,6 +13244,617 @@
     }, livePollMs());
   }
 
+  /* ================================================================== */
+  /* 🤖 24시간 자동 상담 도우미 — 강사 포털(#/teacher) · 내 강의실(#/mypage) */
+  /*   · 무료 클라이언트 전용: 빠른 버튼 + 자유 질문 검색(한/영 키워드 점수)  */
+  /*   · 답변의 [바로가기] 버튼 → 해당 탭 / 1:1 문의로 이동                  */
+  /*   · 백엔드·유료 API 없음. 기존 1:1 카톡 버튼(kakao-fab) 위에 쌓입니다.   */
+  /* ================================================================== */
+  const AIH_STOP = new Set([
+    'a', 'an', 'the', 'is', 'are', 'am', 'was', 'were', 'be', 'been', 'being', 'to', 'for', 'of', 'in', 'on', 'at',
+    'and', 'or', 'but', 'with', 'without', 'from', 'by', 'about', 'as', 'into', 'over', 'after', 'before', 'up', 'down',
+    'out', 'off', 'i', 'me', 'my', 'mine', 'you', 'your', 'we', 'our', 'us', 'he', 'she', 'it', 'its', 'they', 'them',
+    'their', 'this', 'that', 'these', 'those', 'there', 'here', 'do', 'does', 'did', 'done', 'doing', 'have', 'has',
+    'had', 'can', 'could', 'will', 'would', 'should', 'shall', 'may', 'might', 'must', 'how', 'what', 'when', 'where',
+    'who', 'whom', 'whose', 'why', 'which', 'if', 'then', 'than', 'so', 'too', 'very', 'just', 'also', 'now', 'please',
+    'tell', 'show', 'give', 'need', 'want', 'know', 'get', 'got', 'any', 'some', 'one', 'yes', 'no', 'not',
+    '은', '는', '이', '가', '을', '를', '에', '에서', '에게', '의', '로', '으로', '와', '과', '도', '만', '좀', '요',
+    '및', '수', '거', '것', '때', '그', '저', '내', '제', '나', '정말', '어떻게', '어디', '어디서', '뭐', '뭔',
+    '뭔가요', '무엇', '뭐예요', '하나요', '해요', '인가요', '나요', '까요', '있나요', '있어요', '되나요', '하는', '할',
+    '한', '이거', '그거', '저거', '이게', '그게', '알려줘', '알려주세요', '궁금해요', '궁금합니다'
+  ]);
+  const AIH_TITLE_SKIP = new Set(['class', 'classes', 'test', 'lesson', 'lessons', 'student', 'students', 'teacher', 'teachers', 'how', 'and', 'the']);
+
+  /* ---------------- 강사용 지식베이스 (12문항) ---------------- */
+  const AIH_TEACHER = [
+    {
+      id: 't-today',
+      t: { ko: '예약된 정규 수업은 어디서 보나요?', en: 'Where are my booked regular classes?' },
+      k: ['booked class', 'booked classes', 'regular class', 'regular classes', 'my classes', 'class schedule', 'timetable',
+        'today tab', 'today', 'upcoming class', 'see booked', 'where is my class', 'booked',
+        '정규수업', '정규 수업', '예약된 수업', '오늘 수업', '오늘수업', '시간표', '수업 목록', '수업목록', '내 수업', '내수업',
+        '수업 어디', '어디서 봐', '예약'],
+      a: {
+        ko: ['로그인하면 바로 열리는 **📅 Today** 탭에서 결제가 끝난 정규 수업(📘 Regular class)의 날짜·시간·학생 이름을 모두 볼 수 있습니다.',
+          '무료 레벨테스트는 Today에 나오지 않습니다 — **🎯 Standby & matches → Classes assigned to me**에서 확인하세요.'],
+        en: ['Open the **📅 Today** tab — it is the tab that opens when you sign in. Every paid regular class (📘 Regular class) is listed there with its date, time and student name.',
+          'Free level tests are not shown in Today — see **🎯 Standby & matches → Classes assigned to me** instead.']
+      },
+      acts: [{ type: 'tab', v: 'today', primary: true, label: { ko: '📅 Today 탭 열기', en: '📅 Open the Today tab' } }]
+    },
+    {
+      id: 't-lt',
+      t: { ko: '무료 레벨테스트는 어디서 보나요?', en: 'Where are free level tests?' },
+      k: ['free level test', 'free level tests', 'level test', 'level tests', 'standby', 'standby & matches',
+        'standby and matches', 'matches', 'classes assigned to me', 'assigned to me', 'assigned classes', 'trial',
+        '레벨테스트', '레벨 테스트', '레테', '무료 레벨테스트', '무료레벨테스트', '대기', '매칭', '배정', '배정된 수업', '수업 배정'],
+      a: {
+        ko: ['**🎯 Standby & matches** 탭을 열고 아래 **“Classes assigned to me”** 목록을 보세요. 무료 레벨테스트는 이름 옆에 노란 **🎫 Free level test** 배지가 붙습니다(10~15분 테스트).',
+          '신청 알림 메일을 받으면 **6시간 이내**에 그 카드에서 [✅ 시간 확정]을 눌러 주세요. 📅 Today에는 결제된 정규 수업만 보입니다.'],
+        en: ['Open **🎯 Standby & matches** and scroll to **“Classes assigned to me”**. Every free level test carries the yellow **🎫 Free level test** badge — a 10–15 minute test with a new student.',
+          'When the request email arrives, confirm the time on that card with [✅ Confirm time] **within 6 hours**. 📅 Today lists paid regular classes only.']
+      },
+      acts: [{ type: 'tab', v: 'live', primary: true, label: { ko: '🎯 Standby & matches 열기', en: '🎯 Open Standby & matches' } }]
+    },
+    {
+      id: 't-upload',
+      t: { ko: '학생에게 교재·PDF는 어떻게 올리나요?', en: 'How do I upload a textbook for a student?' },
+      k: ['upload', 'upload file', 'upload textbook', 'upload pdf', 'send file', 'textbook', 'textbooks', 'materials', 'material',
+        'material for students', 'pdf', 'file', 'files', 'student material', 'share file',
+        '교재', '교재 올리기', '교재올리기', '업로드', '자료', '자료 올리기', '파일', '파일 올리기', '학생 교재', '배포', '올리기'],
+      a: {
+        ko: ['**📁 Teaching materials → 📤 Material for students**에서 학생 카드를 고르고 **[Choose file]**로 교재(PDF·이미지·문서)를 고른 뒤 **[Upload]**를 누르세요. 2MB가 넘는 파일은 **Google Drive 링크**로 넣어 주세요.',
+          '올린 자료는 학생의 **My Classroom → 📎 Materials**에 바로 나타나고, 학생이 내려받기·인쇄할 수 있습니다. 자사 교재(와우파닉스 · 안녕, 한글!)는 **📚 Class textbooks → [📚 Assign]**으로 배정하는 **화면 열람 전용**입니다.'],
+        en: ['In **📁 Teaching materials → 📤 Material for students**, open the student’s card, pick the textbook (PDF, image or document) with **[Choose file]** and press **[Upload]**. For files over 2MB, paste a **Google Drive link** instead.',
+          'It appears at once in the student’s **My Classroom → 📎 Materials**, where they can download or print it. Our own textbooks (Wow! Phonics · Annyeong, Hangeul!) are assigned in **📚 Class textbooks → [📚 Assign]** and are **view-only on screen**.']
+      },
+      acts: [
+        { type: 'tab', v: 'files', primary: true, label: { ko: '📁 Teaching materials 열기', en: '📁 Open Teaching materials' } },
+        { type: 'tab', v: 'books', label: { ko: '📚 Class textbooks', en: '📚 Class textbooks' } }
+      ]
+    },
+    {
+      id: 't-adult',
+      t: { ko: '10대·성인 교재는 무엇으로 하나요?', en: 'What about books for teens & adults?' },
+      k: ['teen', 'teens', 'adult', 'adults', 'middle school', 'high school', 'older students', 'own materials', 'own textbook',
+        'own book', 'have a book', 'experience', 'wow phonics', 'phonics', 'book', 'books',
+        '10대', '십대', '성인', '어른', '중등', '고등', '중학생', '고등학생', '와우파닉스', '파닉스', '보유 교재', '보유교재',
+        '가지고 있는 교재', '교재 뭐', '교재 뭘'],
+      a: {
+        ko: ['**와우파닉스(Wow! Phonics)**는 초급·어린이 파닉스용 교재로, 국내 학생도 구매할 수 있습니다.',
+          '그 밖의 레벨(10대·성인 등)은 강사님이 보유한 교재(experience & own materials)로 수업하시고, 그 **PDF를 학생별로 📁 Teaching materials → 📤 Material for students**에서 올려 주세요.'],
+        en: ['**Wow! Phonics** is for beginners and young learners, and students in Korea can buy it.',
+          'For other levels (teens, adults, etc.), teach with the textbook you already have (experience & own materials) and upload the **PDF per student in 📁 Teaching materials → 📤 Material for students**.']
+      },
+      acts: [{ type: 'tab', v: 'files', primary: true, label: { ko: '📤 교재 업로드하러 가기', en: '📤 Upload a textbook' } }]
+    },
+    {
+      id: 't-room',
+      t: { ko: '내 수업방 링크(고정 방)는 어디에 있나요?', en: 'Where is my classroom link? (Fixed room)' },
+      k: ['classroom link', 'my classroom link', 'fixed room', 'fixed classroom', 'room link', 'class link', 'classroom',
+        'video room', 'jitsi', 'room', '수업방', '수업방 링크', '고정방', '고정 방', '고정 수업방', '링크', '화상방', '수업 링크', '주소'],
+      a: {
+        ko: ['강사마다 **고정 개인 수업방 1개**가 있습니다. 레벨테스트·인터뷰·정규 수업 모두 같은 방을 씁니다.',
+          '강사 포털 맨 위의 **🎥 My fixed classroom link** 카드나 각 수업 카드의 **[🎥 Join classroom]** 버튼으로 들어가세요. 이미 예전 링크를 안내받은 레거시 학생만 기존 링크를 그대로 씁니다.'],
+        en: ['Every teacher has **one fixed personal classroom**. Free level tests, interviews and regular classes all use the same room.',
+          'Use the **🎥 My fixed classroom link** card at the top of the teacher portal, or **[🎥 Join classroom]** on each class card. Only legacy students who were already sent an older link keep that link.']
+      },
+      acts: [{ type: 'tab', v: 'today', label: { ko: '📅 Today 탭으로', en: 'Go to 📅 Today' } }]
+    },
+    {
+      id: 't-result',
+      t: { ko: '레벨테스트 직후에는 무엇을 하나요? (결과지·등록)', en: 'What do I do right after a level test? (Result sheet)' },
+      k: ['result sheet', 'result', 'results', 'write result', 'send result', 'after level test', 'after the test', 'right after',
+        'report', 'feedback', 'enrollment', 'enrolment', 'enrol', 'enroll', 'register student', 'not decided yet', 'leave blank',
+        '결과지', '결과지 작성', '결과지 전송', '레벨테스트 후', '레테 후', '수업 후', '등록', '수강', '미정', '비워', '작성'],
+      a: {
+        ko: ['테스트가 끝나면 바로 **[📝 Write & send result]**를 눌러 영역별 평가·추천 과정·수업시간·한 줄 코멘트를 보내 주세요. **15분 안에** 보내는 것을 권장합니다.',
+          '정규 스케줄이 아직 정해지지 않았으면 **“Not decided yet (leave blank)”**를 고르세요. 학생은 결과지를 받은 뒤 **7일 이내** 스스로 결정해 등록하므로, 강사님이 따로 등록을 재촉하거나 수강료를 안내하지 않으셔도 됩니다.'],
+        en: ['Right after the test, press **[📝 Write & send result]** and send the area scores, recommended course, class length and a one-line comment — within **15 minutes** is recommended.',
+          'If the regular schedule is not decided yet, choose **“Not decided yet (leave blank)”**. The student decides and enrols by themselves **within 7 days** of receiving it, so you do not need to push enrolment or quote tuition.']
+      },
+      acts: [{ type: 'tab', v: 'live', primary: true, label: { ko: '🎯 Standby & matches에서 결과지 쓰기', en: '🎯 Write it in Standby & matches' } }]
+    },
+    {
+      id: 't-pay',
+      t: { ko: '정산일과 30,000원 이월 규정은?', en: 'When is payday & what is the ₩30,000 rule?' },
+      k: ['payday', 'pay', 'payout', 'salary', 'wage', 'settlement', 'settle', 'paid', 'when paid', '30000', '30,000',
+        '30,000 won', '30k', 'payroll', '이월', '정산', '정산일', '급여', '월급', '페이', '지급', '3만원', '30000원', '30,000원'],
+      a: {
+        ko: ['1일~말일까지 완료한 수업분을 **다음 달 5일**에 정산·송금합니다.',
+          '월 정산 강사료가 **30,000원 이하**이면 해외 송금 수수료를 아끼기 위해 **다음 달 급여와 합산**해 그다음 달 5일에 함께 지급합니다.'],
+        en: ['Classes completed from the 1st to the last day of the month are settled and sent on the **5th of the next month**.',
+          'If a monthly payout is **KRW 30,000 or less**, it is combined with the next month’s pay and sent together on the **5th of the month after** (to save on overseas transfer fees).']
+      },
+      acts: [{ type: 'tab', v: 'pay', primary: true, label: { ko: '💰 Pay 탭 열기', en: '💰 Open the Pay tab' } }]
+    },
+    {
+      id: 't-noshow',
+      t: { ko: '노쇼·지각·당일 취소 기준은?', en: 'Student no-show, late or cancellation rules' },
+      k: ['no-show', 'no show', 'noshow', 'late', 'lateness', 'absent', 'student absent', 'cancel', 'cancellation',
+        'same-day cancel', 'penalty', '노쇼', '노 쇼', '지각', '결석', '취소', '당일 취소', '당일취소', '무단', '페널티'],
+      a: {
+        ko: ['수업 **시작 5분 전**에 입장해 주세요. 학생이 **10분 지각**하면 노쇼로 처리됩니다 — 정규 수업은 **100% 인정**, 무료 레벨테스트는 기본 **무급**입니다.',
+          '강사님이 안내 없이 **5분을 넘겨 지각**하거나 노쇼하면 해당 수업은 **미지급**이고 신규 배정에서 제외됩니다. 수업을 **90% 이상** 진행하면 수업으로 인정됩니다.'],
+        en: ['Join the classroom **5 minutes before** the start. If the student is **10 minutes late**, it counts as a no-show — a regular class is **paid 100%**; a free level test is **unpaid** by default.',
+          'If you are more than **5 minutes late without notice** or do not show up, the class is **not paid** and you are excluded from new assignments. If **90% or more** of the class was held, it counts as taught.']
+      },
+      acts: [{ type: 'tab', v: 'agree', primary: true, label: { ko: '📝 Class agreement (5조항) 보기', en: '📝 See the Class agreement' } }]
+    },
+    {
+      id: 't-attend',
+      t: { ko: '월말 출결표 확인과 필독사항은?', en: 'Monthly attendance sheet & MUST-READ' },
+      k: ['attendance', 'attendance sheet', 'monthly sheet', 'monthly attendance', 'must-read', 'must read', 'confirm attendance',
+        '30th', 'month end', '출결', '출결표', '출석', '월말', '30일', '매월 30일', '필독', '필독사항', '확인서'],
+      a: {
+        ko: ['매월 **30일까지** 마지막 수업 시간에 학생과 함께 **출결표**(Completed / Make-up / Same-day cancel / Absent)를 확인해 주세요. **학생이 확인을 마쳐야** 강사료 정산·지급이 진행됩니다.',
+          '아래 버튼으로 출결표 예시 이미지를 크게 열어 볼 수 있습니다.'],
+        en: ['By the **30th of every month**, review the **attendance sheet** (Completed / Make-up / Same-day cancel / Absent) together with your student during the last class. **Payout is released after the student confirms it.**',
+          'Use the button below to open the attendance sheet example full size.']
+      },
+      acts: [{ type: 'open', primary: true, href: { ko: 'assets/attendance-example-kr.png', en: 'assets/attendance-example-en.png' }, label: { ko: '🖼️ 출결표 예시 크게 보기', en: '🖼️ Open the attendance sheet example' } }]
+    },
+    {
+      id: 't-edit',
+      t: { ko: '일정 변경·취소는 어떻게 하나요?', en: 'How do I change or cancel a schedule?' },
+      k: ['change schedule', 'edit schedule', 'reschedule', 'change time', 'cancel class', 'cancel a class', 'schedule change',
+        'start date', 'start-date', 'move class', 'change', 'edit', '결제',
+        '일정 변경', '일정변경', '시간 변경', '시간변경', '스케줄 변경', '취소', '취소하기', '수업 취소', '시작일', '미결제', '변경', '옮기기'],
+      a: {
+        ko: ['**🎯 Standby & matches / 📅 Today**의 수업 카드 버튼으로 취소·보강·결석을 처리하거나, **[✏️ Edit schedule]**에서 일정을 바꿀 수 있습니다.',
+          '아직 결제하지 않은 학생은 취소할 수업이 없으므로 **Start Date(첫 수업 시작일)만** 바꾸고 저장하세요. 진행 중인 수업을 중단·변경할 때는 최소 **2주 전**에 원장님께 알려 주세요.'],
+        en: ['Use the buttons on the class card in **🎯 Standby & matches / 📅 Today** to cancel, arrange a make-up or record an absence — or open **[✏️ Edit schedule]** to change the schedule.',
+          'An unpaid student has no class to cancel: change only the **Start Date** and save. To stop or change an ongoing class, tell the director at least **2 weeks ahead**.']
+      },
+      acts: [
+        { type: 'tab', v: 'live', primary: true, label: { ko: '🎯 Standby & matches 열기', en: '🎯 Open Standby & matches' } },
+        { type: 'tab', v: 'today', label: { ko: '📅 Today 탭', en: '📅 Today tab' } }
+      ]
+    },
+    {
+      id: 't-map',
+      t: { ko: '그림으로 보는 빠른 시작 안내(이미지 맵)가 있나요?', en: 'Is there a visual quick-start guide? (Map)' },
+      k: ['map', 'guide map', 'quick start', 'quick-start', 'visual guide', 'image map', 'flow chart', 'flowchart', 'guide',
+        'teacher map', '가이드', '맵', '이미지맵', '이미지 맵', '빠른 시작', '흐름도', '순서도', '안내도', '매뉴얼'],
+      a: {
+        ko: ['네 — **Teacher Quick-Start Map**(레벨테스트 → 정규 수업 → 정산·일정 규칙 → 1:1 문의)과 **출결표 예시**를 바로 열어 볼 수 있습니다.'],
+        en: ['Yes — open the **Teacher Quick-Start Map** (level test → regular class → payout & schedule rules → 1:1 inquiry) and the **attendance sheet example**.']
+      },
+      acts: [
+        { type: 'open', primary: true, href: 'assets/teacher-guide-map.png?v=20261218b', label: { ko: '🗺️ Teacher Quick-Start Map 열기', en: '🗺️ Open the Teacher Quick-Start Map' } },
+        { type: 'open', href: { ko: 'assets/attendance-example-kr.png', en: 'assets/attendance-example-en.png' }, label: { ko: '🖼️ 출결표 예시', en: '🖼️ Attendance sheet example' } }
+      ]
+    },
+    {
+      id: 't-ask',
+      t: { ko: '여기서 답을 못 찾았어요 — 어디에 물어보나요?', en: 'Still need help? (1:1 inquiry)' },
+      k: ['help', 'inquiry', 'question', 'contact', 'kakao', 'kakaotalk', 'talk', 'ask', 'director', 'message', 'human', 'still need help',
+        '문의', '질문', '도움', '카톡', '카카오', '카카오톡', '원장님', '상담', '연락', '메시지', '물어보기', '문의하기'],
+      a: {
+        ko: ['카카오톡 대신 강사 포털의 **💬 1:1 inquiry** 탭에 남겨 주세요. 나와 원장님만 볼 수 있고, 답변도 그 화면에 바로 올라옵니다.'],
+        en: ['Instead of KakaoTalk, leave a message in the **💬 1:1 inquiry** tab in your portal. Only you and the director can see it, and the answer appears right there.']
+      },
+      acts: [{ type: 'ask', primary: true, label: { ko: '💬 1:1 문의 탭 열기', en: '💬 Open the 1:1 inquiry tab' } }]
+    }
+  ];
+
+  /* ---------------- 학생용 지식베이스 (8문항) ---------------- */
+  const AIH_STUDENT = [
+    {
+      id: 's-room',
+      t: { ko: '수업방 입장은 어떻게 하나요?', en: 'How do I join the classroom?' },
+      k: ['join classroom', 'join class', 'enter classroom', 'enter room', 'classroom', 'video room', 'video class', 'how to join',
+        'jitsi', 'camera', 'microphone', 'mic', 'join',
+        '수업방', '수업방 입장', '입장', '화상', '화상수업', '화상 통화', '들어가기', '수업 참여', '카메라', '마이크', '줌', '수업 시작'],
+      a: {
+        ko: ['**내 강의실** 대시보드의 수업 안내에서 **[🎥 수업방 입장]** 버튼을 누르면 바로 수업방으로 들어갑니다. 별도 앱 설치 없이 브라우저에서 열리고, 처음에는 **마이크·카메라 권한을 허용**해 주세요.',
+          '수업 **시작 5분 전**에 입장하세요. 앞 수업이 진행 중이면 **대기 화면**(종료 시각 표시)이 뜨고, 끝나면 자동으로 입장됩니다.'],
+        en: ['On your **My Classroom** dashboard, press **[🎥 Join classroom]** in the class notice to enter the room. It opens in the browser with no app to install — allow **microphone and camera** permission the first time.',
+          'Join **5 minutes before** the class starts. If the previous class is still in progress, a **waiting screen** shows the end time and you enter automatically when it finishes.']
+      },
+      acts: [{ type: 'tab', v: 'dashboard', primary: true, label: { ko: '🏠 대시보드에서 수업방 입장', en: '🏠 Join from the Dashboard' } }]
+    },
+    {
+      id: 's-materials',
+      t: { ko: '교재와 학습자료는 어디서 받나요?', en: 'Where do I download textbooks and materials?' },
+      k: ['download', 'materials', 'material', 'textbook', 'textbooks', 'print', 'pdf', 'homework', 'file', 'files', 'study materials',
+        '교재', '학습자료', '자료', '다운로드', '내려받기', '인쇄', '숙제', '교재 다운로드', '교재다운로드', '받기'],
+      a: {
+        ko: ['**내 강의실 → 📎 학습자료**에서 선생님이 올려 주신 자료를 **[내려받기]**하거나 **[인쇄]**할 수 있습니다.',
+          '**📚 내 교재**(와우파닉스 · 안녕, 한글! 등)는 내려받기가 아니라 **화면 열람 전용**입니다 — 표지를 누르면 사이트 안에서 바로 펼쳐집니다.'],
+        en: ['In **My Classroom → 📎 Materials**, you can **[Download]** or **[Print]** the files your teacher uploaded.',
+          '**📚 My textbooks** (Wow! Phonics · Annyeong, Hangeul!, etc.) are **view-only on screen** — tap a cover to open it right in the site.']
+      },
+      acts: [
+        { type: 'tab', v: 'files', primary: true, label: { ko: '📎 학습자료 열기', en: '📎 Open Materials' } },
+        { type: 'tab', v: 'books', label: { ko: '📚 내 교재 열기', en: '📚 Open My textbooks' } }
+      ]
+    },
+    {
+      id: 's-leveltest',
+      t: { ko: '무료 레벨테스트는 어떻게 진행되나요?', en: 'How does the free level test work?' },
+      k: ['level test', 'free level test', 'free test', 'leveltest', 'result', 'result sheet', 'enrol', 'enroll', 'after test',
+        '레벨테스트', '레벨 테스트', '레테', '무료 레벨테스트', '무료레벨테스트', '결과지', '신청', '절차', '확정', '강사 선택', '7일', '7일 이내'],
+      a: {
+        ko: ['**선생님 한 명**을 고르고, 그 선생님의 가능한 시간 중에서 원하는 시간을 선택합니다. 신청은 **6시간 안에** 확정됩니다.',
+          '테스트는 10~15분이고, 끝난 뒤 **결과지를 메일·링크**로 받습니다. 결과지를 받은 날부터 **7일 안에** 수강을 결정해 주세요. 7일이 지나 다시 신청하면 유료 레벨테스트(5,000원)로 진행됩니다.'],
+        en: ['Choose **one teacher** and pick a time from that teacher’s available times. Your request is confirmed **within 6 hours**.',
+          'The test takes 10–15 minutes, and you receive the **result sheet by email/link**. Please decide whether to enrol **within 7 days** of receiving it — a re-application after 7 days is a paid test (KRW 5,000).']
+      },
+      acts: []
+    },
+    {
+      id: 's-tuition',
+      t: { ko: '수강료와 결제일·일할 계산은 어떻게 되나요?', en: 'Tuition, monthly payment date and prorated first month' },
+      k: ['tuition', 'fee', 'fees', 'price', 'payment', 'pay', 'payday', 'monthly', 'first month', 'prorated', 'prorate',
+        'pro rata', 'bank', 'account', 'shinhan', 'refund',
+        '수강료', '요금', '결제', '결제일', '입금', '계좌', '은행', '신한', '일할', '일할 계산', '첫 달', '첫달', '매월 1일', '마지막 주', '합산', '환불'],
+      a: {
+        ko: ['수강료는 **매월 1일** 결제·갱신합니다. 첫 달은 시작일부터 그 달 말일까지 **남은 수업 횟수만큼 일할 계산**합니다.',
+          '다음 달이 5주라면 마지막 주는 **합산 결제**(예: 180,000원) 또는 **다음 주 첫 수업부터 시작**(예: 144,000원) 중 선택할 수 있습니다.',
+          '입금 계좌: **신한은행 110-516-687712** (예금주 김은영 · 스토어1900)'],
+        en: ['Tuition is billed and renewed on the **1st of each month**. The first month is **prorated** for the classes left from your start date to the end of that month.',
+          'When the next month has 5 weeks, you can choose either the **bundled payment** (e.g. ₩180,000) or **start from the first class of next month** (e.g. ₩144,000).',
+          'Account: **Shinhan Bank 110-516-687712** (holder Eunyeong Kim · Store1900)']
+      },
+      acts: [{ type: 'tab', v: 'pass', primary: true, label: { ko: '🎟️ 내 수강권 보기', en: '🎟️ Open My credits' } }]
+    },
+    {
+      id: 's-change',
+      t: { ko: '결석·시간 변경·보강 규정이 궁금해요', en: 'Absence, time change and make-up rules' },
+      k: ['absent', 'absence', 'cancel', 'cancellation', 'same-day', 'change time', 'reschedule', 'makeup', 'make-up', 'make up',
+        'postpone', 'late', 'refund', 'change',
+        '결석', '당일 취소', '당일취소', '취소', '시간 변경', '시간변경', '보강', '연기', '지각', '규정', '변경', '옮기기'],
+      a: {
+        ko: ['수업 **하루 전(24시간 전)까지** ‘시간 변경’을 눌러 다른 요일·시간으로 옮기거나 연기할 수 있습니다. 연기하면 수업권이 돌아오고 **보강 쿠폰 1장**이 생깁니다.',
+          '**당일 취소는 불가**(환불 불가)이며 수업 1회가 차감됩니다. 선생님 사정으로 당일 수업이 취소되면 **1회권 보강** 또는 **1,000원 할인 쿠폰**으로 보상됩니다.'],
+        en: ['Up to **24 hours (one day) before** the class, press **Change time** to move it to another day or time, or postpone it. A postponed class returns your credit and gives you **one make-up ticket**.',
+          'A **same-day cancellation** is not possible (not refunded) and one class is deducted. If your teacher cancels on the day, you receive a **make-up ticket** or a **₩1,000 discount coupon**.']
+      },
+      acts: [{ type: 'tab', v: 'booking', primary: true, label: { ko: '📅 수업 예약에서 시간 변경', en: '📅 Change time in Book a class' } }]
+    },
+    {
+      id: 's-attend',
+      t: { ko: '월말 출결표 확인은 언제 하나요?', en: 'When do I check the monthly attendance sheet?' },
+      k: ['attendance', 'attendance sheet', 'monthly', '30th', 'month end', 'check sheet',
+        '출결', '출결표', '출석', '월말', '30일', '매월 30일', '필독', '필독사항', '확인서'],
+      a: {
+        ko: ['매월 **30일까지** 마지막 수업 시간에 담당 선생님과 함께 **출결표**(출석·결석·보강·당일취소)를 확인합니다. 내 강의실 맨 위 **📌 필독사항**에서 예시를 볼 수 있습니다.',
+          '학생이 출결표 확인을 마쳐야 강사료 정산이 진행됩니다.'],
+        en: ['By the **30th of every month**, review the **attendance sheet** (completed, absent, make-up, same-day cancel) together with your teacher during the last class. See the **📌 Must-Read Notice** at the top of My Classroom for an example.',
+          'Payout to the teacher is processed after you confirm the attendance sheet.']
+      },
+      acts: [
+        { type: 'tab', v: 'dashboard', primary: true, label: { ko: '🏠 내 강의실 맨 위로', en: '🏠 Top of My Classroom' } },
+        { type: 'open', href: { ko: 'assets/attendance-example-kr.png', en: 'assets/attendance-example-en.png' }, label: { ko: '🖼️ 출결표 예시 보기', en: '🖼️ See the attendance sheet example' } }
+      ]
+    },
+    {
+      id: 's-ask',
+      t: { ko: '선생님·수업 문의는 어디에 남기나요?', en: 'How do I ask a question or contact my teacher?' },
+      k: ['inquiry', 'question', 'contact', 'ask', 'teacher', 'kakao', 'kakaotalk', 'talk', 'help', 'message', 'consult',
+        '문의', '질문', '상담', '연락', '선생님', '카톡', '카카오', '카카오톡', '도움', '메시지', '1:1 문의', '1:1', '물어보기'],
+      a: {
+        ko: ['홈페이지 **1:1 문의** 게시판에 **비밀글로 질문**을 남길 수 있습니다. 이름·제목은 가려지고, 직접 정한 **4자리 비밀번호**로 내 글과 답변을 확인합니다.',
+          '수업 일정·내용에 대한 문의는 담당 선생님과 상의해 조율합니다. 답변은 사이트 1:1 문의 게시판에 올라옵니다.'],
+        en: ['Leave a **private question** on the **1:1 inquiry** board on the home page. Names and titles are hidden, and you read your own question and its answer with the **4-digit password** you choose.',
+          'For class schedule or lesson questions, check with your teacher. The answer is posted on the 1:1 inquiry board.']
+      },
+      acts: [{ type: 'qna', primary: true, label: { ko: '✍️ 1:1 문의에 질문 남기기', en: '✍️ Ask on the 1:1 inquiry board' } }]
+    },
+    {
+      id: 's-feedback',
+      t: { ko: '수업 피드백과 오늘의 표현은 어디서 보나요?', en: 'Where do I see class feedback and today’s expressions?' },
+      k: ['feedback', 'expression', 'expressions', 'note', 'notes', 'comment', 'review', 'report', 'progress', 'summary',
+        '피드백', '표현', '오늘의 표현', '후기', '코멘트', '리뷰', '수업 노트', '노트', '결과지'],
+      a: {
+        ko: ['**내 강의실** 대시보드의 **‘수업 피드백’**에서 선생님이 남긴 오늘의 표현과 다음 목표를 볼 수 있습니다. 수업이 끝나면 이곳에 쌓입니다.',
+          '레벨테스트 결과지는 별도로 **메일·링크**로 받습니다.'],
+        en: ['On your **My Classroom** dashboard, open **Class feedback** to see today’s expressions and next goal written by your teacher. It appears here after each class.',
+          'Your level-test result sheet arrives separately by **email/link**.']
+      },
+      acts: [{ type: 'tab', v: 'dashboard', primary: true, label: { ko: '🏠 대시보드 열기', en: '🏠 Open the Dashboard' } }]
+    }
+  ];
+
+  /* ---------------- 상태 · 언어 · 역할 ---------------- */
+  const aihState = { open: false, msgs: [], langOverride: null, route: '' };
+
+  function aihRouteActive() {
+    const r = currentRoute();
+    if (r === 'teacher') return !!(session && session.role === 'teacher' && currentTeacher());
+    if (r === 'mypage') return !!(session && session.role === 'student' && currentEnrollment());
+    return false;
+  }
+  function aihRole() { return currentRoute() === 'teacher' ? 'teacher' : 'student'; }
+  /* 강사 포털은 기본 영어(포털을 국문으로 바꾸면 국문), 내 강의실은 기본 한국어(영문 화면이면 영문). */
+  function aihLang() {
+    if (aihState.langOverride) return aihState.langOverride;
+    if (currentRoute() === 'teacher') return lang === 'ko' ? 'ko' : 'en';
+    return lang === 'en' ? 'en' : 'ko';
+  }
+  function aihCfg(role) { return role === 'teacher' ? AIH_TEACHER : AIH_STUDENT; }
+
+  /* ---------------- 검색 — 한/영 키워드·동의어·부분일치·오타 점수 ---------------- */
+  function aihNorm(s) {
+    return String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9가-힣]+/g, ' ').trim().replace(/\s+/g, ' ');
+  }
+  function aihEdit(a, b) {
+    const m = a.length, n = b.length;
+    if (Math.abs(m - n) > 2) return 3;
+    const dp = [];
+    for (let i = 0; i <= m; i++) dp.push([i]);
+    for (let j = 0; j <= n; j++) dp[0][j] = j;
+    for (let i = 1; i <= m; i++) {
+      for (let j = 1; j <= n; j++) {
+        dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      }
+    }
+    return dp[m][n];
+  }
+  function aihScoreItem(it, q) {
+    const qTokens = q.split(' ').filter(t => t && !AIH_STOP.has(t));
+    let score = 0;
+    (it.k || []).forEach(raw => {
+      const k = aihNorm(raw);
+      if (!k) return;
+      /* 여러 단어짜리 표현(영문·국문)은 구절 그대로 들어 있으면 크게 가산 */
+      if (k.indexOf(' ') >= 0) {
+        if (q.indexOf(k) >= 0) score += 8 + Math.min(6, k.length * 0.35);
+        return;
+      }
+      /* 영문 키워드 — 낱말 일치 / 어간 일치 / 한 글자 오타까지 */
+      if (/^[a-z0-9]+$/.test(k)) {
+        for (let i = 0; i < qTokens.length; i++) {
+          const t = qTokens[i];
+          if (t === k) { score += 5; break; }
+          if (k.length >= 4 && (t.indexOf(k) === 0 || (t.length >= 5 && k.indexOf(t) === 0))) { score += 3.5; break; }
+          if (t.length >= 4 && k.length >= 4 && aihEdit(t, k) <= (Math.max(t.length, k.length) >= 7 ? 2 : 1)) { score += 2; break; }
+        }
+        return;
+      }
+      /* 한글 키워드 — 조사가 붙어도 찾도록 부분일치 */
+      if (qTokens.indexOf(k) >= 0) { score += 5; return; }
+      if (k.length >= 2 && q.indexOf(k) >= 0) { score += 4; return; }
+      if (k.length >= 2 && qTokens.some(t => t.length >= 2 && (t.indexOf(k) >= 0 || k.indexOf(t) >= 0))) score += 2.5;
+    });
+    /* 질문 제목에 들어 있는 낱말이면 보너스 */
+    const title = aihNorm(it.t.ko + ' ' + it.t.en);
+    qTokens.forEach(t => { if (t.length >= 2 && !AIH_TITLE_SKIP.has(t) && title.indexOf(t) >= 0) score += 2; });
+    return score;
+  }
+  function aihSearch(role, text, min) {
+    const cfg = aihCfg(role);
+    const q = aihNorm(text);
+    if (!q) return [];
+    const floor = min == null ? 3 : min;
+    const out = [];
+    cfg.forEach((it, idx) => {
+      const s = aihScoreItem(it, q);
+      if (s >= floor) out.push({ item: it, score: s, idx });
+    });
+    out.sort((a, b) => b.score - a.score || a.idx - b.idx);
+    return out;
+  }
+  function aihSuggest(role, text) {
+    const weak = aihSearch(role, text, 0.5).slice(0, 3).map(r => r.item.id);
+    const def = role === 'teacher' ? ['t-today', 't-lt', 't-upload'] : ['s-room', 's-materials', 's-tuition'];
+    def.forEach(id => { if (weak.length < 3 && weak.indexOf(id) < 0) weak.push(id); });
+    return weak.slice(0, 3);
+  }
+
+  /* ---------------- 렌더 — 플로팅 버튼 · 채팅형 드로어 ---------------- */
+  function aihFmt(s) {
+    return esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+  }
+  function aihActHtml(a, lg) {
+    const lab = esc(typeof a.label === 'string' ? a.label : (a.label[lg] || a.label.en || a.label.ko || ''));
+    const cls = 'aih-act' + (a.primary ? ' primary' : '') + (a.type === 'ask' || a.type === 'qna' ? ' ask' : '');
+    if (a.type === 'tab') return `<button type="button" class="${cls}" data-aih-tab="${esc(a.v)}">${lab}</button>`;
+    if (a.type === 'ask') return `<button type="button" class="${cls}" data-aih-act="ask">${lab}</button>`;
+    if (a.type === 'qna') return `<button type="button" class="${cls}" data-aih-act="qna">${lab}</button>`;
+    if (a.type === 'open') {
+      const href = typeof a.href === 'string' ? a.href : (a.href[lg] || a.href.en || a.href.ko || '');
+      return `<a class="${cls}" href="${esc(href)}" target="_blank" rel="noopener">${lab}</a>`;
+    }
+    return '';
+  }
+  function aihInquiryBtn(role, lg) {
+    const en = lg === 'en';
+    const type = role === 'teacher' ? 'ask' : 'qna';
+    const label = role === 'teacher' ? (en ? '💬 Ask in 1:1 inquiry' : '💬 1:1 문의에 질문 남기기') : (en ? '💬 Ask in 1:1 inquiry' : '💬 1:1 문의에 질문 남기기');
+    return `<button type="button" class="aih-act ask" data-aih-act="${type}">${label}</button>`;
+  }
+  function aihBotBubbles(m, role, lg) {
+    const cfg = aihCfg(role);
+    const en = lg === 'en';
+    if (m.miss) {
+      const chips = (m.sugg || []).map(id => {
+        const it = cfg.find(x => x.id === id);
+        return it ? `<button type="button" class="aih-act" data-aih-topic="${esc(it.id)}">${esc(it.t[lg])}</button>` : '';
+      }).join('');
+      return `<div class="aih-bubble"><p>${en
+        ? 'I could not find an exact answer. Try one of these, or leave your question in 1:1 inquiry.'
+        : '딱 맞는 답을 찾지 못했어요. 아래 질문을 눌러 보시거나 1:1 문의에 질문을 남겨 주세요.'}</p>
+        <div class="aih-acts">${chips}${aihInquiryBtn(role, lg)}</div></div>`;
+    }
+    return (m.items || []).map(id => {
+      const it = cfg.find(x => x.id === id);
+      if (!it) return '';
+      const paras = (it.a[lg] || it.a.en || it.a.ko || []).map(p => `<p>${aihFmt(p)}</p>`).join('');
+      const acts = (it.acts || []).map(a => aihActHtml(a, lg)).join('');
+      const head = (m.items.length > 1) ? `<div class="aih-ans-title">${esc(it.t[lg])}</div>` : '';
+      return `<div class="aih-bubble">${head}${paras}${acts ? `<div class="aih-acts">${acts}</div>` : ''}</div>`;
+    }).join('');
+  }
+  function aihMessagesHtml(role, lg) {
+    const cfg = aihCfg(role);
+    const en = lg === 'en';
+    const msgs = aihState.msgs;
+    let out = `<div class="aih-msg bot"><div class="aih-ava sm" aria-hidden="true">🤖</div><div class="aih-col"><div class="aih-bubble">
+        <p>${en
+          ? 'Hi! Pick a question below or type your own — I answer 24/7 with the ShaoOn rules.'
+          : '안녕하세요! 아래에서 질문을 고르거나 직접 입력해 보세요. 샤온 규칙대로 24시간 바로 답해 드려요.'}</p>
+      </div></div></div>`;
+    if (!msgs.length) {
+      out += `<div class="aih-quick" aria-label="${en ? 'Frequently asked questions' : '자주 묻는 질문'}">${cfg.map(it => `<button type="button" class="aih-chip" data-aih-topic="${esc(it.id)}"><span>${esc(it.t[lg])}</span><em aria-hidden="true">→</em></button>`).join('')}</div>`;
+    }
+    msgs.forEach(m => {
+      if (m.role === 'user') {
+        out += `<div class="aih-msg user"><div class="aih-bubble">${esc(m.text)}</div></div>`;
+      } else if (m.role === 'bot') {
+        out += `<div class="aih-msg bot"><div class="aih-ava sm" aria-hidden="true">🤖</div><div class="aih-col">${aihBotBubbles(m, role, lg)}</div></div>`;
+      }
+    });
+    if (msgs.length) {
+      out += `<div class="aih-more"><button type="button" data-aih-reset="1">↺ ${en ? 'See all questions' : '질문 목록 다시 보기'}</button></div>`;
+    }
+    return out;
+  }
+  function aihRender() {
+    const root = $('#ai-help-root');
+    if (!root) return;
+    if (!aihState.open) { root.hidden = true; return; }
+    const lg = aihLang();
+    const role = aihRole();
+    const en = lg === 'en';
+    const prev = $('#aih-body');
+    const keepTop = prev ? prev.scrollTop : 0;
+    root.hidden = false;
+    root.innerHTML = `
+      <div class="aih-back" data-aih-close="1"></div>
+      <aside class="aih-drawer" role="dialog" aria-modal="true" aria-labelledby="aih-title">
+        <header class="aih-head">
+          <div class="aih-ava" aria-hidden="true">🤖</div>
+          <div class="aih-head-t">
+            <h2 id="aih-title">${en ? '24h Helper' : '24시간 자동 상담'}</h2>
+            <p>${role === 'teacher'
+              ? (en ? 'ShaoOn teacher portal · quick answers (EN / KR)' : '샤온 강사 포털 자주 묻는 질문 · 영/국문')
+              : (en ? 'My Classroom · quick answers' : '내 강의실 자주 묻는 질문 · 24시간')}</p>
+          </div>
+          <div class="aih-lang" role="group" aria-label="Language">
+            <button type="button" data-aih-lang="en" class="${en ? 'on' : ''}" aria-pressed="${en}">EN</button>
+            <button type="button" data-aih-lang="ko" class="${!en ? 'on' : ''}" aria-pressed="${!en}">KR</button>
+          </div>
+          <button type="button" class="aih-x" data-aih-close="1" aria-label="${en ? 'Close' : '닫기'}">✕</button>
+        </header>
+        <div class="aih-body" id="aih-body" role="log" aria-live="polite">${aihMessagesHtml(role, lg)}</div>
+        <form class="aih-form" id="aih-form" autocomplete="off">
+          <label class="aih-sr" for="aih-input">${en ? 'Ask a question' : '질문 입력'}</label>
+          <input id="aih-input" type="text" maxlength="120" enterkeyhint="send" placeholder="${en ? 'Type a question… e.g. payday, upload pdf' : '질문을 입력하세요… 예) payday, 교재 다운로드, 결제'}" />
+          <button type="submit" class="aih-send" aria-label="${en ? 'Send' : '보내기'}">➤</button>
+        </form>
+      </aside>`;
+    const body = $('#aih-body');
+    if (body) body.scrollTop = keepTop;
+  }
+  function aihScrollBottom() {
+    const b = $('#aih-body');
+    if (b) b.scrollTop = b.scrollHeight;
+  }
+  function aihOpen() {
+    if (!aihRouteActive()) return;
+    aihState.open = true;
+    aihRender();
+    aihScrollBottom();
+    setTimeout(() => { const inp = $('#aih-input'); if (inp) inp.focus(); }, 60);
+  }
+  function aihClose() {
+    if (!aihState.open) return;
+    aihState.open = false;
+    const root = $('#ai-help-root');
+    if (root) root.hidden = true;
+    const fab = $('#ai-help-fab');
+    if (fab && !fab.hidden) { try { fab.focus(); } catch (e) { /* ignore */ } }
+  }
+  function aihAsk(raw, topicId) {
+    const role = aihRole();
+    const lg = aihLang();
+    const cfg = aihCfg(role);
+    if (topicId) {
+      const it = cfg.find(x => x.id === topicId);
+      if (!it) return;
+      aihState.msgs.push({ role: 'user', text: it.t[lg] });
+      aihState.msgs.push({ role: 'bot', items: [it.id] });
+    } else {
+      const text = String(raw || '').trim();
+      if (!text) return;
+      aihState.msgs.push({ role: 'user', text });
+      const res = aihSearch(role, text, 3);
+      if (res.length) {
+        const top = res[0].score;
+        let hits = res.filter(r => r.score >= top * 0.62).slice(0, 2);
+        if (hits.length > 1 && hits[1].score < 4) hits = hits.slice(0, 1);
+        aihState.msgs.push({ role: 'bot', items: hits.map(h => h.item.id) });
+      } else {
+        aihState.msgs.push({ role: 'bot', miss: true, sugg: aihSuggest(role, text) });
+      }
+    }
+    aihRender();
+    aihScrollBottom();
+    const inp = $('#aih-input');
+    if (inp) { inp.value = ''; try { inp.focus(); } catch (e) { /* ignore */ } }
+  }
+  /* 답변의 [바로가기] — 강사 포털/내 강의실의 해당 탭으로 이동 */
+  function aihGoTab(tab) {
+    const r = currentRoute();
+    aihClose();
+    if (r === 'teacher') { teacherTab = tab; renderTeacher(); }
+    else if (r === 'mypage') { myTab = tab; renderMyPage(); }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }
+  function onAiHelperClick(ev) {
+    const el = ev.target && ev.target.closest
+      ? ev.target.closest('[data-aih-close],[data-aih-lang],[data-aih-topic],[data-aih-tab],[data-aih-act],[data-aih-reset]')
+      : null;
+    if (!el) return;
+    if (el.hasAttribute('data-aih-close')) { aihClose(); return; }
+    if (el.hasAttribute('data-aih-lang')) {
+      aihState.langOverride = el.getAttribute('data-aih-lang') === 'ko' ? 'ko' : 'en';
+      aihRender();
+      aihScrollBottom();
+      return;
+    }
+    if (el.hasAttribute('data-aih-reset')) {
+      aihState.msgs = [];
+      aihRender();
+      aihScrollBottom();
+      return;
+    }
+    if (el.hasAttribute('data-aih-topic')) { aihAsk('', el.getAttribute('data-aih-topic')); return; }
+    if (el.hasAttribute('data-aih-tab')) { aihGoTab(el.getAttribute('data-aih-tab')); return; }
+    const act = el.getAttribute('data-aih-act');
+    if (act === 'ask') { aihGoTab('ask'); return; }
+    if (act === 'qna') { aihClose(); goScroll('#qna'); return; }
+  }
+  /* 라우터가 바뀔 때마다 플로팅 버튼을 보이거나 숨기고, 열려 있던 도우미를 정리합니다. */
+  function syncAiHelper(route) {
+    const fab = $('#ai-help-fab');
+    const root = $('#ai-help-root');
+    if (!fab || !root) return;
+    if (aihState.route !== route) {
+      aihState.route = route;
+      aihState.msgs = [];
+      aihState.langOverride = null;
+      aihState.open = false;
+    }
+    const active = aihRouteActive();
+    fab.hidden = !active;
+    if (!active) {
+      aihState.open = false;
+      root.hidden = true;
+      return;
+    }
+    const lg = aihLang();
+    const tEl = $('#ai-help-fab-t');
+    const sEl = $('#ai-help-fab-s');
+    if (tEl) tEl.textContent = lg === 'en' ? 'Ask Helper' : '자동 상담';
+    if (sEl) sEl.textContent = lg === 'en' ? '24h · instant answers' : '24시간 바로 답변';
+    fab.setAttribute('aria-label', lg === 'en' ? 'Open the 24h self-service helper' : '24시간 자동 상담 도우미 열기');
+    if (aihState.open) aihRender();
+    else root.hidden = true;
+  }
+
   function boot() {
     state = loadState();
     teacherLang = lang;
@@ -13373,6 +13985,25 @@
       location.hash = '#/home';
       router();
       toast(L('데모 데이터를 초기화했습니다.', 'Demo data reset.'), 'ok');
+    });
+
+    /* 🤖 24시간 자동 상담 도우미 — 플로팅 버튼 · 드로어 이벤트 */
+    const aihFab = $('#ai-help-fab');
+    if (aihFab) aihFab.addEventListener('click', aihOpen);
+    const aihRoot = $('#ai-help-root');
+    if (aihRoot) {
+      aihRoot.addEventListener('click', onAiHelperClick);
+      aihRoot.addEventListener('submit', ev => {
+        if (!ev.target || ev.target.id !== 'aih-form') return;
+        ev.preventDefault();
+        const inp = $('#aih-input');
+        const v = inp ? String(inp.value || '') : '';
+        if (!v.trim()) return;
+        aihAsk(v);
+      });
+    }
+    document.addEventListener('keydown', ev => {
+      if (ev.key === 'Escape' && aihState.open) { ev.preventDefault(); aihClose(); }
     });
 
     window.addEventListener('hashchange', router);
