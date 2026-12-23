@@ -1785,6 +1785,7 @@ button.bt-more:hover{text-decoration:underline}
 .rctl-hint{font-size:10.5px;color:#9aa6b6;margin-left:auto}
 .room-share-tip{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:8px 0 0;padding:8px 10px;border-radius:10px;background:#fff8e1;border:1px solid #f1d187;color:#7a5a08;font-size:12px;font-weight:800;line-height:1.5}
 .room-share-tip a{white-space:nowrap}
+.room-mobile-tip{display:flex;align-items:center;gap:8px;margin:8px 0 0;padding:10px 12px;border-radius:10px;background:#fff1e0;border:2px solid #e8590c;color:#a13d00;font-size:13px;font-weight:900;line-height:1.55}
 .room-stage{position:relative}
 .room-stage .room-frame{margin-top:10px}
 .modal.tbookv:fullscreen .tbookv-stage,.modal.tbookv:-webkit-full-screen .tbookv-stage{flex:1 1 auto;max-height:none;min-height:0}

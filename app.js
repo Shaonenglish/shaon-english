@@ -4622,9 +4622,7 @@
      · p2p.enabled: 1:1 이면 서버를 거치지 않고 두 사람끼리 직접 연결 → 렉이 크게 줄어듭니다.
      · enableLayerSuspension·channelLastN=1·disableSimulcast: 화면 한 개만 받으므로 부하를 덜어 냅니다.
      · 저대역폭(저사양) 모드면 360p, 보통 모드면 480p(최대 720p)로 협상합니다. */
-  function roomJoinUrl(e, displayName, opts) {
-    const base = roomBaseUrl(e);
-    if ((CFG.media || {}).method === 'link') return base;
+  function roomJoinParams(displayName, opts) {
     const o = opts || {};
     const low = !!o.low;
     const h = low ? 360 : 480;
@@ -4652,7 +4650,35 @@
       'interfaceConfig.TOOLBAR_ALWAYS_VISIBLE=false'
     ];
     if (displayName) params.push(`userInfo.displayName=${encodeURIComponent('"' + String(displayName).replace(/"/g, '') + '"')}`);
-    return `${base}#${params.join('&')}`;
+    return params.join('&');
+  }
+  function roomJoinUrl(e, displayName, opts) {
+    const base = roomBaseUrl(e);
+    if ((CFG.media || {}).method === 'link') return base;
+    return `${base}#${roomJoinParams(displayName, opts)}`;
+  }
+  /* 방 이름을 직접 아는 곳(강사 고정 수업방 링크 등)에서 쓰는 같은 해시 URL —
+     prejoin 대기화면을 건너뛰고 toolbar 의 'desktop'(화면공유) 버튼까지 켭니다 (2026-12-24). */
+  function roomJoinUrlOfName(room, displayName, opts) {
+    const m = CFG.media || {};
+    if (m.method === 'link') {
+      const tpl = m.roomUrlTemplate || m.linkUrl || '';
+      return tpl ? tpl.split('{room}').join(room) : roomUrlOfName(room);
+    }
+    return `${roomUrlOfName(room)}#${roomJoinParams(displayName, opts)}`;
+  }
+  /* 모바일·태블릿 브라우저 접속 여부 (2026-12-24) — 화면공유는 PC Chrome/Edge 에서만 되므로
+     수업방 모달에 안내 한 줄을 띄울지 판단합니다. PC(터치 없는 넓은 화면)에서는 false. */
+  function isMobileRoomDevice() {
+    try {
+      const ua = navigator.userAgent || '';
+      if (/Android|iPhone|iPad|iPod|Mobile|Silk|Kindle|PlayBook|Tablet|webOS|BlackBerry/i.test(ua)) return true;
+      if (/Macintosh/.test(ua) && (navigator.maxTouchPoints || 0) > 1) return true; /* iPadOS 데스크톱 모드 */
+      const coarse = window.matchMedia ? window.matchMedia('(pointer: coarse)').matches : false;
+      const touch = (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window;
+      const narrow = Math.min(window.innerWidth || 0, window.innerHeight || 0) <= 820;
+      return touch && (coarse || narrow);
+    } catch (e) { return false; }
   }
   function classroomBtn(e, cls) {
     return `<button type="button" class="${cls || 'btn btn-primary btn-sm'}" data-join-room="${esc(e.id)}">🎥 ${L('수업방 입장', 'Join classroom')}</button>`;
@@ -4676,7 +4702,7 @@
       <p>${esc(isEn() ? m.guideEn : m.guide)}<br />${esc(isEn() ? m.joinNoteEn : m.joinNote)}<br /><b style="color:#8a6410">⏰ ${esc(L(ROOM_OVERLAP_KO, ROOM_OVERLAP_EN))}</b></p>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
         ${classroomBtn(e)}
-        <a class="btn btn-line btn-sm" href="${roomBaseUrl(e)}" target="_blank" rel="noopener">${L('새 창에서 열기', 'Open in a new window')}</a>
+        <a class="btn btn-line btn-sm" href="${esc(roomJoinUrl(e, (e.student && e.student.name) || ''))}" target="_blank" rel="noopener">${L('새 창에서 열기', 'Open in a new window')}</a>
         ${kakaoId ? `<button type="button" class="btn btn-line btn-sm" data-copy-kakao="${esc(kakaoId)}">${L('카카오톡 ID 복사', 'Copy KakaoTalk ID')}</button>` : ''}
       </div>
       <p class="note-line" style="margin-top:10px">${esc(isEn() ? m.backupNoteEn : m.backupNote)}${kakaoId ? '' : ` ${esc(isEn() ? m.noIdNoteEn : m.noIdNote)}`}</p>
@@ -4844,6 +4870,7 @@
     else displayName = e.student.name || '';
     const room = roomName(e);
     const url = roomJoinUrl(e, displayName);
+    const mobileRoom = isMobileRoomDevice();
     openModal(`
       <button class="modal-x" data-close aria-label="${L('닫기', 'Close')}">✕</button>
       <div class="room-head">
@@ -4853,14 +4880,15 @@
         </div>
         <div class="room-tools">
           ${role === 'teacher' ? `<button type="button" class="btn btn-primary btn-sm" id="room-end">✓ ${L('수업 종료', 'End class')}</button>` : ''}
-          <a class="btn btn-line btn-sm" href="${url}" target="_blank" rel="noopener">${L('새 창에서 열기', 'Open in a new window')}</a>
+          <a class="btn btn-line btn-sm" href="${esc(url)}" target="_blank" rel="noopener">${L('새 창에서 열기', 'Open in a new window')}</a>
           <button class="btn btn-line btn-sm" data-close>${L('닫기', 'Close')}</button>
         </div>
       </div>
       ${classroomClockBar(leveltest)}
+      ${mobileRoom ? `<div class="room-mobile-tip" id="room-mobile-tip" role="alert">📱 ${L('모바일·태블릿 브라우저에서는 화면공유가 지원되지 않습니다. 교재를 띄우시려면 PC Chrome / Edge로 접속해 주세요.', 'Screen sharing isn\'t supported in mobile/tablet browsers. To share your screen, please join from a PC using Chrome or Edge.')}</div>` : ''}
       <div class="room-share-tip" id="room-share-tip" role="note">
         <span>🖥️ ${L('화면공유가 안 보이면 [새 탭에서 수업방 열기] 후 PC Chrome/Edge에서 ‘Chrome 탭’을 선택해 공유하세요.', 'If screen share isn’t visible, use [Open in new tab] and choose the “Chrome tab” to share in Chrome or Edge on a PC.')}</span>
-        <a class="btn btn-primary btn-sm" id="room-open-tab" href="${url}" target="_blank" rel="noopener">🔗 ${L('새 탭에서 수업방 열기', 'Open in new tab')}</a>
+        <a class="btn btn-primary btn-sm" id="room-open-tab" href="${esc(url)}" target="_blank" rel="noopener">🔗 ${L('새 탭에서 수업방 열기', 'Open in new tab')}</a>
       </div>
       <div class="room-ctl" id="room-ctl" role="toolbar" aria-label="${L('수업방 도구', 'Classroom tools')}">
         <button type="button" class="rctl-btn" id="room-refresh" title="${L('방을 나가지 않고 화상 연결만 다시 맺습니다 (렉 복구)', 'Reconnect the video without leaving the room (fixes lag)')}"><b>🔄</b><i>${L('연결 새로고침', 'Reconnect')}</i></button>
@@ -4870,7 +4898,7 @@
         <span class="rctl-hint">${L('음소거·카메라·화면공유는 화면 아래 Jitsi 바에서', 'Mute, camera and sharing are on the Jitsi bar below')}</span>
       </div>
       <div class="room-stage" id="room-stage">
-        <iframe class="room-frame" id="room-frame" src="${url}" title="${L('화상 수업방', 'Video classroom')}" allow="camera; microphone; fullscreen; display-capture; autoplay; clipboard-write; speaker-selection"></iframe>
+        <iframe class="room-frame" id="room-frame" src="${esc(url)}" title="${L('화상 수업방', 'Video classroom')}" allow="camera; microphone; fullscreen; display-capture; autoplay; clipboard-write; speaker-selection"></iframe>
       </div>
       <div class="room-cal" id="room-cal" hidden>${classroomScheduleHtml(leveltest)}</div>
       <p class="note-line" style="color:#8a6410;font-weight:800">⏰ ${esc(L(ROOM_OVERLAP_KO, ROOM_OVERLAP_EN))}</p>
@@ -11927,17 +11955,20 @@
     const tid = (me && me.teacher && me.teacher.teacherId) || (t && t.id) || '';
     const room = teacherRoomName(tid);
     if (!room) return '';
-    const url = roomUrlOfName(room);
+    const plainUrl = roomUrlOfName(room);
+    /* Open room 은 수업방 모달의 [새 탭에서 수업방 열기] 와 같은 해시 URL —
+       prejoin 대기화면을 건너뛰고 화면공유(desktop) 버튼을 켭니다 (2026-12-24). */
+    const url = roomJoinUrlOfName(room, t ? teacherDisplayName(t) : '');
     return `<div class="panel panel-pad tp-room-bar" style="margin-bottom:16px" role="note">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
         <div>
           <h2 style="font-size:15px;margin-bottom:4px">🎥 My fixed classroom link</h2>
           <p style="font-size:12.5px;color:var(--muted);margin:0">The same room for all your classes — free level tests, interviews and regular classes.</p>
         </div>
-        <a class="btn btn-line btn-sm" href="${esc(url)}" target="_blank" rel="noopener">Open room</a>
-        <button type="button" class="btn btn-primary btn-sm" data-copy-text="${esc(url)}">📋 Copy link</button>
+        <a class="btn btn-line btn-sm" id="tp-open-room" href="${esc(url)}" target="_blank" rel="noopener">Open room</a>
+        <button type="button" class="btn btn-primary btn-sm" data-copy-text="${esc(plainUrl)}">📋 Copy link</button>
       </div>
-      <p class="note-line" style="margin-top:8px;word-break:break-all"><b>${esc(url)}</b></p>
+      <p class="note-line" style="margin-top:8px;word-break:break-all"><b>${esc(plainUrl)}</b></p>
       <p class="note-line" style="margin-top:6px;color:#8a6410"><b>⏰ ${esc(ROOM_OVERLAP_EN)}</b></p>
     </div>`;
   }
