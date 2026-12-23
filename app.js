@@ -917,24 +917,96 @@
     const n = isEn() ? (t.name.en || t.name.ko) : (t.name.ko || t.name.en);
     return n || '';
   }
+  /* ------------------------------------------------------------------ */
+  /* 강사 강점·자기어필 한글 번역 (2026-12-24 대표님 지시)                */
+  /*   "선생님어필부분 한글번역 먼저보이게조정(학생들이 선생님이력한글로보게)" */
+  /*   · 시트 Teachers 탭의 영문 원문은 그대로 두고, 학생 화면(첫화면 Best   */
+  /*     Teacher 카드·상세 프로필·무료 레벨테스트 프로필)에서만 한글 번역을 */
+  /*     먼저 보여 주고, 그 아래에 영문 원문을 접어 둡니다.                 */
+  /*   · 영어 화면(?lang=en)은 원문 그대로입니다.                          */
+  /* ------------------------------------------------------------------ */
+  const TEACHER_TEXT_KO = {
+    't_clara': {
+      strengths: '1:1 한국어 · 한글 기초부터 회화까지 · 『안녕, 한글!』 저자',
+      appeal: '『안녕, 한글!』 6권 시리즈의 저자입니다. 영어학원 부원장으로 20년 넘게 기초부터 고급까지 지도한 경험을 바탕으로, 지금은 1:1 한국어를 가르치고 있습니다.\n\n한글을 처음 보신다면 글자의 모양과 소리부터 시작합니다. 말은 되지만 문장이 흐트러진다면 어순과 글쓰기부터 잡습니다. 모든 수업은 학습자가 실제로 하고 싶은 말을 중심으로 구성하며, 틀려도 끝까지 말하게 기다린 뒤 한 번에 한 가지씩 짚어 드립니다.\n\n매일 조금씩 하는 30분 수업도, 한 주제를 제대로 끝내는 50분 수업도 모두 가능합니다.'
+    },
+    'T261212223537': {
+      strengths: '언어교육 석사 · 스피킹·커뮤니케이션 전문',
+      appeal: '7년간 다양한 국적의 어린이와 성인 학생들을 가르쳐 온 ESL 강사입니다. 오랜 수업 경험을 통해 탄탄한 소통 능력과 인내심, 그리고 학생별 학습 스타일과 수준에 맞춘 유연한 지도력을 갖추었습니다.\n\n말하기 연습, 어휘 확장, 발음 교정, 그리고 실생활 영어 자신감을 키우는 데 집중합니다. 수업이 재미있고 참여도 높게 진행되도록 직접 제작한 교구·자료도 적극 활용합니다.\n\n학생들이 영어로 자신감 있게 자신의 생각을 표현하고 목표를 이룰 수 있도록 돕는 일을 진심으로 즐기며 책임감 있게 가르치고 있습니다.'
+    },
+    'T261213101615': {
+      strengths: '일반·비즈니스 영어 · 회화·유창성 · 국제시험 전문',
+      appeal: '자신감과 목표 의식을 갖고 영어로 말할 수 있도록 돕는 강사입니다!\n\nTEFL 자격증과 C2(최상급) 영어 실력을 갖춘 약 3년 경력의 영어 강사로, 한국·베트남·일본·중국·중동·미국·대만 등 다양한 국적과 연령·수준의 학생들을 가르쳐 왔습니다.\n\n기초를 다지는 초보자, 영어를 처음 접하는 어린이, 깊이 있는 대화를 원하는 성인 학습자까지 각자의 목표·관심사·학습 속도에 맞춘 수업을 진행합니다.\n\n• 지도 분야: 일반·비즈니스 영어, 영어 면접, 일상회화, 주제토론, 기사 읽기, 고급 영어, 파닉스, 리딩, 발음, 문법 및 IELTS·TOEIC·TOEFL·OPIC·EIKEN·KET·PET 대비\n\n체험 수업에서 영어 목표를 실제 실력으로 바꾸는 첫걸음을 함께 시작해 보세요!'
+    },
+    'T261213154928': {
+      strengths: '회화 · 파닉스 · 발음 · 읽기/쓰기 · 즐거운 참여형 수업',
+      appeal: '안녕하세요, Teacher Hanna입니다! 어린이, 청소년, 왕초보 학생들을 3년 넘게 가르쳐 왔습니다.\n\n제 수업에서는 실수를 걱정할 필요가 없습니다. 문장을 끝까지 마칠 때까지 편안하게 기다렸다가, 한 번에 한 가지씩 부드럽게 교정해 자연스러운 말하기 습관과 진짜 자신감을 키워 드립니다.\n\n학생마다 배우는 방식이 다르기 때문에 기본 교재에만 머물지 않고 직접 만든 시각 자료, 참여형 게임, 창의적 그리기 활동을 더해 활기차고 기억에 남는 수업을 만듭니다. 파닉스, 발음, 일상회화까지 영어로 말하는 시간이 기다려지는 편안한 공간이 되도록 이끌겠습니다!'
+    },
+    'T261214113711': {
+      strengths: '일상회화 · 발음 · 파닉스',
+      appeal: '6년 동안 어린이부터 성인까지 다양한 국적과 수준의 학생들에게 영어를 가르쳐 왔습니다. 학생의 눈높이에 맞춘 편안하고 체계적인 회화·발음·파닉스 수업을 진행합니다.'
+    },
+    'T261221101036': {
+      strengths: '회화 · 비즈니스 영어 · 파닉스 · 스피킹 · 라이팅',
+      appeal: '9년 동안 다양한 국적과 수준의 어린이·청소년·성인을 가르쳐 온 열정적인 영어 강사입니다. 특히 스피킹과 일상회화를 전문으로 하여 학생들이 자신감을 갖고 자연스럽게 소통하도록 돕습니다.\n\n참여도가 높고 인내심 있는 학생 중심의 수업을 지향하며, 누구나 편하게 자신의 생각을 영어로 표현하며 실력을 키울 수 있는 긍정적인 학습 환경을 만듭니다.'
+    }
+  };
+  function teacherKoText(t) {
+    if (!t) return null;
+    const id = String(t.id || t.teacherId || '');
+    return id ? (TEACHER_TEXT_KO[id] || null) : null;
+  }
   function bestTeacherStrengths(t) {
     if (!t) return '';
-    return (isEn() ? (t.strengthsEn || t.strengths) : t.strengths) || '';
+    if (isEn()) return (t.strengthsEn || t.strengths) || '';
+    const ko = teacherKoText(t);
+    if (ko && ko.strengths) return ko.strengths;
+    return t.strengths || '';
   }
-  /* 자기어필 — 없으면 예전 소개(bio)로 대신합니다. */
+  /* 영문 원문 강점 — 한글 화면의 ‘영문 원문 보기’ 토글에 씁니다. */
+  function bestTeacherStrengthsEn(t) {
+    if (!t) return '';
+    return (t.strengthsEn || t.strengths) || '';
+  }
+  /* 자기어필 — 없으면 예전 소개(bio)로 대신합니다. 한글 화면은 번역을 먼저 보여 줍니다. */
   function bestTeacherAppeal(t) {
     if (!t) return '';
+    if (!isEn()) {
+      const ko = teacherKoText(t);
+      if (ko && ko.appeal) return ko.appeal;
+    }
     const ap = t.appeal || {};
     const text = isEn() ? (ap.en || ap.ko) : (ap.ko || ap.en);
     if (text) return text;
     const bio = t.bio || {};
     return isEn() ? (bio.en || bio.ko) : (bio.ko || bio.en);
   }
+  /* 영문 원문 자기어필 — 한글 화면의 ‘영문 원문 보기’ 토글에 씁니다. */
+  function bestTeacherAppealEn(t) {
+    if (!t) return '';
+    const ap = t.appeal || {};
+    const text = ap.en || ap.ko;
+    if (text) return text;
+    const bio = t.bio || {};
+    return bio.en || bio.ko;
+  }
+  /* 한글 화면에서 한글 소개 바로 아래에 접어 두는 영문 원문 토글.
+     번역과 원문이 같거나 원문이 없으면 그리지 않습니다. */
+  function enOrigHtml(koText, enText, cls) {
+    if (isEn()) return '';
+    const ko = String(koText || '').trim();
+    const en = String(enText || '').trim();
+    if (!en || en === ko) return '';
+    return `<details class="en-orig${cls ? ' ' + cls : ''}"><summary>${L('영문 원문 보기 (English)', 'English original')}</summary><div class="en-orig-body">${esc(en)}</div></details>`;
+  }
   /* 강점 한 줄을 태그로 나눔 — ‘회화 교정 · 발음’ → [회화 교정, 발음]
-     책 제목처럼 쉼표가 든 말을 쪼개지 않도록 ‘·’와 ‘|’로만 나뉩니다. */
+     책 제목처럼 쉼표가 든 말을 쪼개지 않도록 ‘·’와 ‘|’로만 나뉩니다.
+     ‘스피킹·커뮤니케이션’처럼 붙여 쓴 말은 한 태그로 둡니다(양쪽 공백이 있는 ‘ · ’ 기준). */
   function strengthTags(t) {
-    return String(bestTeacherStrengths(t) || '')
-      .split(/[·|•]/).map(x => x.trim()).filter(Boolean);
+    const s = String(bestTeacherStrengths(t) || '');
+    let parts = s.split(/\s*[•|]\s*|\s+·\s+/).map(x => x.trim()).filter(Boolean);
+    if (parts.length <= 1 && /·/.test(s)) parts = s.split(/[·|•]/).map(x => x.trim()).filter(Boolean);
+    return parts;
   }
   /* 이 브라우저에 있는 강사 중 첫화면에 보여 줄 사람 — 대표님 계정·초대코드 등록·서버 명부 */
   function localBestTeachers() {
@@ -2387,6 +2459,7 @@
           <div class="bt-body">
             <h3 class="bt-name">${esc(nm)}${enName}</h3>
             <p class="bt-strength">${esc(strengths || L('수업 분야와 목표에 맞춰 함께 공부합니다.', 'Lessons built around your level and goal.'))}</p>
+            ${enOrigHtml(strengths, bestTeacherStrengthsEn(t), 'bt-orig')}
             ${rateText ? `<div class="bt-rate"><span>${L('수강료', 'Tuition')}</span><b>${rateText}</b></div>` : ''}
             <div class="bt-times">
               <b>${L('가능 시간 (KST)', 'AVAILABLE TIMES (KST)')}</b>
@@ -2404,11 +2477,14 @@
     $$('#best-grid [data-bt-card]').forEach(card => {
       card.addEventListener('click', ev => {
         if (ev.target.closest('[data-bt-request]')) return;
+        /* 영문 원문 접기 토글은 카드 상세창을 열지 않고 그 자리에서 펼쳐집니다. */
+        if (ev.target.closest('.en-orig')) return;
         openTeacherDetail(card.dataset.btCard);
       });
       card.addEventListener('keydown', ev => {
         if (ev.key !== 'Enter' && ev.key !== ' ') return;
         if (ev.target.closest('[data-bt-request]') || ev.target.closest('[data-bt-detail]')) return;
+        if (ev.target.closest('.en-orig')) return;
         ev.preventDefault();
         openTeacherDetail(card.dataset.btCard);
       });
@@ -2450,6 +2526,9 @@
     const tags = strengthTags(t);
     const times = teacherTimesText(t);
     const appeal = bestTeacherAppeal(t);
+    /* 한글 화면 — 한글 강점·자기소개 바로 아래에 영문 원문을 접어 둡니다. */
+    const strengthsOrig = enOrigHtml(bestTeacherStrengths(t), bestTeacherStrengthsEn(t), 'td-orig');
+    const appealOrig = enOrigHtml(appeal, bestTeacherAppealEn(t), 'td-orig');
     const initial = (nm || '?').slice(0, 1);
     const enName = isEn() ? '' : (t.name.en && t.name.en !== t.name.ko ? `<small>${esc(t.name.en)}</small>` : '');
     const photo = t.photo
@@ -2464,6 +2543,7 @@
           <h2 class="td-name">${esc(nm)}${enName}</h2>
           ${placeText ? `<p class="td-place">📍 ${esc(placeText)}</p>` : ''}
           ${tags.length ? `<div class="td-tags">${tags.map(x => `<span class="td-tag">${esc(x)}</span>`).join('')}</div>` : ''}
+          ${strengthsOrig}
         </div>
       </div>
       ${rateText ? `<div class="td-rate"><span>${L('수강료 (KST 기준 수업)', 'Tuition')}</span><b>${rateText}</b><em>${L('회당 · 계좌이체', 'per class · bank transfer')}</em></div>` : ''}
@@ -2471,6 +2551,7 @@
         <section class="td-sec">
           <h3>${L('자기어필', 'About this teacher')}</h3>
           <p class="td-appeal">${esc(appeal || L('경력과 수업 방식은 무료 레벨테스트에서 자세히 안내해 드립니다.', 'Experience and teaching style are covered in the free level test.'))}</p>
+          ${appealOrig}
         </section>
         <section class="td-sec">
           <h3>🕒 ${L('가능 시간 (KST)', 'AVAILABLE TIMES (KST)')}</h3>
