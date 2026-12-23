@@ -50,7 +50,7 @@ var LEGACY_LT_ROOM_ = {
 /* 무료 Jitsi 방에는 대기실이 없습니다 — 앞 수업과 겹치지 않게 정시 입장 안내. */
 var OVL_KO_ = '앞 수업이 진행 중일 수 있으니 정시(또는 1~2분 전)에 입장해 주세요.';
 var OVL_EN_ = 'Another class may be in session right before yours — please join right on time (or 1–2 minutes early).';
-var VERSION = '2026-12-23-live-39';
+var VERSION = '2026-12-24-live-40';
 /* 수강료 표 — config.js 의 teacherTypes.rate · termOptions · rules.monthlyWeeks 와 같은 값입니다.
    서버에서도 같은 금액을 계산합니다(클라이언트가 보낸 금액을 그대로 믿지 않음).
    config.js 의 단가·기간 할인을 고치면 이 표도 함께 고쳐 주세요. */
@@ -2173,6 +2173,13 @@ function setTeacherProfile_(p) {
   if (p.kakaoId !== undefined) patch.kakaoId = String(p.kakaoId || '').slice(0, 60);
   if (p.phone !== undefined) patch.phone = String(p.phone || '').slice(0, 30);
   if (p.place !== undefined) patch.place = String(p.place || '').slice(0, 60);
+  /* 이메일 필수(2026-12-24 대표님 지시) — 비었거나 형식이 틀리면 저장하지 않습니다. */
+  if (p.email !== undefined) {
+    var em = String(p.email || '').trim().slice(0, 120);
+    if (!em) return NFM_('email_required', '이메일을 입력해 주세요. 승인 안내·수업·리마인더 메일을 받을 주소입니다.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return NFM_('email_format', '이메일 주소 형식을 확인해 주세요.');
+    patch.email = em;
+  }
   /* 수취 계좌 — 강사가 직접 등록합니다. 형식이 틀리면 저장하지 않고 이유를 돌려줍니다. */
   var pv = payoutPatch_(p);
   if (pv && pv.error) return NF_(pv.error);
@@ -2756,6 +2763,10 @@ function inviteRegisterTeacher_(p) {
     if (name.length < 1) return NF_('name required');
     if (!/^[a-z0-9._-]{3,20}$/.test(login)) return NFM_('login_format', '강사 ID는 영문·숫자 3~20자입니다.');
     if (!/^[0-9]{4}$/.test(pin)) return NFM_('pin_format', 'PIN은 숫자 4자리입니다.');
+    /* 이메일 필수(2026-12-24 대표님 지시) — 이메일 없이는 가입(초대 등록)할 수 없습니다. */
+    var email = String(p.email || '').trim().slice(0, 120);
+    if (!email) return NFM_('email_required', '이메일을 입력해 주세요. 승인 안내·수업·리마인더 메일을 받을 주소입니다.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return NFM_('email_format', '이메일 주소 형식을 확인해 주세요.');
     var rows = tRows_();
     var dup = rows.filter(function (t) { return String(t.login || '').toLowerCase() === login; });
     if (dup.length) return NFM_('login already used', '이미 쓰고 있는 강사 ID입니다.');
@@ -2766,8 +2777,8 @@ function inviteRegisterTeacher_(p) {
     var row = {
       teacherId: teacherId,
       name: name,
-      /* 이메일 — 승인 안내 메일을 보낼 주소(강사가 직접 적은 경우). */
-      email: String(p.email || '').trim().slice(0, 120),
+      /* 이메일 — 승인 안내·수업·리마인더 메일을 보낼 주소(가입 시 필수). */
+      email: email,
       type: p.type || 'ph',
       subjects: list_(p.subjects).join(','),
       availableDays: cols.availableDays,
@@ -2917,7 +2928,12 @@ function adminUpdateTeacher_(p) {
   var before = findTeacherById_(id);
   var patch = {};
   if (p.name !== undefined && String(p.name).trim()) patch.name = String(p.name).trim();
-  if (p.email !== undefined) patch.email = String(p.email);
+  if (p.email !== undefined) {
+    var aem = String(p.email || '').trim().slice(0, 120);
+    if (!aem) return NFM_('email_required', '이메일을 입력해 주세요.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(aem)) return NFM_('email_format', '이메일 주소 형식을 확인해 주세요.');
+    patch.email = aem;
+  }
   if (p.type) patch.type = String(p.type);
   if (p.subjects !== undefined) patch.subjects = list_(p.subjects).join(',');
   if (p.approved !== undefined) patch.approved = tr_(p.approved);

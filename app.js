@@ -4149,9 +4149,9 @@
           </div>
         </div>
         <div class="field full">
-          <label>${L('이메일 (승인 안내를 받을 주소)', 'Email (where the approval notice goes)')}</label>
-          <input id="inv-email" type="email" placeholder="${L('예) teacher@example.com', 'e.g. teacher@example.com')}" autocomplete="email" spellcheck="false" />
-          <span class="hint">${L('적어 두시면 원장님 승인 시 안내 메일이 여기로 갑니다. (선택)', 'Add it and the approval notice comes here once the director approves. (optional)')}</span>
+          <label>${L('이메일 (필수 — 수업·리마인더 수신용)', 'Email (required — for class & reminder alerts)')} <span class="req">*</span></label>
+          <input id="inv-email" type="email" required aria-required="true" maxlength="120" placeholder="${L('예) teacher@example.com', 'e.g. teacher@example.com')}" autocomplete="email" spellcheck="false" />
+          <span class="hint">${L('이메일을 반드시 적어 주세요. 원장님 승인 안내와 수업·리마인더 메일이 이 주소로 갑니다. 이메일 없이는 가입할 수 없습니다.', 'Required — the approval notice and class & reminder emails go to this address. You cannot register without an email.')}</span>
         </div>
         <button class="btn btn-primary btn-block" type="submit" id="inv-submit">${L('초대코드 확인 후 강사 등록', 'Check the code and register')}</button>
         <p class="invite-note">${L('등록하면 원장님 승인 대기로 접수됩니다. 승인되면 홈페이지 Best Teacher·시간표에 노출되고, 수업용 교재(와우파닉스 1~5권)와 파닉스 수업가이드가 함께 열립니다. ID·PIN은 다시 로그인할 때 쓰니 꼭 기억해 두세요.', 'Your registration is received as “awaiting approval”. Once the director approves, you appear on the homepage and timetable, and the class textbooks (Wow! Phonics 1–5) and the phonics teaching guide open up. Keep your ID and PIN for signing in again.')}</p>
@@ -4164,10 +4164,14 @@
     const name = String(p.name || '').trim();
     const login = String(p.login || '').trim().toLowerCase();
     const pin = String(p.pin || '').trim();
+    const email = String(p.email || '').trim().slice(0, 120);
     if (!code) return { ok: false, error: 'code_required' };
     if (!name) return { ok: false, error: 'name_required' };
     if (!/^[a-z0-9._-]{3,20}$/.test(login)) return { ok: false, error: 'login_format' };
     if (!/^[0-9]{4}$/.test(pin)) return { ok: false, error: 'pin_format' };
+    /* 이메일 필수(2026-12-24 대표님 지시) — 이메일 없이는 가입할 수 없습니다. */
+    if (!email) return { ok: false, error: 'email_required' };
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: 'email_format' };
     if ((state.teachers || []).some(t => String(t.login || '').toLowerCase() === login)) return { ok: false, error: 'login_dup' };
 
     const from = String(p.from || (CFG.live && CFG.live.defaultFrom) || '10:00');
@@ -4188,7 +4192,7 @@
         const payload = {
           code, name, login, pin, type: p.type || 'ph', subjects: p.subjects || [],
           availability, kakaoId: p.kakaoId || '', phone: p.phone || '', standby: 'ON',
-          strengths, appeal, photo, email: p.email || '', career
+          strengths, appeal, photo, email, career
         };
         /* 사진이 들어가면 GET 주소가 너무 길어져 POST 로 보냅니다. */
         const res = photo.length > 1500
@@ -4214,6 +4218,7 @@
           return { ok: true, source: 'server', teacherId: (mapped && mapped.id) || res.teacher.teacherId, cred: { login, pin } };
         }
         if (res && res.error === 'invite_code') return { ok: false, error: 'invite_code' };
+        if (res && (res.error === 'email_required' || res.error === 'email_format')) return { ok: false, error: res.error };
         if (res && (res.error === 'login already used' || res.error === 'login_format' || res.error === 'pin_format' || res.error === 'name required')) {
           return { ok: false, error: res.error === 'login already used' ? 'login_dup' : res.error };
         }
@@ -4249,7 +4254,7 @@
       standby: 'ON',
       approved: false,
       activeCount: 0,
-      email: p.email || '',
+      email,
       registeredVia: 'invite',
       invitedAt: new Date().toISOString(),
       policyAgreedAt: null,
@@ -4279,6 +4284,13 @@
     const login = String(t.login || '').trim().toLowerCase();
     const pin = String(t.pin || '').trim();
     if (!login || !/^[0-9]{4}$/.test(pin)) return { ok: false, reason: 'no_cred' };
+    /* 이메일 필수 — 없으면 실시간 명부에 올릴 수 없습니다(서버도 거절합니다). */
+    const email = String(t.email || '').trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      localSync.error = 'email_required';
+      localSync.at = Date.now();
+      return { ok: false, reason: 'email_required' };
+    }
 
     const name = (t.name && (t.name.en || t.name.ko)) || login;
     const availability = {};
@@ -4296,7 +4308,7 @@
       appeal: (t.appeal && typeof t.appeal === 'object')
         ? (t.appeal.en || t.appeal.ko || '')
         : (t.appeal || ''),
-      photo: t.photo || '', email: t.email || '', career: t.career || '',
+      photo: t.photo || '', email: email, career: t.career || '',
       place: (t.place && (t.place.en || t.place.ko)) || ''
     };
 
@@ -4415,7 +4427,8 @@
     if (pin !== pin2) return bad(L('PIN이 서로 다릅니다. 다시 확인해 주세요.', 'The two PINs do not match.'));
     if (!days.length) return bad(L('가능한 요일을 하나 이상 골라 주세요.', 'Please choose at least one day.'));
     if (!kakaoId && !phone) return bad(L('카카오톡/LINE ID나 연락처 중 하나는 적어 주세요.', 'Please leave a KakaoTalk/LINE ID or a phone number.'));
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return bad(L('이메일 주소를 다시 확인해 주세요.', 'Please check the email address.'));
+    if (!email) return bad(L('이메일을 입력해 주세요. 승인 안내와 수업·리마인더 메일을 받을 주소입니다.', 'Please enter your email — the approval notice and class & reminder emails go there.'));
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return bad(L('이메일 주소를 다시 확인해 주세요.', 'Please check the email address.'));
     if (toMin(to) < toMin(from)) return bad(L('가능 종료 시간이 시작보다 빠릅니다.', 'The end time is earlier than the start time.'));
 
     if (btn) { btn.disabled = true; btn.textContent = L('확인 중…', 'Checking…'); }
@@ -4427,7 +4440,9 @@
         login_format: L('강사 ID는 영문·숫자 3~20자로 정해 주세요.', 'Use 3–20 letters or numbers for the teacher ID.'),
         pin_format: L('PIN은 숫자 4자리입니다.', 'The PIN must be 4 digits.'),
         name_required: L('이름을 입력해 주세요.', 'Please enter your name.'),
-        code_required: L('초대코드를 입력해 주세요.', 'Please enter the invite code.')
+        code_required: L('초대코드를 입력해 주세요.', 'Please enter the invite code.'),
+        email_required: L('이메일을 입력해 주세요. 승인 안내와 수업·리마인더 메일을 받을 주소입니다.', 'Please enter your email — the approval notice and class & reminder emails go there.'),
+        email_format: L('이메일 주소를 다시 확인해 주세요.', 'Please check the email address.')
       }[out.error] || L('등록하지 못했습니다. 잠시 후 다시 시도해 주세요.', 'Could not register — please try again in a moment.');
       return bad(msg);
     }
@@ -7611,6 +7626,12 @@
             <span class="hint">${L('문자로도 연락받을 수 있는 번호입니다.', 'A number we can also text you on.')}</span>
           </div>
         </div>
+        <div class="field full">
+          <label>${L('이메일 (필수 — 수업·리마인더 수신용)', 'Email (required — for class & reminder alerts)')} <span class="req">*</span></label>
+          <input id="tp-email" type="email" required aria-required="true" maxlength="120" value="${esc(t.email || '')}"
+            placeholder="${L('예) teacher@example.com', 'e.g. teacher@example.com')}" autocomplete="email" spellcheck="false" />
+          <span class="hint">${L('승인 안내와 수업·리마인더 메일이 이 주소로 갑니다. 비워 두고 저장할 수 없습니다.', 'Approval notices and class & reminder emails go to this address — it cannot be left empty.')}</span>
+        </div>
         <div class="tp-payout-box" id="tp-payout">
           <div class="tp-payout-head">
             <b>💳 ${L('페이 수취 계좌', 'Payout account')}</b>
@@ -7722,8 +7743,23 @@
         if (nm) nm.focus();
         return;
       }
+      /* 이메일 필수(2026-12-24 대표님 지시) — 비었거나 형식이 틀리면 저장하지 않습니다. */
+      const emInp = $('#tp-email');
+      const prevEmail = t.email || '';
+      const newEmail = String(emInp ? emInp.value : prevEmail).trim().slice(0, 120);
+      if (!newEmail) {
+        toast(L('이메일을 입력해 주세요. 승인 안내와 수업·리마인더 메일을 받을 주소입니다.', 'Please enter your email — approval notices and class & reminder emails go there.'), 'err');
+        if (emInp) emInp.focus();
+        return;
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
+        toast(L('이메일 주소를 다시 확인해 주세요.', 'Please check the email address.'), 'err');
+        if (emInp) emInp.focus();
+        return;
+      }
       const prevName = t.name;
       t.name = { ko: newName, en: newName };
+      t.email = newEmail;
       t.strengths = (st ? st.value : '').trim().slice(0, 80);
       t.appeal = (ap ? ap.value : '').trim().slice(0, 1200);
       t.career = (cr ? cr.value : '').trim().slice(0, 40);
@@ -7764,21 +7800,24 @@
           const res = await livePost('setTeacherProfile', {
             login: cred.login, pin: cred.pin, photo: t.photo || '', strengths: t.strengths,
             appeal: t.appeal || '', career: t.career || '', kakaoId: t.kakaoId || '', phone: t.phone || '',
+            email: t.email || '',
             place: t.place.ko, name: newName, availability: t.availability || {},
             payoutMethod: t.payoutMethod || '', payoutAccount: t.payoutAccount || '', payoutHolder: t.payoutHolder || ''
           }, { timeout: 45000 });
           if (res && res.ok && res.teacher) {
             liveUpsertTeacher(res.teacher);
             toast(L('저장했습니다. 첫화면 카드에 바로 반영됩니다.', 'Saved — your home-page card is updated.'), 'ok');
-          } else if (res && res.ok === false && (res.error === 'name_empty' || res.error === 'name_too_long')) {
-            /* 이름이 서버 규칙에 걸렸습니다 — 화면 이름을 원래대로 돌려 놓고 이유를 알립니다. */
+          } else if (res && res.ok === false && (res.error === 'name_empty' || res.error === 'name_too_long' || res.error === 'email_required' || res.error === 'email_format')) {
+            /* 이름·이메일이 서버 규칙에 걸렸습니다 — 화면 값을 원래대로 돌려 놓고 이유를 알립니다. */
             t.name = prevName;
+            t.email = prevEmail;
             restorePay();
             save();
             toast('⚠️ ' + (res.message || L('표시 이름을 저장하지 못했습니다.', 'Could not save the display name.')), 'err');
           } else if (res && res.ok === false && /^payout_/.test(String(res.error))) {
             /* 수취 계좌가 서버 규칙에 걸렸습니다 — 보내기 전에 다시 확인하도록 원래 값으로 되돌립니다. */
             t.name = prevName;
+            t.email = prevEmail;
             restorePay();
             save();
             toast('⚠️ ' + (res.error === 'payout_account' ? L('계좌번호·지갑 번호를 다시 확인해 주세요.', 'Please check the account or mobile number.')
@@ -7786,12 +7825,14 @@
                 : L('수취 수단을 다시 골라 주세요.', 'Please choose the method again.')), 'err');
           } else {
             t.name = prevName;
+            t.email = prevEmail;
             restorePay();
             save();
             toast(L('⚠️ 서버에 저장하지 못했습니다(이 브라우저에만 임시 저장). 새로고침 후 다시 저장해 주세요.', '⚠️ Could not save on the server (temporary copy in this browser only). Reload the page and save again.'), 'err');
           }
         } catch (err) {
           t.name = prevName;
+          t.email = prevEmail;
           restorePay();
           save();
           toast(L('⚠️ 서버 미연결 — 이 브라우저에만 임시 저장했습니다. 새로고침 후 다시 저장해 주세요.', '⚠️ Server unreachable — saved as a local temporary copy. Reload the page and save again.'), 'err');
@@ -12642,6 +12683,7 @@
           <span><span class="k">${L('가능', 'Hours')}</span> ${esc(adminTeacherWhen(t))} <span class="k">KST</span></span>
           <button type="button" class="live-pill live-pill-btn ${t.standby === 'ON' ? '' : 'off'}" data-live-toggle-standby="${id}" data-standby="${esc(t.standby || 'OFF')}" title="${L('눌러서 대기 ON/OFF를 바꿉니다', 'Tap to switch standby ON/OFF')}" aria-label="${L('대기 상태 바꾸기', 'Toggle standby')}"><span class="dot"></span>${t.standby === 'ON' ? L('대기 ON', 'Standby ON') : L('대기 OFF', 'Standby OFF')}<i class="pill-ico" aria-hidden="true">↻</i></button>
           <span class="tcard-payout"><span class="k">💳 ${L('수취 계좌', 'Payout')}</span> ${hasPayout(t) ? `${esc(payoutLine(t))} <button type="button" class="btn btn-line btn-sm" data-copy-text="${esc(payoutDigits(t))}" title="${L('계좌번호 복사', 'Copy account number')}">📋</button>` : `<span class="pay-none">${L('미등록', 'not registered')}</span>`}</span>
+          <span><span class="k">✉️ ${L('이메일', 'Email')}</span> ${t.email ? esc(t.email) : `<span class="pay-none">${L('미등록 — 수업·리마인더 메일을 받을 수 없습니다. 강사에게 포털 [내 프로필]에서 이메일을 입력하라고 안내해 주세요.', 'not registered — no class or reminder emails. Ask the teacher to add it in their portal profile.')}</span>`}</span>
           <span><span class="k">${L('배정', 'Classes')}</span> ${t.activeCount || 0}${L('건', '')}</span>
         </div>
         <div class="tcard-more" hidden>
@@ -12849,7 +12891,7 @@
         <div class="panel-pad" style="padding-top:12px">
           ${inv.map(t => `
             <div class="live-row" style="grid-template-columns:1.5fr 1fr .8fr .7fr auto">
-              <div><b>${esc(t.name.ko || t.name.en)}</b> ${t.approved === false ? '<span class="badge badge-yellow">⏳ 승인 대기</span>' : ''} <span class="sub">${esc((CFG.teacherTypes.find(x => x.id === t.type) || {}).short || t.type)} · ID ${esc(t.login)} · PIN ${esc(t.pin || '')}${t.kakaoId ? ` · 💬 ${esc(t.kakaoId)}` : ''}${t.email ? ` · ✉️ ${esc(t.email)}` : ''}</span></div>
+              <div><b>${esc(t.name.ko || t.name.en)}</b> ${t.approved === false ? '<span class="badge badge-yellow">⏳ 승인 대기</span>' : ''} ${t.email ? '' : '<span class="badge badge-red">✉️ 이메일 미등록</span>'} <span class="sub">${esc((CFG.teacherTypes.find(x => x.id === t.type) || {}).short || t.type)} · ID ${esc(t.login)} · PIN ${esc(t.pin || '')}${t.kakaoId ? ` · 💬 ${esc(t.kakaoId)}` : ''}${t.email ? ` · ✉️ ${esc(t.email)}` : ''}</span></div>
               <div class="sub">${(t.subjects || []).map(id => esc(((CFG.subjects.find(s => s.id === id) || {}).name || id))).join(' · ') || '-'}</div>
               <div class="sub">${Object.keys(t.availability || {}).map(d => (CFG.weekdays.find(w => w.value === Number(d)) || {}).label || d).join(' ')}</div>
               <div><span class="live-pill ${t.standby === 'ON' ? '' : 'off'}"><span class="dot"></span>${esc(t.standby || 'OFF')}</span></div>
