@@ -58,7 +58,10 @@
      신청서·커리큘럼·강사 등록/프로필 선택지에서 뺍니다. config.js 의 분야 목록에는 남겨 두어
      예전에 저장된 신청·시트 데이터는 분야 이름(문법)이 그대로 보입니다. */
   function selectableSubjects() { return (CFG.subjects || []).filter(s => s && !s.hidden); }
-  function subjectVisible(s) { if (!s || s.hidden) return false; return isEn() || !s.korean; }
+  /* 2026-12-24 대표님 지시 — 영어 화면(?lang=en)은 대표강사 클라라(한국어 수업) 한 분뿐이라
+     ‘Subject you want’·수강 신청·커리큘럼에는 한국어 분야(ko-hangul·ko-conv·ko-grammar)만 남깁니다.
+     국문 화면(?lang=ko)은 기존 영어 분야(일상회화·독해·파닉스·기타)를 그대로 보여 줍니다. */
+  function subjectVisible(s) { if (!s || s.hidden) return false; return enClaraOnly() ? !!s.korean : !s.korean; }
   function visibleSubjects() { return (CFG.subjects || []).filter(subjectVisible); }
   /* 영어 화면(클라라 한 분)의 기본 분야 — 클라라가 가르치는 첫 한국어 분야(한글 기초). */
   function firstKoreanSubjectId() {
@@ -2578,7 +2581,7 @@
         <h3>${esc(lengthLabel(Ln))} ${L('수업', 'class')}</h3>
         <div class="p-target">${esc(bi(Ln, 'note'))}</div>
         <div class="p-rate">${L('회당', 'per class')} ${rateHTML(Ln.minutes, TT.id)} <small>· ${esc(bi(TT, 'short'))}</small></div>
-        <p class="p-sum">${L('수업 분야는 일상회화 · 독해 · 파닉스 · 기타 중에서 고르시면 됩니다.', 'Choose your subject: Korean (Hangul · conversation · grammar) or English (conversation · reading · phonics).')}</p>
+        <p class="p-sum">${L('수업 분야는 일상회화 · 독해 · 파닉스 · 기타 중에서 고르시면 됩니다.', 'Choose your subject: Korean — Hangul basics, conversation, or grammar & reading.')}</p>
         <div class="p-price-list">
           ${CFG.weeklyOptions.map(w => {
             const total = priceFor(w, homeTerm, Ln.minutes, TT.id);
@@ -2620,9 +2623,11 @@
       view.innerHTML = renderApplyDone();
       return;
     }
-    /* 국문 화면에는 한국어 분야가 없습니다 — 언어를 바꿔 들어와도 영어 분야만 남깁니다. */
-    if (!isEn() && applyState.subjectIds.some(id => isKoreanSubject(id))) {
-      applyState.subjectIds = applyState.subjectIds.filter(id => !isKoreanSubject(id));
+    /* 화면 언어에 맞지 않는 분야는 남기지 않습니다 — 국문은 영어 분야만, 영문은 한국어 분야만. */
+    const visSubjectIds = visibleSubjects().map(s => s.id);
+    if (applyState.subjectIds.some(id => visSubjectIds.indexOf(id) < 0)) {
+      applyState.subjectIds = applyState.subjectIds.filter(id => visSubjectIds.indexOf(id) >= 0);
+      if (!applyState.subjectIds.length) applyState.subjectIds = [defaultApplySubject()];
       applyState.subjectId = applyState.subjectIds[0] || '';
       if (applyState.teacherType && !teacherTypesFor(applyState.subjectIds).some(t => t.id === applyState.teacherType)) {
         applyState.teacherType = teacherTypesFor(applyState.subjectIds)[0].id;
@@ -3409,7 +3414,7 @@
       return;
     }
     const program = String(r.pg || '');
-    const subj = visibleSubjects().some(s => s.id === program) ? program : 'conv';
+    const subj = visibleSubjects().some(s => s.id === program) ? program : defaultApplySubject();
     applyState.subjectIds = [subj];
     applyState.subjectId = subj;
     applyState.subjectCustom = '';
@@ -4838,6 +4843,10 @@
         </div>
       </div>
       ${classroomClockBar(leveltest)}
+      <div class="room-share-tip" id="room-share-tip" role="note">
+        <span>🖥️ ${L('화면공유가 안 보이면 [새 탭에서 수업방 열기] 후 PC Chrome/Edge에서 ‘Chrome 탭’을 선택해 공유하세요.', 'If screen share isn’t visible, use [Open in new tab] and choose the “Chrome tab” to share in Chrome or Edge on a PC.')}</span>
+        <a class="btn btn-primary btn-sm" id="room-open-tab" href="${url}" target="_blank" rel="noopener">🔗 ${L('새 탭에서 수업방 열기', 'Open in new tab')}</a>
+      </div>
       <div class="room-ctl" id="room-ctl" role="toolbar" aria-label="${L('수업방 도구', 'Classroom tools')}">
         <button type="button" class="rctl-btn" id="room-refresh" title="${L('방을 나가지 않고 화상 연결만 다시 맺습니다 (렉 복구)', 'Reconnect the video without leaving the room (fixes lag)')}"><b>🔄</b><i>${L('연결 새로고침', 'Reconnect')}</i></button>
         <button type="button" class="rctl-btn" id="room-low" aria-pressed="false" title="${L('360p 절약 모드로 다시 연결 — 소리·화면 끊김이 줄어듭니다', 'Reconnect at 360p to keep audio and video smooth')}"><b>⚡</b><i>${L('저대역폭 360p', 'Low bandwidth')}</i></button>
@@ -7316,8 +7325,9 @@
     }));
     $$('[data-avail-day]').forEach(btn => btn.addEventListener('click', () => {
       const wd = Number(btn.dataset.availDay);
-      const full = slotsOfDay(t, wd).length === timeSlots().length;
-      t.availability[wd] = full ? [] : timeSlots().slice();
+      const universe = availTimeUniverse(t);
+      const full = universe.length > 0 && universe.every(x => isAvailable(t, wd, x)) && slotsOfDay(t, wd).length === universe.length;
+      t.availability[wd] = full ? [] : universe.slice();
       delete t.availabilityWindows;
       save();
       renderTeacher();
@@ -7325,7 +7335,8 @@
     }));
     $$('[data-avail-all]').forEach(btn => btn.addEventListener('click', () => {
       const all = btn.dataset.availAll === '1';
-      CFG.weekdays.forEach(d => { t.availability[d.value] = all ? timeSlots().slice() : []; });
+      const universe = availTimeUniverse(t);
+      CFG.weekdays.forEach(d => { t.availability[d.value] = all ? universe.slice() : []; });
       delete t.availabilityWindows;
       save();
       renderTeacher();
@@ -7940,11 +7951,35 @@
     }, 600);
   }
 
+  /* 가능 시간표에 그리는 시간 칸 전체 — 기본 시간표(10:00~21:00)에 이 강사의 확장 시간대
+     (예: 클라라 07:00~09:00 · 토 09:00~10:00 · 21:00~23:00)의 30분 칸을 모두 더한 목록입니다.
+     2026-12-24 대표님 지시 — ‘전체 선택 / 전체 해제’와 요일 통째 선택이 화면에 실제로 보이는
+     모든 시간 칸을 같은 기준으로 켜고 끄도록 이 목록을 씁니다. */
+  function availTimeUniverse(t) {
+    const step = CFG.rules.slotStepMinutes || 30;
+    const set = {};
+    timeSlots().forEach(x => { set[x] = 1; });
+    const addWindow = w => {
+      if (!w || !w.from || !w.to) return;
+      for (let m = toMin(w.from); m < toMin(w.to); m += step) set[`${pad2(Math.floor(m / 60))}:${pad2(m % 60)}`] = 1;
+    };
+    const addWindows = map => {
+      if (!map) return;
+      Object.keys(map).forEach(d => { const raw = map[d]; (Array.isArray(raw) ? raw : [raw]).forEach(addWindow); });
+    };
+    addWindows(t && t.availabilityWindows);
+    /* 저장값이 없는(전체 해제 뒤) 강사도 처음 연결된 확장 시간대를 같은 기준으로 유지합니다. */
+    const baseCfg = (CFG.teachers || []).find(c => String(c.id) === String(t && t.id)) || null;
+    const tpl = baseCfg && baseCfg.availabilityTemplate;
+    if (tpl && tpl.days) addWindows(tpl.days);
+    if (t && isKoreanTutor(t) && CFG.koreanTutor && CFG.koreanTutor.windows) addWindows(CFG.koreanTutor.windows);
+    Object.keys((t && t.availability) || {}).forEach(d => (t.availability[d] || []).forEach(x => { set[x] = 1; }));
+    return Object.keys(set).sort((a, b) => toMin(a) - toMin(b));
+  }
+
   function teacherAvailTab(t) {
     /* 그 강사가 실제로 열어 둔 시간 칸 — 기본 10:00~21:00 밖(클라라 07:00~09:00 · 21:00~23:00)도 표에 보입니다. */
-    const extra = {};
-    Object.keys(t.availability || {}).forEach(d => (t.availability[d] || []).forEach(x => { extra[x] = 1; }));
-    const times = Array.from(new Set(timeSlots().concat(Object.keys(extra)))).sort();
+    const times = availTimeUniverse(t);
     return `
       <div class="panel panel-pad">
         <div class="tp-sec-head">
@@ -13265,7 +13300,7 @@
   ]);
   const AIH_TITLE_SKIP = new Set(['class', 'classes', 'test', 'lesson', 'lessons', 'student', 'students', 'teacher', 'teachers', 'how', 'and', 'the']);
 
-  /* ---------------- 강사용 지식베이스 (12문항) ---------------- */
+  /* ---------------- 강사용 지식베이스 (13문항) ---------------- */
   const AIH_TEACHER = [
     {
       id: 't-today',
@@ -13340,6 +13375,23 @@
           'Use the **🎥 My fixed classroom link** card at the top of the teacher portal, or **[🎥 Join classroom]** on each class card. Only legacy students who were already sent an older link keep that link.']
       },
       acts: [{ type: 'tab', v: 'today', label: { ko: '📅 Today 탭으로', en: 'Go to 📅 Today' } }]
+    },
+    {
+      id: 't-screenshare',
+      t: { ko: '화면공유가 안 보여요 (학생이 못 봐요)', en: 'Screen share isn’t visible for the student' },
+      k: ['screen share', 'screen sharing', 'share screen', 'share tab', 'share a tab', 'chrome tab', 'black screen',
+        'blank screen', 'no screen', 'not visible', 'cannot see', 'can’t see', 'can\'t see', 'new tab', 'open in new tab',
+        'screen', 'sharing',
+        '화면공유', '화면 공유', '공유', '화면공유 안됨', '화면 공유 안됨', '화면공유 안 보임', '안보여', '안 보여', '안보임', '안 보임',
+        '화면 안 보임', '화면 안보임', '블랙스크린', '블랙 스크린', '검은 화면', '검은화면', '새 탭', '새탭', '새 창', '새창',
+        '크롬 탭', '화면', '공유가 안'],
+      a: {
+        ko: ['학생이 화면공유를 못 보면 수업방 위 **[새 탭에서 수업방 열기]** 버튼으로 PC **Chrome·Edge**의 새 탭에서 열어 주세요. 임베드 창 밖으로 나오면 공유 화면이 잘 보입니다.',
+          '공유할 때는 **[화면 공유]**에서 **‘Chrome 탭’**을 고르고 보여 줄 탭을 선택하세요. 학생은 **F5**로 새로고침해 보고, 그래도 안 되면 **Google Meet**이나 **카카오톡 페이스톡**으로 연결해 주세요.'],
+        en: ['If the student cannot see your screen share, press **[Open in new tab]** at the top of the classroom and use the room in a **Chrome or Edge** tab on a PC — screen share shows properly outside the embedded window.',
+          'When sharing, choose the **“Chrome tab”** in Share screen and pick the tab to show. Ask the student to refresh with **F5**; if it still does not show, continue on **Google Meet** or **KakaoTalk FaceTalk**.']
+      },
+      acts: []
     },
     {
       id: 't-result',
@@ -13438,7 +13490,7 @@
     }
   ];
 
-  /* ---------------- 학생용 지식베이스 (8문항) ---------------- */
+  /* ---------------- 학생용 지식베이스 (9문항) ---------------- */
   const AIH_STUDENT = [
     {
       id: 's-room',
@@ -13453,6 +13505,22 @@
           'Join **5 minutes before** the class starts. If the previous class is still in progress, a **waiting screen** shows the end time and you enter automatically when it finishes.']
       },
       acts: [{ type: 'tab', v: 'dashboard', primary: true, label: { ko: '🏠 대시보드에서 수업방 입장', en: '🏠 Join from the Dashboard' } }]
+    },
+    {
+      id: 's-screenshare',
+      t: { ko: '화면공유가 안 보여요 (검은 화면)', en: 'I can’t see the screen share (black screen)' },
+      k: ['screen share', 'screen sharing', 'share screen', 'share tab', 'share a tab', 'chrome tab', 'black screen',
+        'blank screen', 'no screen', 'not visible', 'cannot see', 'can’t see', 'can\'t see', 'new tab', 'open in new tab',
+        'screen', 'sharing', 'f5', 'refresh', 'google meet', 'facetime',
+        '화면공유', '화면 공유', '공유', '안보여', '안 보여', '안보임', '안 보임', '화면 안 보임', '화면 안보임', '블랙스크린', '블랙 스크린',
+        '검은 화면', '검은화면', '새 탭', '새탭', '새 창', '새창', '크롬 탭', '새로고침', 'f5', '구글 미트', '미트', '페이스톡'],
+      a: {
+        ko: ['화면공유가 안 보이면 선생님이 수업방 위 **[새 탭에서 수업방 열기]**로 열어 PC **Chrome·Edge**에서 보시면 됩니다. 선생님이 공유할 때 **‘Chrome 탭’**을 골라야 공유 화면이 보입니다.',
+          '그래도 검은 화면이면 **F5**(새로고침)를 눌러 보고, 계속 안 되면 **Google Meet**이나 **카카오톡 페이스톡**으로 수업을 이어 가세요.'],
+        en: ['If screen share is not visible, ask your teacher to use **[Open in new tab]** at the top of the classroom in **Chrome or Edge** on a PC — the teacher must choose the **“Chrome tab”** when sharing.',
+          'If it is still black, press **F5** to refresh. If it still does not show, continue the class on **Google Meet** or **KakaoTalk FaceTalk**.']
+      },
+      acts: []
     },
     {
       id: 's-materials',
