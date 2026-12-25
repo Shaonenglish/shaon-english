@@ -3623,7 +3623,7 @@
     const days = found && !fixed ? ptAllTimes(postTest.minutes) : [];
     const dueTxt = found ? ptDateText(r.due) : '';
     const dueBadge = !found ? '' : left === null ? '' : (left < 0
-      ? `<span class="badge badge-red">${L('7일 기한이 지났습니다', 'The 7-day window has passed')}</span>`
+      ? `<span class="badge badge-yellow">${L('기한 경과 · 계속 신청 가능', 'Past 7 days · enrolment still open')}</span>`
       : `<span class="badge ${left <= 2 ? 'badge-yellow' : 'badge-mint'}">${left === 0
         ? L('오늘이 마지막 날', 'Last day today')
         : L(`D-${left} · ${dueTxt}까지`, `${left} day${left > 1 ? 's' : ''} left · until ${dueTxt}`)}</span>`);
@@ -3705,8 +3705,8 @@
                 ${L('분야', 'Subject')} <b>${esc(subjectNameOfId(r.pg || ''))}</b> <span class="badge badge-mint">${L('테스트 때 정한 분야 · 확정', 'from your test · confirmed')}</span>
                 ${t ? ` · <b>${esc(t.n)}</b>` : ''}
               </p>
-              ${left !== null && left < 0 ? `<p class="pt-record-warn">${L('결과지 수령 후 7일이 지나 재신청은 유료 테스트(5,000원)로 진행됩니다. 아래에서 계속 신청하시면 원장님이 확인합니다.',
-                'More than seven days have passed since your result, so re-application carries a ₩5,000 test fee. You can still continue below and the director will confirm.')}</p>` : ''}
+              ${left !== null && left < 0 ? `<p class="pt-record-warn">${L('결과지 수령 후 7일이 지났지만 기한은 열어 두었습니다. 아래에서 계속 수강 신청·입금하실 수 있습니다.',
+                'More than seven days have passed since your result, but your enrolment stays open. You can still enrol and pay below.')}</p>` : ''}
               ${!t ? `<p class="pt-record-warn">${L('담당 선생님이 아직 정해지지 않았습니다. 시간을 고르시면 원장님이 선생님을 정해 연락드립니다.',
                 'A teacher has not been assigned yet. Pick a time and the director will assign one and contact you.')}</p>` : ''}
             </div>
