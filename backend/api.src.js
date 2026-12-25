@@ -50,7 +50,7 @@ var LEGACY_LT_ROOM_ = {
 /* 무료 Jitsi 방에는 대기실이 없습니다 — 앞 수업과 겹치지 않게 정시 입장 안내. */
 var OVL_KO_ = '앞 수업이 진행 중일 수 있으니 정시(또는 1~2분 전)에 입장해 주세요.';
 var OVL_EN_ = 'Another class may be in session right before yours — please join right on time (or 1–2 minutes early).';
-var VERSION = '2026-12-24-live-40';
+var VERSION = '2026-12-25-live-41';
 /* 수강료 표 — config.js 의 teacherTypes.rate · termOptions · rules.monthlyWeeks 와 같은 값입니다.
    서버에서도 같은 금액을 계산합니다(클라이언트가 보낸 금액을 그대로 믿지 않음).
    config.js 의 단가·기간 할인을 고치면 이 표도 함께 고쳐 주세요. */
@@ -173,6 +173,11 @@ var SHEETS = {
 };
 
 var ACTIVE_STATUS = { matched: 1, confirmed: 1, active: 1 };
+/* 강사·학생 화면에서 숨기는 레벨테스트 상태 — 'merged' 는 다른 시간 확정으로 자동 정리된 신청(학생 취소 아님). */
+var LT_DEAD_ = { merged: 1, auto_cleared: 1, cancelled: 1, removed: 1 };
+/* 연락처 비교용 열쇠 — 시트가 숫자로 저장해 앞 0이 빠진 번호(1034334123)와
+   학생이 입력한 010-3433-4123 이 같은 사람으로 묶이도록 뒤 10자리만 씁니다. */
+function phoneKey_(v) { var d = dg_(v); return d.length > 10 ? d.slice(-10) : d.replace(/^0+/, ''); }
 var DAY_LABEL = { 1: '월', 2: '화', 3: '수', 4: '목', 5: '금', 6: '토', 0: '일' };
 var DAY_LABEL_EN = { 1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri', 6: 'Sat', 0: 'Sun' };
 /* 요일 값이 실제로 골라졌는지 — 일요일은 0이라 거짓으로 판정되므로 따로 봅니다. */
@@ -906,6 +911,8 @@ function postTestLookup_(p) {
   c.put(ck, String(n + 1), 600);
   var nm = String(p.name || '').replace(/\s/g, '');
   var rs = rd_('LevelTests').filter(function (l) {
+    /* 자동 정리('merged')·취소된 신청은 빼고 확정된 신청을 보여 줍니다(2026-12-25). */
+    if (LT_DEAD_[String(l.status)]) return false;
     return String(dg_(l.studentPin)) === pin && (!nm || String(l.name || '').replace(/\s/g, '') === nm);
   });
   if (!rs.length) return { ok: true, found: false };
@@ -1528,6 +1535,35 @@ function updateConfirmedSchedule_(p) {
   return { ok: true, levelTest: publicTest_(saved), mail: mail, message: when };
 }
 
+/* 시간이 확정된 레벨테스트와 같은 학생의 다른 미확정 신청을 '자동 정리'합니다(2026-12-25 대표님 지시).
+   · 학생이 취소한 것이 아닙니다 — 시트 행은 지우지 않고 status 'merged' + 내부 메모만 남깁니다.
+   · 강사 화면(teacherTests_)과 postTestLookup_ 은 'merged' 를 숨깁니다.
+   · 같은 이름+연락처(숫자만) 이거나 같은 이메일이면 같은 학생으로 봅니다. 7일 안 신청만, 최대 10건. */
+function clearDupLevelTests_(lt, keepId) {
+  var id = String(keepId || (lt && lt.testId) || ''), merged = 0;
+  if (!lt || !id) return 0;
+  var nm = String(lt.name || '').replace(/\s+/g, '');
+  var ct = phoneKey_(lt.contact);
+  var em = String(eo_(lt.email) || '').toLowerCase();
+  var nowAt = Date.parse(nw_().replace(' ', 'T'));
+  rd_('LevelTests').forEach(function (l) {
+    if (merged > 9 || String(l.testId) === id) return;
+    if (String(l.status) !== 'waiting' && String(l.status) !== 'matched') return;
+    var same = (!!ct && phoneKey_(l.contact) === ct && String(l.name || '').replace(/\s+/g, '') === nm) ||
+      (!!em && String(eo_(l.email) || '').toLowerCase() === em);
+    if (!same) return;
+    var at = Date.parse(String(l.createdAt || '').replace(' ', 'T'));
+    if (!isNaN(at) && !isNaN(nowAt) && Math.abs(nowAt - at) > 7 * 864e5) return;
+    var note = String(l.note || '');
+    updateById_('LevelTests', 'testId', l.testId, {
+      status: 'merged',
+      note: (note ? note + ' ' : '') + '[타 시간 확정 자동 정리 (' + id + ') · 취소 아님]'
+    });
+    merged++;
+  });
+  return merged;
+}
+
 /* 강사가 배정된 레벨테스트 시간을 본인이 확인하고 확정합니다(6시간 이내 확정 지침).
    · 확정되면 학생 메일로 확정 안내가 가고, 대표님께도 사본이 갑니다. */
 function teacherConfirmTest_(p) {
@@ -1543,11 +1579,14 @@ function teacherConfirmTest_(p) {
   if (String(lt.matchedTeacherId) !== String(t.teacherId)) {
     return NFM_('not_your_test', '내게 배정된 레벨테스트가 아닙니다.');
   }
+  var lst = String(lt.status);
   /* 이미 확정된 신청이면 메일을 다시 보내지 않고 그대로 알려 줍니다
      (2026-12-16: 확정 버튼 연타로 확정 메일이 5통 나갔습니다). */
-  if (String(lt.status) === 'confirmed') {
+  if (lst === 'confirmed') {
     return { ok: true, already: true, levelTest: publicTest_(lt), mail: { sent: false, reason: 'already' }, message: '이미 확정된 레벨테스트입니다.' };
   }
+  /* 다른 시간이 확정되어 자동 정리된 신청 — 학생 취소가 아니므로 강사가 확정하지 못하게 막습니다(2026-12-25). */
+  if (LT_DEAD_[lst]) return NFM_('cleared', '이미 다른 시간이 확정되어 자동 정리된 신청입니다. (학생 취소 아님)');
   /* 강사가 고른 지망 — rank(1~3) 와 화면에 보이던 시간 글자(slot)를 함께 적어 둡니다.
      확정 안내 메일은 이 값으로 나가므로 학생이 보는 시간과 강사가 누른 지망이 같아집니다. */
   var patch = {
@@ -1560,38 +1599,13 @@ function teacherConfirmTest_(p) {
   if (rank >= 1 && rank <= 3) patch.confirmedRank = rank;
   if (slot) patch.confirmedSlot = slot;
   var saved = updateById_('LevelTests', 'testId', testId, patch) || lt;
-  /* 2026-12-18 대표님 지시: 한 시간을 확정하면 같은 학생의 미확정 중복 신청은 함께 정리합니다.
-     · 같은 이름 + 같은 연락처(숫자만) 이거나 같은 이메일이면 같은 학생으로 봅니다.
-     · 아직 확정 전(waiting·matched)인 건만 'merged' 로 바꿉니다 — 확정된 건은 원장님이 직접 정리합니다.
-     · 7일 안에 들어온 신청만 봅니다(한참 뒤 새로 낸 신청을 지우지 않도록). */
-  var merged = 0;
-  var nm = String(lt.name || '').replace(/\s+/g, '');
-  var ct = dg_(lt.contact);
-  var em = String(eo_(lt.email) || '').toLowerCase();
-  var nowAt = Date.parse(nw_().replace(' ', 'T'));
-  rd_('LevelTests').forEach(function (l) {
-    if (merged > 9 || String(l.testId) === testId) return;
-    /* 2026-12-22 대표님 지시: 이번 한 번만 두 선생님을 비교하기로 한 두 신청(LT261222-006·LT261222-007)은
-       한쪽이 확정돼도 다른 쪽을 'merged'로 정리하지 않습니다. */
-    if (KEEP_LT_[testId] && KEEP_LT_[String(l.testId)]) return;
-    if (String(l.status) !== 'waiting' && String(l.status) !== 'matched') return;
-    var same = (!!ct && dg_(l.contact) === ct && String(l.name || '').replace(/\s+/g, '') === nm) ||
-      (!!em && String(eo_(l.email) || '').toLowerCase() === em);
-    if (!same) return;
-    var at = Date.parse(String(l.createdAt || '').replace(' ', 'T'));
-    if (!isNaN(at) && !isNaN(nowAt) && Math.abs(nowAt - at) > 7 * 864e5) return;
-    var note = String(l.note || '');
-    updateById_('LevelTests', 'testId', l.testId, {
-      status: 'merged',
-      note: (note ? note + ' ' : '') + '[' + testId + ' 확정으로 중복 정리]'
-    });
-    merged++;
-  });
+  /* 같은 학생의 다른 미확정 신청은 자동 정리(숨김) — 학생이 취소한 것이 아닙니다(2026-12-25). */
+  var merged = clearDupLevelTests_(lt, testId);
   if (merged) rf_();
   var mail = null;
   var to = eo_(lt.email);
   if (to) mail = levelTestConfirmMail_(saved, t, to);
-  return { ok: true, merged: merged, levelTest: publicTest_(saved), mail: mail, message: '레벨테스트 시간을 확정했습니다.' + (merged ? ' 같은 학생의 미확정 중복 신청 ' + merged + '건도 함께 정리했습니다.' : '') };
+  return { ok: true, merged: merged, levelTest: publicTest_(saved), mail: mail, message: '레벨테스트 시간을 확정했습니다.' + (merged ? ' 같은 학생의 다른 미확정 신청 ' + merged + '건 자동 정리(취소 아님)' : '') };
 }
 
 /* 레벨테스트 확정 안내 — 학생에게, 대표님 두 주소에 사본. */
@@ -1654,14 +1668,12 @@ function sendStudentWelcome_(p) {
   var mail = sendNoticeMail_(to, subject, text, bodyHtml, '내 강의실 열기', '');
   return { ok: !!mail.sent, mail: mail };
 }
-/* 이번 한 번만 두 선생님 비교를 허용하는 레벨테스트 신청 — 확정 시 자동 'merged' 정리에서 뺍니다(2026-12-22). */
-var KEEP_LT_ = { 'LT261222-006': 1, 'LT261222-007': 1 };
 /* 진행 중(대기·배정·확정)인 레벨테스트를 연락처 숫자만으로 찾습니다. 30일이 지난 신청은 봐 주지 않습니다. */
 function activeLevelTest_(contact) {
-  var ct = dg_(contact), now = Date.parse(nw_().replace(' ', 'T')), hit = null;
+  var ct = phoneKey_(contact), now = Date.parse(nw_().replace(' ', 'T')), hit = null;
   if (ct.length < 4) return null;
   rd_('LevelTests').forEach(function (l) {
-    if (hit || !/^(waiting|matched|confirmed)$/.test(String(l.status)) || dg_(l.contact) !== ct) return;
+    if (hit || !/^(waiting|matched|confirmed)$/.test(String(l.status)) || phoneKey_(l.contact) !== ct) return;
     var at = Date.parse(String(l.createdAt || '').replace(' ', 'T'));
     if (!(at && now && now - at > 30 * 864e5)) hit = l;
   });
@@ -3016,6 +3028,9 @@ function adminAssign_(p) {
     rf_();
     /* 정규 수업을 (다시) 배정했으면 그 강사에게 첫 수업 축하·협약서 안내 메일 — 수업당 한 번만. */
     var saved = findRow_(sheetName, key, id);
+    /* 레벨테스트를 강사에게 배정하면 곧 확정입니다 — 같은 학생의 다른 미확정 신청은 자동 정리(2026-12-25). */
+    var cleared = (kind === 'leveltest' && teacherId && saved) ? clearDupLevelTests_(saved, id) : 0;
+    if (cleared) rf_();
     /* 정규 수업을 (다시) 배정했으면 그 강사에게 첫 수업 축하·협약서 안내 메일 — 수업당 한 번만. */
     var teacherMail = null;
     if (kind !== 'leveltest' && teacherId && saved) {
@@ -3023,6 +3038,7 @@ function adminAssign_(p) {
     }
     return {
       ok: true,
+      cleared: cleared,
       teacherMail: teacherMail,
       booking: kind === 'leveltest' ? null : (saved ? publicBooking_(saved) : null),
       levelTest: kind === 'leveltest' ? (saved ? publicTest_(saved) : null) : null

@@ -12053,7 +12053,8 @@
   function teacherLiveTabHTML(t) {
     const me = liveMe();
     const myB = ((me && me.bookings) || []).filter(b => !looksLikeTestStudent(b.studentName));
-    const myT = (me && me.levelTests) || [];
+    /* 자동 정리('merged')·취소된 신청은 강사에게 아예 보이지 않게 거릅니다(2026-12-25). */
+    const myT = ((me && me.levelTests) || []).filter(l => !['merged', 'auto_cleared', 'cancelled', 'removed'].includes(l.status));
     /* 테스트로 넣은 접수(이름이 ‘테스트학생’ 등)는 강사 화면에서 숨깁니다 — 강사가 실제
        수강생으로 오해하지 않도록(2026-12-16 대표님 지시). 관리자 화면에는 그대로 남습니다. */
     /* 같은 신청이 연타로 여러 번 등록된 경우(2026-12-16 이어인 3건) 카드 한 장만 보여 주고
@@ -12131,6 +12132,10 @@
         <div class="tp-lt-cheer" role="note">
           <strong>💡 ${L('무료 레벨테스트에 대한 한마디', 'A note on free level tests')}</strong>
           <p>${L('무료 레벨테스트가 바로 등록으로 이어지지 않을 수 있지만, 모든 학생은 소중한 예상 고객입니다. 따뜻하고 좋은 첫인상을 남길 수 있도록 최선을 다해 주세요!', 'A free level test may not always lead to immediate enrollment, but every student is a potential regular student. Please do your very best to make a warm, great first impression!')}</p>
+        </div>
+        <div class="notice-box info" role="note">
+          <strong>ℹ️ ${L('레벨테스트 자동 정리 안내', 'About level-test requests being cleared')}</strong>
+          <p>${L('같은 학생의 레벨테스트 시간이 한 번 확정되면, 그 학생의 다른 미확정 신청은 <b>학생이 취소한 것이 아니라</b> 시스템에서 자동으로 정리되어 목록에서 사라집니다. 따로 확인하시거나 답장하실 필요가 없습니다.', 'Once a student’s level-test time is confirmed, any other unconfirmed request from the same student is <b>cleared automatically and removed from your list — the student did not cancel it</b>. No action or reply is needed from you.')}</p>
         </div>
         ${(myB.length || groups.length) ? `<p class="kind-legend">
           <span class="badge badge-teal">📘 ${L('정규 수업', 'Regular class')} ${myB.length}</span>
@@ -12655,7 +12660,7 @@
           const mail = res.mail || {};
           const mrg = Number(res.merged) || 0;
           const dupMsg = mrg
-            ? L(` 같은 학생의 미확정 중복 신청 ${mrg}건도 함께 정리했습니다.`, ` ${mrg} unconfirmed duplicate request${mrg > 1 ? 's' : ''} for this student ${mrg > 1 ? 'were' : 'was'} cleaned up too.`)
+            ? L(` 같은 학생의 다른 미확정 신청 ${mrg}건은 자동으로 정리했습니다. (학생 취소 아님)`, ` ${mrg} other unconfirmed request${mrg > 1 ? 's' : ''} for this student ${mrg > 1 ? 'were' : 'was'} cleared automatically — not a student cancellation.`)
             : '';
           toast((res.already
             ? L('이미 확정된 레벨테스트입니다. 메일은 다시 보내지 않았습니다.', 'This level test was already confirmed — no second email was sent.')
@@ -12923,17 +12928,17 @@
         <div class="panel-head"><div><h2>무료 레벨테스트 · 자동 매칭</h2><p>레벨테스트도 같은 규칙으로 대기 강사에게 배정됩니다.</p></div></div>
         <div class="panel-pad" style="padding-top:12px">
           ${tests.length ? tests.map(l => `
-            <div class="live-row" style="grid-template-columns:1.5fr 1fr 1fr auto${l.status === 'merged' || l.status === 'cancelled' ? ';opacity:.55' : ''}" data-test-row="${esc(l.testId)}">
+            <div class="live-row" style="grid-template-columns:1.5fr 1fr 1fr auto${l.status === 'merged' || l.status === 'auto_cleared' || l.status === 'cancelled' ? ';opacity:.55' : ''}" data-test-row="${esc(l.testId)}">
               <div><b>${esc(l.name)}</b> <span class="sub">📞 ${esc(l.contact)}</span>
                 <button type="button" class="btn btn-line btn-sm" data-copy-text="${esc(l.contact)}">📋</button>
                 <span class="sub">✉️ ${esc(l.email || L('없음', 'none'))}</span>
                 ${l.email ? `<button type="button" class="btn btn-line btn-sm" data-copy-text="${esc(l.email)}">📋</button>` : ''}
                 <span class="sub" style="display:block">${esc(l.program || '')}${l.reportSentAt ? ' · 📄 ' + L('결과지 전송', 'result sent') : ''}</span>
                 ${((l.prefDays || []).length || l.prefTime || l.prefStart || (l.confirmedDays || []).length || l.confirmedTime || l.confirmedStartDate) ? `<span class="sub" style="display:block;color:#41506b">${[((l.prefDays || []).length || l.prefTime) ? `${L('희망 정규 수업', 'Wanted regular')} <b>${esc(regularWhen(l.prefDays, l.prefTime))}</b>` : '', l.prefStart ? `${L('희망 수업 시작일', 'start')} <b>${fmtDate(l.prefStart)}</b>` : '', ((l.confirmedDays || []).length || l.confirmedTime) ? `✅ ${L('확정 희망 시간', 'confirmed')} <b>${esc(regularWhen(l.confirmedDays, l.confirmedTime))}</b>` : '', l.confirmedStartDate ? `${L('확정 시작일', 'start')} <b>${fmtDate(l.confirmedStartDate)}</b>` : ''].filter(Boolean).join(' · ')}</span>` : ''}</div>
-              <div>${l.status === 'merged'
-                  ? `<span class="badge badge-gray">${L('정리됨 · 중복', 'Cleaned up · duplicate')}</span>`
+              <div>${l.status === 'merged' || l.status === 'auto_cleared'
+                  ? `<span class="badge badge-blue">${L('자동 정리 · 시간 확정', 'Auto-cleared · time confirmed')}</span>`
                   : (l.status === 'cancelled'
-                    ? `<span class="badge badge-gray">${L('취소', 'Cancelled')}</span>`
+                    ? `<span class="badge badge-red">${L('취소 (학생 요청)', 'Cancelled (student)')}</span>`
                     : (l.status === 'waiting' ? '<span class="badge badge-yellow">매칭 대기</span>' : `<span class="badge badge-mint">${esc(l.matchedTeacherName)}</span>`))}<span class="sub" style="display:block">${esc(l.confirmedSlot || l.preferredTime || '')} (KST)${l.confirmedSlot ? ' · ✅ ' + L('강사 확정', 'confirmed') : ''}</span></div>
               <div class="sub">${esc(l.note || '')}</div>
               <div style="display:flex;gap:6px;flex-wrap:wrap">
@@ -12941,7 +12946,7 @@
                   <option value="">— 강사 선택 —</option>
                   ${teachers.filter(t => t.approved).map(t => `<option value="${esc(t.teacherId)}" ${l.matchedTeacherId === t.teacherId ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}
                 </select>
-                ${(l.status === 'merged' || l.status === 'cancelled') ? '' : `<button type="button" class="btn btn-line btn-sm" data-sched-edit="${esc(l.testId)}">🗓️ ${L('일정 변경', 'Edit schedule')}</button>`}
+                ${(l.status === 'merged' || l.status === 'auto_cleared' || l.status === 'cancelled') ? '' : `<button type="button" class="btn btn-line btn-sm" data-sched-edit="${esc(l.testId)}">🗓️ ${L('일정 변경', 'Edit schedule')}</button>`}
                 <button type="button" class="btn btn-line btn-sm" data-live-del-test="${esc(l.testId)}">삭제</button>
               </div>
             </div>`).join('') : '<div class="live-empty">아직 레벨테스트 신청이 없습니다.</div>'}
@@ -13475,9 +13480,11 @@
         '레벨테스트', '레벨 테스트', '레테', '무료 레벨테스트', '무료레벨테스트', '대기', '매칭', '배정', '배정된 수업', '수업 배정'],
       a: {
         ko: ['**🎯 Standby & matches** 탭을 열고 아래 **“Classes assigned to me”** 목록을 보세요. 무료 레벨테스트는 이름 옆에 노란 **🎫 Free level test** 배지가 붙습니다(10~15분 테스트).',
-          '신청 알림 메일을 받으면 **6시간 이내**에 그 카드에서 [✅ 시간 확정]을 눌러 주세요. 📅 Today에는 결제된 정규 수업만 보입니다.'],
+          '신청 알림 메일을 받으면 **6시간 이내**에 그 카드에서 [✅ 시간 확정]을 눌러 주세요. 📅 Today에는 결제된 정규 수업만 보입니다.',
+          '같은 학생의 다른 시간이 확정되면 그 학생의 나머지 미확정 신청은 **학생이 취소한 것이 아니라** 시스템에서 자동으로 정리되어 목록에서 사라집니다.'],
         en: ['Open **🎯 Standby & matches** and scroll to **“Classes assigned to me”**. Every free level test carries the yellow **🎫 Free level test** badge — a 10–15 minute test with a new student.',
-          'When the request email arrives, confirm the time on that card with [✅ Confirm time] **within 6 hours**. 📅 Today lists paid regular classes only.']
+          'When the request email arrives, confirm the time on that card with [✅ Confirm time] **within 6 hours**. 📅 Today lists paid regular classes only.',
+          'If another time for the same student is confirmed, any remaining unconfirmed request is cleared automatically and disappears from the list — **the student did not cancel it**.']
       },
       acts: [{ type: 'tab', v: 'live', primary: true, label: { ko: '🎯 Standby & matches 열기', en: '🎯 Open Standby & matches' } }]
     },
