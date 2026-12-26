@@ -8903,11 +8903,11 @@
   ];
 
   const LIBRARY_FREETALKING = {
-    id: 'ft-topic-30', icon: '🗣️', badge: { ko: '프리토킹', en: 'Free talking' }, tone: 'badge-mint',
-    title: { ko: '샤온잉글리쉬 프리토킹 토픽 카드 30선', en: 'ShaOn English — 30 Free-Talking Topic Cards' },
-    desc: { ko: '일상회화 10 · 여행영어 10 · 비즈니스 10 · 카드마다 Warm-up 2 · Useful Expressions 5 · Role-Play · Discussion 4 · Teacher’s Feedback (34쪽)',
-      en: 'Daily life 10 · Travel 10 · Work & business 10 · each card: Warm-up 2, Useful Expressions 5, Role-Play, Discussion 4, Teacher’s Feedback (34 pages)' },
-    pages: 34, driveId: '1M67pT7pRK0gDFbJw4qNIb3y0r1TNSe2o' };
+    id: 'ft-topic-30', icon: '🗣️', badge: { ko: '프리토킹 50분 풀 에디션', en: 'Free talking · 50-min' }, tone: 'badge-mint',
+    title: { ko: '샤온잉글리쉬 프리토킹 토픽 카드 30선 — 50분 풀 에디션', en: 'ShaOn English — 30 Free-Talking Topic Cards · 50-Minute Full Edition' },
+    desc: { ko: '일상회화 10 · 여행영어 10 · 비즈니스 10 · 유닛당 2쪽 — Warm-up 4 · Vocabulary 10(한글 뜻·예문) · Expressions 7 · Discussion 7 · Follow-up 3 · Role-Play(힌트·상황 바꾸기) · Mini Debate · Feedback · 모든 질문 한국어 번역 (65쪽)',
+      en: 'Daily life 10 · Travel 10 · Work & business 10 · 2 pages per unit — Warm-up 4, Vocabulary 10 (Korean meanings), Expressions 7, Discussion 7, Follow-up 3, Role-Play, Mini Debate, Feedback · Korean translation of every question (65 pages)' },
+    pages: 65, driveId: '1M67pT7pRK0gDFbJw4qNIb3y0r1TNSe2o' };
 
   /* 자료실 링크를 실제로 열 수 있는 상태인가 — 로그인한 수강생·강사·관리자만. */
   function libraryAccessOK() {
@@ -8966,7 +8966,7 @@
           </div>
           <div class="tp-lib-sub"><b>📖 ${L('『샤온 리딩』 1~4단계 · 전 12권', 'Shaon Reading · Levels 1–4 · 12 books')}</b></div>
           <ul class="file-list">${rows}</ul>
-          <div class="tp-lib-sub"><b>📝 ${L('1·2단계 보충 교재 · 프리토킹 토픽 카드 30선', 'Levels 1–2 supplements · 30 free-talking topic cards')}</b></div>
+          <div class="tp-lib-sub"><b>📝 ${L('1·2단계 보충 교재 · 프리토킹 토픽 카드 30선 (50분 풀 에디션)', 'Levels 1–2 supplements · 30 free-talking topic cards (50-minute edition)')}</b></div>
           <ul class="file-list">${supps}</ul>
         </div>`;
   }
@@ -9066,7 +9066,7 @@
           <section class="lib-sec" id="lib-supplements">
             <div class="lib-sec-head">
               <h2>📝 ${L('보충 교재 · 프리토킹 토픽 카드', 'Supplements & free-talking topic cards')}</h2>
-              <p>${L('1·2단계 60분 티칭가이드 · 추가 워크시트 · Final Test 5종과 프리토킹 토픽 카드 30선(34쪽)입니다.', 'The Levels 1–2 60-minute teaching guide, extra worksheets and Final Tests (5 PDFs), plus the 34-page 30-topic free-talking card pack.')}</p>
+              <p>${L('1·2단계 60분 티칭가이드 · 추가 워크시트 · Final Test 5종과 프리토킹 토픽 카드 30선 50분 풀 에디션(65쪽)입니다.', 'The Levels 1–2 60-minute teaching guide, extra worksheets and Final Tests (5 PDFs), plus the 65-page 50-minute full-edition 30-topic free-talking card pack.')}</p>
             </div>
             <div class="lib-rows">${suppRows}</div>
           </section>
