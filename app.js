@@ -9149,8 +9149,8 @@
   const LIBRARY_FREETALKING = {
     id: 'ft-topic-30', icon: '🗣️', badge: { ko: '프리토킹 50분 풀 에디션', en: 'Free talking · 50-min' }, tone: 'badge-mint',
     title: { ko: '샤온잉글리쉬 프리토킹 토픽 카드 30선 — 50분 풀 에디션', en: 'ShaOn English — 30 Free-Talking Topic Cards · 50-Minute Full Edition' },
-    desc: { ko: '일상회화 10 · 여행영어 10 · 비즈니스 10 · 유닛당 2쪽 — Warm-up 4 · Vocabulary 10(한글 뜻·예문) · Expressions 7 · Discussion 7 · Follow-up 3 · Role-Play(힌트·상황 바꾸기) · Mini Debate · Feedback · 모든 질문 한국어 번역 (65쪽)',
-      en: 'Daily life 10 · Travel 10 · Work & business 10 · 2 pages per unit — Warm-up 4, Vocabulary 10 (Korean meanings), Expressions 7, Discussion 7, Follow-up 3, Role-Play, Mini Debate, Feedback · Korean translation of every question (65 pages)' },
+    desc: { ko: '일상회화 10 · 여행영어 10 · 비즈니스 10 · 유닛당 2쪽 — Review 2(직전 유닛 복습 표현) · Warm-up 4 · Vocabulary 10(한글 뜻·예문) · Expressions 7(어휘와 겹치지 않는 새 표현) · Discussion 7 · Follow-up 3 · Role-Play(힌트·상황 바꾸기) · Mini Debate · Feedback · 모든 질문 한국어 번역 (65쪽)',
+      en: 'Daily life 10 · Travel 10 · Work & business 10 · 2 pages per unit — Review 2 (previous unit review), Warm-up 4, Vocabulary 10 (Korean meanings), Expressions 7 (new expressions, no overlap with vocabulary), Discussion 7, Follow-up 3, Role-Play, Mini Debate, Feedback · Korean translation of every question (65 pages)' },
     pages: 65, driveId: '1M67pT7pRK0gDFbJw4qNIb3y0r1TNSe2o' };
 
   /* 자료실 링크를 실제로 열 수 있는 상태인가 — 로그인한 수강생·강사·관리자만. */
