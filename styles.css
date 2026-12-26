@@ -2002,6 +2002,30 @@ button.bt-more:hover{text-decoration:underline}
 .lt-date-input { margin-top: 8px; padding: 10px 12px; border: 1.5px solid #dbe3f0; border-radius: 10px; font-size: 14px; font-family: inherit; }
 .lt-pick-summary { margin-top: 10px; font-size: 12.5px; color: #41506b; }
 .lt-pick-summary b { color: #1e3a5f; }
+/* 수업 대상(학습자) 카드 — 2026-12-26 대표님 지시로 무료 레벨테스트 신청서에 추가 */
+.lt-learner-card { padding: 13px 14px; border: 1.5px solid #dbe4f2; border-radius: 16px; background: #f8faff; }
+.lt-learner-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.lt-learner-head b { font-size: 13.5px; font-weight: 800; color: #0f2547; }
+.lt-learner-head .hint { font-size: 12px; font-weight: 500; color: #6b7891; line-height: 1.5; }
+.lt-who { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 9px; }
+.lt-who-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 11px 12px; border: 1.5px solid #d5deec; border-radius: 13px; background: #fff; text-align: left; line-height: 1.32; cursor: pointer; transition: .14s; }
+.lt-who-opt b { display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 800; color: #1c2b45; }
+.lt-who-opt small { font-size: 11.5px; font-weight: 600; color: #7a869c; }
+.lt-who-opt:hover { border-color: #a9bfe0; }
+.lt-who-opt.on { border-color: #1e3a5f; background: #1e3a5f; box-shadow: 0 8px 18px -12px rgba(30,58,95,.85); }
+.lt-who-opt.on b { color: #fff; }
+.lt-who-opt.on small { color: rgba(255,255,255,.82); }
+.lt-family-fields { margin-top: 12px; gap: 10px; }
+.lt-family-fields[hidden] { display: none; }
+.lt-age-block { margin-top: 12px; }
+.lt-age-block .lt-opt-mark { margin-left: 4px; font-size: 11.5px; font-weight: 700; color: #8a97ad; }
+.lt-agechips { display: flex; flex-wrap: wrap; gap: 6px; }
+.lt-agechip { padding: 6px 13px; border-radius: 999px; border: 1.5px solid #dbe3f0; background: #fff; font-size: 12.5px; font-weight: 800; color: #41506b; cursor: pointer; transition: .14s; }
+.lt-agechip:hover { border-color: #1e3a5f; color: #1e3a5f; }
+.lt-agechip.on { background: #1e3a5f; border-color: #1e3a5f; color: #fff; }
+/* 관리자·강사 레벨테스트 카드 — 학습자 정보 배지 */
+.lt-learn-tag { display: inline-block; margin-left: 4px; padding: 2px 9px; border-radius: 999px; background: #eef4ff; border: 1px solid #cddbf5; color: #1e3a5f; font-size: 11.5px; font-weight: 800; line-height: 1.45; vertical-align: middle; word-break: keep-all; }
+@media (max-width: 480px) { .lt-who-opt small { display: none; } }
 /* 관리자 레벨테스트 카드 — 희망 정규 수업·확정 시간 */
 .lt-sched { display: flex; flex-direction: column; gap: 3px; padding: 8px 0 2px; font-size: 12.5px; color: #41506b; }
 .lt-sched b { color: #0f2547; }

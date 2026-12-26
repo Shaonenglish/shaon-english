@@ -50,7 +50,7 @@ var LEGACY_LT_ROOM_ = {
 /* 무료 Jitsi 방에는 대기실이 없습니다 — 앞 수업과 겹치지 않게 정시 입장 안내. */
 var OVL_KO_ = '앞 수업이 진행 중일 수 있으니 정시(또는 1~2분 전)에 입장해 주세요.';
 var OVL_EN_ = 'Another class may be in session right before yours — please join right on time (or 1–2 minutes early).';
-var VERSION = '2026-12-25-live-41';
+var VERSION = '2026-12-26-live-42';
 /* 수강료 표 — config.js 의 teacherTypes.rate · termOptions · rules.monthlyWeeks 와 같은 값입니다.
    서버에서도 같은 금액을 계산합니다(클라이언트가 보낸 금액을 그대로 믿지 않음).
    config.js 의 단가·기간 할인을 고치면 이 표도 함께 고쳐 주세요. */
@@ -152,7 +152,11 @@ var SHEETS = {
     /* 예전 쿠폰 코드 기록 — 2026-12-21 쿠폰 종료 뒤 신규 신청은 빈 값(기존 행 보존용 열) */
     'couponCode',
     /* Edit schedule 에서 정한 첫 수업 시작일 — 학생 #/posttest 기본 시작일로 자동 선택됩니다(2026-12-20). */
-    'confirmedStartDate'
+    'confirmedStartDate',
+    /* 수업 대상(학습자) — 2026-12-26 대표님 지시. learnerSame: Y 신청자 본인(기본) / N 자녀·가족 수업
+       learnerName 학습자 이름 · learnerRelation 자녀/배우자/부모님/기타 · learnerAge 나이·학년 자유 입력.
+       예전 신청 행은 이 칸들이 비어 있고, 화면·메일은 빈 값을 그대로 ‘표시 없음’으로 다룹니다. */
+    'learnerSame', 'learnerName', 'learnerRelation', 'learnerAge'
   ],
   Files: [
     'fileId', 'studentContact', 'enrollmentId', 'name', 'mime', 'size', 'url', 'note', 'uploadedBy', 'createdAt', 'driveId',
@@ -884,8 +888,28 @@ function publicTest_(l) {
     confirmedStartDate: String(l.confirmedStartDate || '').slice(0, 10),
     minutes: Number((parseReport_(l.reportJson) || {}).minutes) || 0,
     confirmedRank: Number(l.confirmedRank) || 0,
-    confirmedSlot: String(l.confirmedSlot || '')
+    confirmedSlot: String(l.confirmedSlot || ''),
+    learnerSame: String(l.learnerSame || ''),
+    learnerName: l.learnerName || '',
+    learnerRelation: l.learnerRelation || '',
+    learnerAge: l.learnerAge || ''
   };
+}
+
+/* 수업 대상(학습자) 한 줄 — ‘본인 (성인)’ 또는 ‘자녀: 강민수 (초등 2학년)’.
+   칸이 모두 빈 예전 신청은 빈 문자열 → 메일·화면에 아무것도 넣지 않습니다. */
+function whoText_(l, en) {
+  var s = String(l.learnerSame || '').toUpperCase() !== 'N';
+  var age = String(l.learnerAge || '').trim();
+  var nm = String(l.learnerName || '').trim();
+  var rel = String(l.learnerRelation || '').trim();
+  if (!l.learnerSame && !age && !nm && !rel) return '';
+  if (s) return en ? ('Applicant (self)' + (age ? ' · ' + age : '')) : ('본인' + (age ? ' (' + age + ')' : ''));
+  if (en) {
+    var r = ({ '자녀': 'Child', '배우자': 'Spouse', '부모님': 'Parent', '기타': 'Other' })[rel] || rel || 'Family';
+    return r + (nm ? ' — ' + nm : '') + (age ? ' (' + age + ')' : '');
+  }
+  return (rel || '가족') + (nm ? ': ' + nm : '') + (age ? ' (' + age + ')' : '');
 }
 
 /* ------------------------------------------------------------------ */
@@ -1097,6 +1121,8 @@ function levelTestMail_(row, prefs, opt) {
     ['희망 시간', when || '(미정)'],
     ['메모', String(row.note || '') || '(없음)']
   ];
+  var who = whoText_(row, false);
+  if (who) rows.splice(3, 0, ['수업 대상', who]);
   rows.push(['접수 시각', timeText + ' (KST)']);
   rows.push(['상태', statusText]);
   var subject = MAIL_TAG.lt + ' 무료 레벨테스트 신청 — ' + String(row.name || '') + ' · ' + programName;
@@ -1156,6 +1182,8 @@ function teacherLevelTestNotifyMail_(row, prefs, teacher) {
     var portalUrl = SITE_URL + '#/teacher';
 
     var rows = [['Student', studentName], ['Subject', programName]];
+    var whoEn = whoText_(row, true);
+    if (whoEn) rows.splice(1, 0, ['Learner', whoEn]);
     if (slots.length) {
       slots.forEach(function (s, i) { rows.push(['Preferred time ' + (i + 1), s]); });
     } else {
@@ -1716,6 +1744,8 @@ function submitLevelTest_(p) {
     var teacher = match ? match.teacher : null;
     var pref = match ? match.pref : (prefs[0] || {});
 
+    /* 수업 대상(학습자) — learnerSame: Y 신청자 본인(기본) / N 자녀·가족 수업 */
+    var sameL = !(p.learnerSame === false || /^(N|0|false|family)$/i.test(String(p.learnerSame || '')));
     var row = {
       testId: testId,
       name: name,
@@ -1739,7 +1769,11 @@ function submitLevelTest_(p) {
       /* 희망 정규 수업 — 시작일·요일·시간(1개월 고정 시간표의 기준) */
       prefStart: String(p.prefStart || '').slice(0, 10),
       prefDays: list_(p.prefDays).join(','),
-      prefTime: String(p.prefTime || '').slice(0, 5)
+      prefTime: String(p.prefTime || '').slice(0, 5),
+      learnerSame: sameL ? 'Y' : 'N',
+      learnerName: sameL ? '' : String(p.learnerName || '').trim().slice(0, 40),
+      learnerRelation: sameL ? '' : (String(p.learnerRelation || '').trim().slice(0, 20) || '자녀'),
+      learnerAge: String(p.learnerAge || '').trim().slice(0, 40)
     };
     append_('LevelTests', row);
 

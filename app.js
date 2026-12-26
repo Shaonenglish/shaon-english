@@ -9801,6 +9801,34 @@
     return (l.focus === '기타' && l.focusCustom) ? `기타 · ${l.focusCustom}` : (l.focus || '-');
   }
 
+  /* 수업 대상(학습자) 정보 — 2026-12-26 대표님 지시로 무료 레벨테스트 신청서에 추가.
+     learnerSame: 'Y' 신청자 본인(기본) / 'N' 자녀·가족 수업 / 빈 값(예전 신청) → 본인.
+     칸이 모두 비어 있는 예전 신청은 has:false → 화면에 아무것도 그리지 않습니다. */
+  const LT_REL_OPTS = [
+    { v: '자녀', ko: '자녀', en: 'Child' }, { v: '배우자', ko: '배우자', en: 'Spouse' },
+    { v: '부모님', ko: '부모님', en: 'Parent' }, { v: '기타', ko: '기타', en: 'Other' }
+  ];
+  function ltLearnerInfo(l) {
+    const flag = String(l.learnerSame == null ? '' : l.learnerSame).toUpperCase();
+    const same = !(flag === 'N' || flag === '0' || flag === 'FALSE' || flag === 'FAMILY');
+    const age = String(l.learnerAge || '').trim();
+    const name = String(l.learnerName || '').trim();
+    const rel = String(l.learnerRelation || '').trim();
+    return { same, age, name, rel, has: !!(String(l.learnerSame || '').trim() || age || name || rel) };
+  }
+  function ltLearnerLabel(l, en) {
+    const o = ltLearnerInfo(l);
+    if (!o.has) return '';
+    if (o.same) return en ? ('Applicant (self)' + (o.age ? ' · ' + o.age : '')) : ('본인' + (o.age ? ' (' + o.age + ')' : ''));
+    const relEn = { '자녀': 'Child', '배우자': 'Spouse', '부모님': 'Parent', '기타': 'Other' };
+    if (en) return (relEn[o.rel] || o.rel || 'Family') + (o.name ? ' — ' + o.name : '') + (o.age ? ' (' + o.age + ')' : '');
+    return (o.rel || '가족') + (o.name ? ': ' + o.name : '') + (o.age ? ' (' + o.age + ')' : '');
+  }
+  function ltLearnerTag(l) {
+    const txt = ltLearnerLabel(l, isEn());
+    return txt ? `<span class="lt-learn-tag" title="${esc(L('수업 대상(학습자)', 'Who takes the class'))}">👤 ${esc(txt)}</span>` : '';
+  }
+
   function adminLevelTests() {
     const list = [...state.levelTests].sort((a, b) => (a.status === 'new' ? -1 : 1) - (b.status === 'new' ? -1 : 1));
     if (!list.length) return `<div class="panel empty"><span class="empty-ico">🎓</span>레벨테스트 신청이 없습니다.</div>`;
@@ -9818,7 +9846,7 @@
             return `
             <div class="lt-card">
               <div class="lt-head">
-                <strong style="font-size:15px">${esc(l.name)}${isDemoLevelTest(l) ? ' ' + demoTag() : ''} <span style="font-size:12.5px;color:var(--muted);font-weight:600">${esc(l.age)}</span></strong>
+                <strong style="font-size:15px">${esc(l.name)}${isDemoLevelTest(l) ? ' ' + demoTag() : ''} <span style="font-size:12.5px;color:var(--muted);font-weight:600">${esc(l.age)}</span> ${ltLearnerTag(l)}</strong>
                 ${badge(l.status)}
               </div>
               <div class="lt-meta">
@@ -10448,6 +10476,8 @@
        카드 없이 한국어 수업(한글 기초·회화·문법)을 고르면 대표강사 클라라 한 분만 나옵니다.
        (preset = 분야를 바꿔 다시 그릴 때 입력해 둔 값) */
     preset = preset || {};
+    /* 수업 대상 — 신청자 본인(기본) / 자녀·가족 수업 (2026-12-26 대표님 지시) */
+    let learnerSame = preset.learnerSame !== false;
     /* 2026-12-23 대표님 지시 — 영어 화면에서는 대표강사 클라라 한 분만 보입니다. */
     const claraOnly = enClaraOnly();
     const pool = (bestTeachers || []).concat(localBestTeachers(), (state.teachers || []));
@@ -10739,8 +10769,27 @@
           <div class="field"><label>${L('연락처', 'Phone')} <span class="req">*</span></label><input id="lt-phone" type="tel" placeholder="010-0000-0000" value="${esc(preset.phone || '')}" /></div>
           <div class="field full"><label>${L('이메일 (레벨테스트 결과지를 받을 주소)', 'Email (where your level test result goes)')} <span class="req">*</span></label><input id="lt-email" type="email" placeholder="${L('예) hong@example.com', 'e.g. maria@example.com')}" value="${esc(preset.email || '')}" autocomplete="email" spellcheck="false" />
             <span class="hint">${L('결과지는 담당 선생님이 작성해 이 주소로 보내 드립니다.', 'Your teacher writes the result and it is sent to this address.')}</span></div>
-          <div class="field"><label>${L('연령 · 학년', 'Age · level')}</label><input id="lt-age" type="text" placeholder="${L('예) 초등 4학년 / 성인', 'e.g. 28 / adult')}" value="${esc(preset.age || '')}" /></div>
-          <div class="field"><label>${L('관심 분야', 'Subject you want')}</label>
+          <div class="field full lt-learner-card" id="lt-learner-card">
+            <div class="lt-learner-head"><b>🎯 ${L('수업 대상', 'Who takes the class')} <span class="req">*</span></b><span class="hint">${L('누가 수업을 받나요? 이름·연락처는 신청자(보호자) 기준이고, 자녀·가족이면 학습자 정보를 적어 주세요.', 'Who will take the classes? Name and phone are for the applicant; add the learner’s details for a child or family member.')}</span></div>
+            <div class="lt-who" id="lt-who" role="radiogroup" aria-label="${L('수업 대상', 'Who takes the class')}">
+              <button type="button" class="lt-who-opt${learnerSame ? ' on' : ''}" role="radio" aria-checked="${learnerSame ? 'true' : 'false'}" data-lt-who="same"><b><span aria-hidden="true">👤</span> ${L('신청자 본인', 'Myself')}</b><small>${L('제가 직접 수업 받아요', 'I will take the classes')}</small></button>
+              <button type="button" class="lt-who-opt${learnerSame ? '' : ' on'}" role="radio" aria-checked="${learnerSame ? 'false' : 'true'}" data-lt-who="family"><b><span aria-hidden="true">👨‍👩‍👧</span> ${L('자녀·가족 수업', 'Child or family')}</b><small>${L('자녀·가족이 수업 받아요', 'A child or family member will')}</small></button>
+            </div>
+            <div class="form-grid lt-family-fields" id="lt-family-fields"${learnerSame ? ' hidden' : ''}>
+              <div class="field"><label for="lt-learner-name">${L('학습자 이름', 'Learner’s name')} <span class="req">*</span></label><input id="lt-learner-name" type="text" placeholder="${L('예: 강민수', 'e.g. Minsu Kang')}" value="${esc(preset.learnerName || '')}" autocomplete="off" /></div>
+              <div class="field"><label for="lt-learner-rel">${L('신청자와의 관계', 'Relationship')}</label>
+                <select id="lt-learner-rel">${LT_REL_OPTS.map(r => `<option value="${r.v}" ${String(preset.learnerRelation || '자녀') === r.v ? 'selected' : ''}>${isEn() ? r.en : r.ko}</option>`).join('')}</select>
+              </div>
+            </div>
+            <div class="field lt-age-block">
+              <label for="lt-age">${L('학습자 나이 · 학년', 'Learner’s age · grade')} <span class="lt-opt-mark">${L('선택', 'optional')}</span></label>
+              <div class="lt-agechips" role="group" aria-label="${L('나이 빠른 선택', 'Quick pick age group')}">
+                ${[['유아', 'Preschool'], ['초등', 'Elementary'], ['중·고등', 'Middle·High'], ['성인', 'Adult']].map(([k, e]) => { const lab = L(k, e); return `<button type="button" class="lt-agechip" data-lt-age-chip="${esc(lab)}">${esc(lab)}</button>`; }).join('')}
+              </div>
+              <input id="lt-age" type="text" placeholder="${L('예: 초등 2학년 / 9세 / 성인', 'e.g. Grade 2 · age 9 · adult')}" value="${esc(preset.age || '')}" />
+            </div>
+          </div>
+          <div class="field full"><label>${L('관심 분야', 'Subject you want')}</label>
             <select id="lt-focus">${visibleSubjects().map(s => `<option value="${s.id}" ${s.id === focusId ? 'selected' : ''}>${esc(bi(s, 'name'))}</option>`).join('')}</select>
           </div>
           <div class="field full" id="lt-dyn">${dynHtml()}</div>
@@ -10774,6 +10823,7 @@
         openLevelTest(null, {
           focusId: focusSel.value,
           name: val('#lt-name'), phone: val('#lt-phone'), email: val('#lt-email'), age: val('#lt-age'),
+          learnerSame, learnerName: val('#lt-learner-name'), learnerRelation: val('#lt-learner-rel'),
           note: val('#lt-note'), focusCustom: val('#lt-focus-custom'),
           pickDate: ltPickDate, pickTime: ltPickTime, prefStart: ltStart, prefDays: ltReg.days.slice(), prefTime: ltReg.time,
           /* 한국어 상담에서 영어 분야로 돌아오면 유형은 기본값부터 다시 고르게 합니다. */
@@ -10787,6 +10837,39 @@
         paint();
       }
     });
+
+    /* 수업 대상 — 신청자 본인(기본) / 자녀·가족 수업 전환 (2026-12-26 대표님 지시) */
+    const whoWrap = $('#lt-who', root);
+    const familyBox = $('#lt-family-fields', root);
+    const ageIn = $('#lt-age', root);
+    function paintLearner() {
+      $$('[data-lt-who]', root).forEach(b => {
+        const on = learnerSame ? b.dataset.ltWho === 'same' : b.dataset.ltWho === 'family';
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-checked', on ? 'true' : 'false');
+      });
+      if (familyBox) familyBox.hidden = learnerSame;
+      const v = ageIn ? ageIn.value.trim() : '';
+      $$('.lt-agechip', root).forEach(c => {
+        const cv = c.dataset.ltAgeChip || '';
+        c.classList.toggle('on', !!cv && v.indexOf(cv) === 0);
+      });
+    }
+    if (whoWrap) whoWrap.addEventListener('click', ev => {
+      const b = ev.target && ev.target.closest ? ev.target.closest('[data-lt-who]') : null;
+      if (!b) return;
+      learnerSame = b.dataset.ltWho !== 'family';
+      paintLearner();
+      if (!learnerSame) { const ni = $('#lt-learner-name', root); if (ni && !ni.value) ni.focus(); }
+    });
+    $$('.lt-agechip', root).forEach(c => c.addEventListener('click', () => {
+      if (!ageIn) return;
+      ageIn.value = c.dataset.ltAgeChip || '';
+      ageIn.focus();
+      paintLearner();
+    }));
+    if (ageIn) ageIn.addEventListener('input', paintLearner);
+    paintLearner();
 
     /* 희망 강사 칸·시간표 다시 그리기 — 유형·선생님을 바꾸거나 대기강사 명부가 늦게 도착했을 때 */
     const dyn = $('#lt-dyn', root);
@@ -10903,6 +10986,15 @@
         toast(L('레벨테스트 결과지를 받으실 이메일 주소를 적어 주세요.', 'Please enter the email address where we send your level test result.'), 'err');
         return;
       }
+      /* 수업 대상이 자녀·가족이면 학습자 이름 필수 (2026-12-26 대표님 지시) */
+      const learnerNameVal = learnerSame ? '' : ((($('#lt-learner-name', root) || {}).value || '').trim());
+      if (!learnerSame && !learnerNameVal) {
+        toast(L('학습자 이름을 적어 주세요.', 'Please enter the learner’s name.'), 'err');
+        const ni = $('#lt-learner-name', root); if (ni) ni.focus();
+        return;
+      }
+      const learnerAgeVal = ($('#lt-age', root) ? $('#lt-age', root).value.trim() : '');
+      const learnerRelVal = learnerSame ? '' : (($('#lt-learner-rel', root) || {}).value || '자녀');
       const focusId = focusSel.value;
       const subject = CFG.subjects.find(s => s.id === focusId) || visibleSubjects()[0] || CFG.subjects[0];
       const focusCustom = $('#lt-focus-custom', root).value.trim();
@@ -10935,7 +11027,11 @@
       const item = {
         id: uid('lt'), name, phone,
         email: ltEmail,
-        age: $('#lt-age', root).value.trim() || '-',
+        age: learnerAgeVal || '-',
+        learnerSame,
+        learnerName: learnerNameVal,
+        learnerRelation: learnerRelVal,
+        learnerAge: learnerAgeVal,
         focus: subject.name,
         focusId,
         focusCustom: subject.custom ? focusCustom : '',
@@ -10960,6 +11056,10 @@
           prefStart: ltStart,
           prefDays: ltReg.days,
           prefTime: ltReg.time,
+          learnerSame: learnerSame ? 'Y' : 'N',
+          learnerName: learnerNameVal,
+          learnerRelation: learnerRelVal,
+          learnerAge: learnerAgeVal,
           lang: isEn() ? 'en' : 'ko'
         }).then(res => {
           if (!res) return;
@@ -11012,10 +11112,11 @@
           `${esc(name)}, we will confirm one of these times with <b>${esc(specific.nameEn || specific.name)}</b>.`)
         : L(`${esc(name)} 님, 신청하신 시간에 맞는 선생님을 배정해 드립니다.`,
           `${esc(name)}, we will assign a teacher for the time you chose.`);
+      const learnerLine = ltLearnerLabel({ learnerSame: learnerSame ? 'Y' : 'N', learnerName: learnerNameVal, learnerAge: learnerAgeVal, learnerRelation: learnerRelVal }, isEn());
       root.innerHTML = `<div class="modal-back mid"><div class="modal centered">
         <div class="done-ico" style="margin:0 auto 18px">✓</div>
         <h2 style="text-align:center;padding:0">${L('신청되었습니다', 'Your request is in')}</h2>
-        <p style="text-align:center;color:var(--muted);font-size:14px;margin-top:8px">${headLine}<br />${filled.length ? filled.map((p, i) => `${L(`${i + 1}순위`, `#${i + 1}`)} ${fmtDate(p.date)} ${fmtTime(p.time)}`).join('<br />') : L('희망 시간은 선생님과 따로 맞춥니다.', 'The time will be arranged with your teacher.')}${(ltStart || ltReg.days.length || ltReg.time) ? `<br />${L('희망 정규 수업', 'Regular classes')}: ${regularWhen(ltReg.days, ltReg.time)}${ltStart ? ` · ${L('시작일', 'start')} ${fmtDate(ltStart)}` : ''}` : ''}<br /><br />${L('24시간 안에 연락드릴게요.', 'We will be in touch within 24 hours.')}</p>
+        <p style="text-align:center;color:var(--muted);font-size:14px;margin-top:8px">${headLine}<br />${filled.length ? filled.map((p, i) => `${L(`${i + 1}순위`, `#${i + 1}`)} ${fmtDate(p.date)} ${fmtTime(p.time)}`).join('<br />') : L('희망 시간은 선생님과 따로 맞춥니다.', 'The time will be arranged with your teacher.')}${(ltStart || ltReg.days.length || ltReg.time) ? `<br />${L('희망 정규 수업', 'Regular classes')}: ${regularWhen(ltReg.days, ltReg.time)}${ltStart ? ` · ${L('시작일', 'start')} ${fmtDate(ltStart)}` : ''}` : ''}${learnerLine ? `<br />${L('수업 대상', 'Learner')}: <b>${esc(learnerLine)}</b>` : ''}<br /><br />${L('24시간 안에 연락드릴게요.', 'We will be in touch within 24 hours.')}</p>
         <div id="lt-live-result"></div>
         ${isPhonicsId(subject.id) ? `<div style="margin:16px 0 0;text-align:left">${phonicsBuyCard()}</div>` : ''}
         <div class="modal-foot" style="justify-content:center">
@@ -12243,6 +12344,7 @@
       <div style="flex:1 1 260px;min-width:0">
         <strong style="font-size:14.5px">${esc(l.name)} <span class="badge badge-yellow kind-badge" style="margin-left:6px">🎫 Free level test</span>${dupRest ? ` <span class="badge badge-gray">${dupRest + 1} duplicate requests merged</span>` : ''}</strong>
         <span class="sub" style="display:block;font-size:12px;color:var(--muted);margin-top:3px">${esc(l.program || '')} · ${l.hasEmail ? '✉️ Result email on file' : '✉️ No student email'}</span>
+        ${ltLearnerLabel(l, true) ? `<span class="lt-learn-tag" style="display:inline-block;margin-top:5px">👤 Learner: ${esc(ltLearnerLabel(l, true))}</span>` : ''}
         ${confirmed ? `<span class="lt-confirmed">✅ Confirmed: <b>${esc(confirmedWhen)}</b>${pickRank && !(l.reportSentAt && confSchedEn) ? `<span class="lt-confirmed-rank">${esc(ltRankChip(pickRank - 1))}</span>` : ''}</span>` : ''}
         ${choices}
         ${regularLine}
@@ -12929,7 +13031,7 @@
         <div class="panel-pad" style="padding-top:12px">
           ${tests.length ? tests.map(l => `
             <div class="live-row" style="grid-template-columns:1.5fr 1fr 1fr auto${l.status === 'merged' || l.status === 'auto_cleared' || l.status === 'cancelled' ? ';opacity:.55' : ''}" data-test-row="${esc(l.testId)}">
-              <div><b>${esc(l.name)}</b> <span class="sub">📞 ${esc(l.contact)}</span>
+              <div><b>${esc(l.name)}</b> ${ltLearnerTag(l)} <span class="sub">📞 ${esc(l.contact)}</span>
                 <button type="button" class="btn btn-line btn-sm" data-copy-text="${esc(l.contact)}">📋</button>
                 <span class="sub">✉️ ${esc(l.email || L('없음', 'none'))}</span>
                 ${l.email ? `<button type="button" class="btn btn-line btn-sm" data-copy-text="${esc(l.email)}">📋</button>` : ''}

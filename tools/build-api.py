@@ -106,15 +106,52 @@ def compress_spaces(text: str) -> str:
     return packed
 
 
+def _protected_names(src_text: str) -> set:
+    """이름을 바꾸면 안 되는 것 — Apps Script 편집기에서 부르는 setup() 과
+    객체 키·속성으로 나오는 이름. (2026-12-26: 끝에 _ 가 없는 안쪽 상수·함수도 줄입니다.)"""
+    import esprima
+    keep = {"setup"}
+    try:
+        ast = esprima.parseScript("var __API=(" + src_text + ");")
+    except Exception:
+        return keep
+    def walk(n):
+        if isinstance(n, list):
+            for x in n:
+                walk(x)
+        elif isinstance(n, esprima.nodes.Node):
+            if type(n).__name__ == "Property":
+                k = getattr(getattr(n, "key", None), "name", None)
+                if k:
+                    keep.add(k)
+            if type(n).__name__ == "MemberExpression" and not n.computed:
+                p = getattr(n, "property", None)
+                if getattr(p, "name", None):
+                    keep.add(p.name)
+            for k, v in vars(n).items():
+                if k in ("type", "range", "loc"):
+                    continue
+                walk(v)
+    walk(ast)
+    return keep
+
+
 def mangle_names(text: str) -> str:
-    """내부 이름(끝에 _ 가 붙은 함수·상수)을 짧게 바꿔 api.js 크기를 줄입니다 (2026-12-22).
+    """안쪽 이름을 짧게 바꿔 api.js 크기를 줄입니다 (2026-12-22 · 2026-12-26 확장).
 
     코드 전체가 function(e){...} 한 덩어리라 안쪽 이름은 파일 밖으로 나가지 않습니다.
-    · .뒤(속성)나 :앞(객체 키·삼항)에 나오는 이름은 건드리지 않습니다.
+    · 1차: 끝에 _ 가 붙은 함수·상수.
+    · 2차(2026-12-26): 파일 곳곳에 선언한 안쪽 var·function 중 크기 부담이 큰 이름
+      (BRAND·SITE_URL·SHEETS 같은 것)도 함께 줄입니다 — 단 setup() 과
+      객체 키·속성(.이름, {이름})으로도 쓰이는 이름은 건드리지 않습니다.
     · 토큰 목록과 esprima 파싱으로 결과를 다시 확인합니다.
     """
     import esprima
     import itertools
+    import re as _re
+    protected = _protected_names(text)
+    declared = set(_re.findall(r"(?m)^(?:function|var|const|let)\s+([A-Za-z0-9_$]+)", text))
+    declared -= protected
     toks = esprima.tokenize(text, {"range": True, "comment": True})
     bad = set()
     cnt = {}
@@ -124,7 +161,9 @@ def mangle_names(text: str) -> str:
             continue
         used.add(tok.value)
         name = tok.value
-        if not name.endswith("_") or len(name) <= 3:
+        if name in protected:
+            continue
+        if not ((name.endswith("_") and len(name) > 3) or (name in declared and len(name) > 2)):
             continue
         prev = toks[i - 1].value if i > 0 else ""
         nxt = toks[i + 1].value if i + 1 < len(toks) else ""
