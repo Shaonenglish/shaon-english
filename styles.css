@@ -2514,3 +2514,43 @@ button.bt-more:hover{text-decoration:underline}
   .aih-head{padding:12px 12px 12px 14px}
   .aih-head-t p{display:none}
 }
+
+/* =========================================================================
+   수업 커멘트 의무화 + 월말 리뷰 자동 생성 (2026-12-26)
+   ========================================================================= */
+.badge-orange{background:#fff1df;color:#b45309;box-shadow:inset 0 0 0 1px #ffd59e}
+.tpc-banner{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:#fff4e0;border:2px solid #f0a000;border-radius:14px;padding:12px 16px;margin-bottom:14px;color:#7a4a00}
+.tpc-banner strong{display:block;font-size:14.5px;font-weight:900;letter-spacing:-.01em}
+.tpc-banner span{display:block;font-size:12.5px;line-height:1.6;margin-top:2px;color:#8a5a10}
+.btn.tpc-need{box-shadow:0 0 0 3px rgba(255,106,77,.18)}
+.badge.tpc-miss{font-weight:900}
+.tpc-chips{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:12px 0 4px}
+.tpc-chips-label{font-size:12px;font-weight:800;color:var(--muted);margin-right:2px}
+.tpc-chip{border:1.5px solid #ffd0c3;background:var(--brand-soft);color:var(--brand-d);border-radius:999px;padding:6px 12px;font-size:12px;font-weight:800;font-family:inherit;cursor:pointer}
+.tpc-chip:hover{background:#ffe3da}
+.tpc-count{display:block;text-align:right;font-weight:800;color:#b45309;margin-top:4px}
+.tpc-count.ok{color:#0a8d78}
+.tpc-err{margin-top:12px;background:#fff0f0;border:1.5px solid #f3b4b4;border-radius:10px;padding:10px 14px;font-size:13px;font-weight:800;color:#c53030;line-height:1.5}
+.tpc-save.is-blocked{opacity:.55;filter:grayscale(.15)}
+#cc-summary{min-height:84px}
+.tpc-tag{background:#ffe9e2;color:var(--brand-d)}
+.tp-lesson.tpc-missed-row{border-color:#f6c0c0;background:#fffafa}
+/* ── 월말 리뷰 자동 생성 ── */
+.mrev-panel{border:1.5px solid #cdd8ff;background:linear-gradient(180deg,#f7f9ff,#fff)}
+.mrev-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px}
+.mrev-controls label{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:800;color:var(--ink2)}
+.mrev-controls select{border:1.5px solid var(--line);border-radius:10px;padding:9px 12px;font-size:13.5px;font-family:inherit;background:#fff;min-width:180px}
+.mrev-out{display:grid;gap:14px;margin-top:14px}
+.mrev-card{border:1px solid #e3e9f5;border-radius:14px;padding:16px 18px;background:#fff;box-shadow:var(--shadow-sm)}
+.mrev-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.mrev-head b{font-size:16px}
+.mrev-dates{font-size:12px;font-weight:800;color:var(--muted)}
+.mrev-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+.mrev-sec{background:#f7f9fd;border:1px solid #e6ebf3;border-radius:12px;padding:10px 13px}
+.mrev-sec h4{margin:0 0 6px;font-size:12.5px;font-weight:900;color:#20375f;letter-spacing:-.01em}
+.mrev-sec ul{margin:0;padding-left:16px;font-size:12.5px;line-height:1.65;color:var(--ink2)}
+.mrev-copy-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px}
+.mrev-subj{font-size:12px;color:var(--muted);margin-right:auto;word-break:break-all}
+.mrev-texts{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;margin-top:10px}
+.mrev-texts h5{margin:0 0 5px;font-size:12px;font-weight:900;color:var(--muted);letter-spacing:.02em}
+.mrev-texts .note-line{margin-top:6px}

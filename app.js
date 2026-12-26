@@ -3931,7 +3931,7 @@
             try {
               const res = await liveCall('teacherLogin', { login: id, pin });
               if (res && res.ok) {
-                liveCache.me = { teacher: res.teacher, bookings: res.bookings || [], levelTests: res.levelTests || [], pending: !!res.pending };
+                setLiveMe(res);
                 liveUpsertTeacher(res.teacher);
                 loginTeacher(res.teacher.teacherId, { login: id, pin },
                   res.pending ? L('원장님 승인 대기 중입니다. 승인되면 홈페이지·시간표에 노출되고 수업용 교재·파닉스 수업가이드가 열립니다.', 'Awaiting the director’s approval. Once approved, you appear on the homepage and timetable and the textbooks and phonics guide open.') : '');
@@ -3954,7 +3954,7 @@
               try {
                 const res2 = await liveCall('teacherLogin', { login: id, pin: pin });
                 if (res2 && res2.ok) {
-                  liveCache.me = { teacher: res2.teacher, bookings: res2.bookings || [], levelTests: res2.levelTests || [], pending: !!res2.pending };
+                  setLiveMe(res2);
                   liveUpsertTeacher(res2.teacher);
                   loginTeacher(res2.teacher.teacherId, { login: id, pin: pin },
                     res2.pending
@@ -4430,7 +4430,7 @@
           if (again && again.ok && again.teacher) {
             liveUpsertTeacher(again.teacher);
             liveCache.cred = { login: login, pin: pin };
-            liveCache.me = { teacher: again.teacher, bookings: again.bookings || [], levelTests: again.levelTests || [], pending: !!again.pending };
+            setLiveMe(again);
             if (session && session.role === 'teacher' && String(session.teacherId) === String(again.teacher.teacherId)) {
               setSession(Object.assign({}, session, { liveLogin: login, livePin: pin }));
             }
@@ -5073,14 +5073,17 @@
     const bookBtn = document.getElementById('room-book');
     if (bookBtn) bookBtn.addEventListener('click', () => openRoomTextbooks(e, role));
 
-    /* 수업 종료 — 바로 ‘수업 후 2줄 코멘트’ 입력 창으로 이동합니다. */
+    /* 수업 종료 — 필수 ‘수업 커멘트’ 입력 창으로 이동합니다(실시간 예약·로컬 예약 모두). */
     const endBtn = $('#room-end');
     if (endBtn) endBtn.addEventListener('click', () => {
       const t = currentTeacher();
       const endTid = clsTeacherId(e) || (t && t.id) || '';
       if (liveOn() && endTid) liveCall('classEnd', { teacherId: endTid, key: clsKeyOf(e) }, { timeout: 8000 }).catch(() => {});
-      const b = t ? teacherLessonForEnrollment(e, t) : null;
+      /* 실시간 서버 예약으로 연 수업방이면 그 예약의 오늘 커멘트를 받습니다(필수). */
+      const liveB = ((liveMe() && liveMe().bookings) || []).find(x => String(x.bookingId) === String(e.id));
       closeModal();
+      if (liveB) { openLiveClassComment(liveB.bookingId, todayISO()); return; }
+      const b = t ? teacherLessonForEnrollment(e, t) : null;
       openLessonComment(b ? b.id : '', { enrollmentId: e.id });
     });
   }
@@ -5142,62 +5145,199 @@
     return list.find(b => b.date === todayISO()) || list.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time))[0] || null;
   }
 
-  /* 수업 후 2줄 코멘트 — 매주 남기면 관리자 ‘한 달 코멘트’로 모입니다. */
+  /* 서버 Comments 행 → 이 브라우저의 한 달 코멘트 캐시(state.lessonComments)에 합칩니다. */
+  function cacheServerComment(c) {
+    if (!c || !c.commentId) return null;
+    const list = state.lessonComments || (state.lessonComments = []);
+    const i = list.findIndex(x => x.serverId === c.commentId);
+    const rec = {
+      id: 'sv' + c.commentId, serverId: c.commentId, teacherId: c.teacherId, teacherName: c.teacherName,
+      studentName: c.studentName, phone: c.studentContact, enrollmentId: c.enrollmentId,
+      bookingId: c.bookingId, date: c.date, week: c.week, line1: c.line1, line2: c.line2, createdAt: c.createdAt,
+      summary: c.summary || '', strength: c.strength || '', correction: c.correction || '', homework: c.homework || '',
+      classTime: c.classTime || '', minutes: Number(c.minutes) || 0, month: c.month || String(c.date || '').slice(0, 7)
+    };
+    if (i >= 0) list[i] = rec; else list.push(rec);
+    return rec;
+  }
+
+  /* 수업 커멘트 의무화(2026-12-26 대표님 지시) — 강사는 수업이 끝나면 반드시 커멘트를 남깁니다.
+     · 오늘 다룬 내용(summary) 15자 이상 필수 — 없으면 완료 제출을 막습니다.
+     · 잘한 점·교정·숙제는 선택이지만 월말 리뷰(수업 횟수·주요 내용·잘한 점·보완·다음 달 방향)로 자동 집계됩니다. */
+  const COMMENT_MIN_CHARS = 15;
+  const COMMENT_REQUIRED_MSG = 'Please submit the mandatory class comment before marking this class complete.';
+  const COMMENT_CHIPS = {
+    sum: 'Today we reviewed the lesson and practiced speaking with new words.',
+    str: 'Good job! Pronunciation was clear and answers were confident.',
+    hw: 'Homework: review today’s words and make 3 short sentences.'
+  };
+
+  /* 실시간 서버 예약 줄의 [수업 커멘트 작성 (필수)] → 예약 정보로 창을 엽니다. */
+  function openLiveClassComment(bookingId, date) {
+    const b = ((liveMe() && liveMe().bookings) || []).find(x => String(x.bookingId) === String(bookingId));
+    if (!b) { toast(L('수업 정보를 찾지 못했습니다.', 'Could not find that class.'), 'err'); return; }
+    openClassComment({
+      source: 'live', bookingId: b.bookingId, enrollmentId: b.bookingId,
+      date: date || todayISO(), time: String(b.time || '').slice(0, 5),
+      minutes: Number(b.duration) || 30, studentName: b.studentName,
+      studentContact: b.studentContact || ''
+    });
+  }
+
+  /* 이 브라우저(로컬·데모) 예약의 [수업 종료·커멘트] → 같은 필수 커멘트 창을 엽니다. */
   function openLessonComment(bookingId, opts) {
     const b = findBooking(bookingId);
     const e = b ? state.enrollments.find(x => x.id === b.enrollmentId)
       : (opts && opts.enrollmentId ? state.enrollments.find(x => x.id === opts.enrollmentId) : null);
-    const t = currentTeacher();
     if (!e) { toast(L('수강생 정보를 찾지 못했습니다.', 'Could not find the student.'), 'err'); return; }
-    const prev = b && b.comment ? b.comment : null;
-    const when = b ? `${fmtDate(b.date)} ${fmtTime(b.time)}` : fmtDate(todayISO());
+    openClassComment({
+      source: 'local', bookingId: b ? b.id : '', enrollmentId: e.id,
+      date: b ? b.date : todayISO(), time: b ? b.time : '', minutes: minutesOf(e),
+      studentName: e.student.name, studentContact: phoneKey(e.student.phone), localBooking: b
+    });
+  }
+
+  /* 수업 커멘트 작성(필수) 창 — 수업 종료·완료 처리 전에 반드시 받습니다. */
+  function openClassComment(cfg) {
+    const c = cfg || {};
+    const isLive = c.source === 'live';
+    const prev = isLive ? commentForClass(c.bookingId, c.date, c.time) : (c.localBooking && c.localBooking.comment ? c.localBooking.comment : null);
+    const pv = prev || {};
+    const date = c.date || todayISO();
+    const time = String(c.time || '').slice(0, 5);
+    const minChars = COMMENT_MIN_CHARS;
+    const when = `${fmtDate(date)}${time ? ' ' + fmtTime(time) : ''}`;
     const root = openModal(`
       <button class="modal-x" data-close aria-label="${L('닫기', 'Close')}">✕</button>
       <div class="lc-head">
-        <span class="lc-tag">${L('수업 후 2줄 코멘트', 'Two-line note after class')}</span>
-        <h2>${esc(e.student.name)} ${L('님', '')}${isDemoEnrollment(e) ? ' ' + demoTag() : ''}</h2>
-        <p>${esc(when)} ${L('수업', 'class')} · ${esc(subjectText(e))}</p>
+        <span class="lc-tag tpc-tag">📝 ${L('수업 커멘트 작성 (필수)', 'Class comment · required')}</span>
+        <h2>${esc(c.studentName || '')} ${L('님 수업', '(class)')}</h2>
+        <p>${esc(when)} · ${Number(c.minutes) || 30}${L('분', ' min')} · ${L('커멘트는 월말 학생 리포트로 자동 집계됩니다.', 'Your comment becomes part of the monthly student report.')}</p>
       </div>
-      <p class="modal-sub">${L('두 줄만 남겨 주세요. 이 코멘트가 쌓여 매달 학부모·수강생께 보낼 ‘한 달 학습 리포트’가 됩니다.', 'Two lines is enough. These notes become the monthly learning report we send to students and parents.')}</p>
+      <div class="tpc-chips" role="group" aria-label="Quick templates">
+        <span class="tpc-chips-label">⚡ ${L('빠른 템플릿', 'Quick templates')}</span>
+        <button type="button" class="tpc-chip" data-tc-chip="sum">${L('오늘 다룬 내용', 'What we covered')}</button>
+        <button type="button" class="tpc-chip" data-tc-chip="str">${L('잘한 점', 'What went well')}</button>
+        <button type="button" class="tpc-chip" data-tc-chip="hw">${L('숙제·다음 방향', 'Homework / next')}</button>
+      </div>
       <div class="modal-form">
-        <div class="field">
-          <label>${L('1줄 — 오늘 수업에서 잘한 점', 'Line 1 — what went well today')}</label>
-          <textarea id="lc-line1" maxlength="200" placeholder="${L('예) cat·bat·mat를 소리로 정확히 읽었어요.', 'e.g. Read cat, bat and mat by sound correctly.')}">${esc(prev ? prev.line1 : '')}</textarea>
+        <div class="field full">
+          <label for="cc-summary">${L('오늘 다룬 내용 · 수업 요약', 'Today’s lesson — what we covered')} <span class="req">${L('필수', 'required')}</span></label>
+          <textarea id="cc-summary" maxlength="600" rows="3" placeholder="${L('예) 오늘은 Unit 1 지문을 읽고 핵심 단어 10개를 익혔습니다.', 'e.g. Today we read Unit 1 and learned 10 key words.')}">${esc(String(pv.summary || ''))}</textarea>
+          <span class="hint tpc-count" id="cc-count">0 / ${minChars}+</span>
         </div>
-        <div class="field">
-          <label>${L('2줄 — 다음에 이어갈 점', 'Line 2 — what to continue next')}</label>
-          <textarea id="lc-line2" maxlength="200" placeholder="${L('예) 다음 시간에는 -an 단어로 짧은 문장을 만들어 봅니다.', 'e.g. Next class we build short sentences with -an words.')}">${esc(prev ? prev.line2 : '')}</textarea>
+        <div class="field full">
+          <label for="cc-strength">${L('잘한 점', 'What went well')}</label>
+          <textarea id="cc-strength" maxlength="400" rows="2" placeholder="${L('예) 긴 문장도 끝까지 소리 내어 읽었습니다.', 'e.g. Read long sentences aloud to the end.')}">${esc(String(pv.strength || pv.line1 || ''))}</textarea>
+        </div>
+        <div class="field full">
+          <label for="cc-correction">${L('교정·보완 포인트', 'Correction & focus')}</label>
+          <textarea id="cc-correction" maxlength="400" rows="2" placeholder="${L('예) th 발음을 조금 더 또렷하게 연습하면 좋습니다.', 'e.g. Practice the “th” sound a little more clearly.')}">${esc(String(pv.correction || pv.line2 || ''))}</textarea>
+        </div>
+        <div class="field full">
+          <label for="cc-homework">${L('숙제·다음 수업 방향', 'Homework & next class')}</label>
+          <textarea id="cc-homework" maxlength="400" rows="2" placeholder="${L('예) 오늘 배운 단어로 짧은 문장 3개 만들기', 'e.g. Make 3 short sentences with today’s words.')}">${esc(String(pv.homework || ''))}</textarea>
         </div>
       </div>
+      <div class="tpc-err" id="cc-err" role="alert" hidden></div>
       <div class="modal-foot">
-        <button class="btn btn-line" data-close>${L('나중에', 'Later')}</button>
-        <button class="btn btn-primary" id="lc-save">${L('코멘트 저장하고 마무리', 'Save note and finish')}</button>
+        <button type="button" class="btn btn-line" data-close>${L('취소', 'Cancel')}</button>
+        <button type="button" class="btn btn-primary tpc-save" id="cc-save">✅ ${L('커멘트 저장하고 수업 완료', 'Save comment & complete class')}</button>
       </div>`, { center: true, wide: true });
 
-    $('#lc-save', root).addEventListener('click', () => {
-      const line1 = $('#lc-line1', root).value.trim();
-      const line2 = $('#lc-line2', root).value.trim();
-      if (line1.length < 2 && line2.length < 2) { toast(L('한 줄이라도 적어 주세요.', 'Please write at least one line.'), 'err'); return; }
+    const sumEl = $('#cc-summary', root), strEl = $('#cc-strength', root), corEl = $('#cc-correction', root), hwEl = $('#cc-homework', root);
+    const errEl = $('#cc-err', root), countEl = $('#cc-count', root), saveBtn = $('#cc-save', root);
+    const lenOf = v => String(v || '').replace(/\s+/g, ' ').trim().length;
+    const refresh = () => {
+      const n = lenOf(sumEl.value);
+      countEl.textContent = `${n} / ${minChars}+`;
+      countEl.classList.toggle('ok', n >= minChars);
+      saveBtn.classList.toggle('is-blocked', n < minChars);
+      saveBtn.setAttribute('aria-disabled', n < minChars ? 'true' : 'false');
+    };
+    sumEl.addEventListener('input', refresh);
+    refresh();
+    $$('[data-tc-chip]', root).forEach(chip => chip.addEventListener('click', () => {
+      const k = chip.dataset.tcChip;
+      const el = k === 'sum' ? sumEl : (k === 'str' ? strEl : hwEl);
+      if (!el) return;
+      const txt = COMMENT_CHIPS[k] || '';
+      el.value = el.value.trim() ? (el.value.trim() + ' ' + txt) : txt;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      if (k === 'sum') { refresh(); sumEl.focus(); }
+    }));
+
+    saveBtn.addEventListener('click', async () => {
+      const summary = sumEl.value.replace(/\s+/g, ' ').trim();
+      /* 필수 커멘트 미작성 — 완료 제출을 막고 안내를 띄웁니다. */
+      if (summary.length < minChars) {
+        errEl.hidden = false;
+        errEl.textContent = COMMENT_REQUIRED_MSG;
+        sumEl.focus();
+        toast(COMMENT_REQUIRED_MSG, 'err');
+        return;
+      }
+      const payload = {
+        bookingId: c.bookingId || '', enrollmentId: c.enrollmentId || '',
+        date: date, time: time, minutes: Number(c.minutes) || 0,
+        studentName: c.studentName || '', studentContact: c.studentContact || '',
+        summary: summary, strength: strEl.value.trim(), correction: corEl.value.trim(), homework: hwEl.value.trim()
+      };
+      if (isLive) {
+        saveBtn.disabled = true;
+        const cred = liveCache.cred || {};
+        try {
+          const res = await livePost('saveLessonComment', Object.assign({ login: cred.login, pin: cred.pin }, payload), { timeout: 30000 });
+          if (!res || !res.ok) {
+            const msg = (res && res.message) || COMMENT_REQUIRED_MSG;
+            errEl.hidden = false; errEl.textContent = msg;
+            toast(msg, 'err'); saveBtn.disabled = false; return;
+          }
+          const me = liveCache.me || (liveCache.me = {});
+          const list = Array.isArray(me.comments) ? me.comments : (me.comments = []);
+          const i = list.findIndex(x => x.commentId === res.comment.commentId);
+          if (i >= 0) list[i] = res.comment; else list.push(res.comment);
+          cacheServerComment(res.comment);
+          const tid = (me.teacher && me.teacher.teacherId) || (currentTeacher() && currentTeacher().id) || '';
+          if (liveOn() && tid) liveCall('classEnd', { teacherId: tid, key: c.bookingId || '' }, { timeout: 6000 }).catch(() => {});
+          log(`${c.studentName} 님 ${fmtDate(date)} 수업 커멘트 저장 (필수)`);
+          save();
+          closeModal();
+          showTeacherCheer();
+          if (session && session.role === 'teacher') renderTeacher(); else renderAdmin();
+        } catch (err) {
+          errEl.hidden = false;
+          errEl.textContent = L('서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.', 'Could not reach the server — please try again in a moment.');
+          toast(errEl.textContent, 'err'); saveBtn.disabled = false;
+        }
+        return;
+      }
+      /* 이 브라우저(로컬·데모) 예약 */
+      const t = currentTeacher();
       const at = new Date().toISOString();
-      const date = b ? b.date : todayISO();
       const rec = {
         id: uid('lc'), teacherId: t ? t.id : '', teacherName: t ? teacherDisplayName(t) : '',
-        studentName: e.student.name, phone: phoneKey(e.student.phone), enrollmentId: e.id,
-        bookingId: b ? b.id : '', date: date, week: mondayOf(date), line1: line1, line2: line2, createdAt: at
+        studentName: c.studentName || '', phone: phoneKey(c.studentContact || ''), enrollmentId: c.enrollmentId || '',
+        bookingId: c.bookingId || '', date: date, week: mondayOf(date),
+        line1: payload.strength || summary.slice(0, 200), line2: payload.correction || payload.homework || '',
+        summary: summary, strength: payload.strength, correction: payload.correction, homework: payload.homework,
+        classTime: time, minutes: Number(c.minutes) || 0, month: date.slice(0, 7), createdAt: at
       };
       state.lessonComments.push(rec);
-      if (b) {
-        b.comment = { line1: line1, line2: line2, at: at };
-        if (b.status === 'booked' && b.date <= todayISO()) b.status = 'completed';
+      if (c.localBooking) {
+        c.localBooking.comment = { summary: summary, line1: rec.line1, line2: rec.line2, strength: payload.strength, correction: payload.correction, homework: payload.homework, at: at };
+        if (c.localBooking.status === 'booked' && c.localBooking.date <= todayISO()) c.localBooking.status = 'completed';
       }
-      log(`${e.student.name} 님 ${fmtDate(date)} 수업 2줄 코멘트 저장`);
+      log(`${c.studentName} 님 ${fmtDate(date)} 수업 커멘트 저장 (필수)`);
       save();
       if (liveOn() && t) {
         livePost('saveLessonComment', {
           login: t.login, pin: t.pin, adminPin: (!t.login && session && session.role === 'admin') ? adminPinNow() : '',
-          bookingId: b ? b.id : '', enrollmentId: e.id,
-          studentName: e.student.name, studentContact: phoneKey(e.student.phone),
-          date: date, line1: line1, line2: line2
+          bookingId: c.bookingId || '', enrollmentId: c.enrollmentId || '',
+          studentName: c.studentName || '', studentContact: phoneKey(c.studentContact || ''),
+          date: date, time: time, minutes: Number(c.minutes) || 0,
+          summary: summary, strength: payload.strength, correction: payload.correction, homework: payload.homework,
+          line1: rec.line1, line2: rec.line2
         }, { timeout: 20000 }).catch(() => { });
         /* 수업 종료 — 대기 중인 다음 학생이 바로 입장할 수 있게 ‘수업 중’ 신호를 내립니다. */
         liveCall('classEnd', { teacherId: t.id || '', key: '' }, { timeout: 6000 }).catch(() => { });
@@ -5215,7 +5355,7 @@
         <div class="cheer-heart">♡</div>
         <h2>${L('애쓰셨어요 선생님♡', 'Great job today, Teacher ♡')}</h2>
         <p>${L('항상 감사합니다 ♡♡', 'Thank you always ♡♡')}</p>
-        <p class="cheer-sub">${L('오늘 2줄 코멘트가 저장되었습니다. 다음 주에 또 만나요.', 'Your two-line note is saved. See you next week.')}</p>
+        <p class="cheer-sub">${L('오늘 수업 커멘트가 저장되었습니다. 이 기록은 월말 학생 리포트에 자동으로 들어갑니다.', 'Your class comment is saved. It goes into the monthly student report automatically.')}</p>
         <button class="btn btn-primary" data-close>${L('확인', 'Done')}</button>
       </div>`, { center: true, cls: 'cheer' });
   }
@@ -7095,6 +7235,7 @@
       <div class="page tp-body" style="padding-top:0">
         <div class="wrap" id="tp-body">
           ${pending ? '' : '<div id="tp-wait-banner"></div>'}
+          ${pending ? '' : withTeacherEn(() => teacherCommentBanner(t))}
           ${pending ? teacherPendingNotice(t) : `${withTeacherEn(() => teacherAgreementNotice(t))}\n          ${withTeacherEn(() => teacherRoomBar(t))}\n          ${teacherTab === 'pay' ? '' : teacherMustRead()}\n          ${teacherTab === 'pay' ? '' : teacherMaterialNotice()}\n          ${teacherPrincipleNotice()}\n          ${teacherLevelTestNotice()}\n          ${teacherCheerNotice(t)}`}
           ${teacherTabBody(t)}
         </div>
@@ -7144,7 +7285,7 @@
     try {
       const res = await liveCall('teacherStatus', { login: liveCache.cred.login, pin: liveCache.cred.pin });
       if (!res || !res.ok) { toast(L('승인 상태를 확인하지 못했습니다.', 'Could not check the approval status.'), 'err'); return; }
-      liveCache.me = { teacher: res.teacher, bookings: res.bookings || [], levelTests: res.levelTests || [], pending: !!res.pending };
+      setLiveMe(res);
       liveUpsertTeacher(res.teacher);
       if (!res.pending) {
         teacherTab = 'books';
@@ -7182,7 +7323,7 @@
       <span class="tp-principle-ico" aria-hidden="true">✓</span>
       <div>
         <strong>${L('학생들과의 약속이 수업의 기본원칙입니다.', 'Keeping your promise with students is the basic principle of every lesson.')}</strong>
-        <span>${L('수업 시간 엄수 · 하루 전까지 변경 안내 · 수업 후 2줄 코멘트 남기기 · 레벨테스트 신청 시 6시간 이내 확정', 'Be on time · give a day’s notice for changes · leave a two-line note after class · confirm student level test requests within 6 hours')}</span>
+        <span>${L('수업 시간 엄수 · 하루 전까지 변경 안내 · 수업 후 수업 커멘트(필수) 남기기 · 레벨테스트 신청 시 6시간 이내 확정', 'Be on time · give a day’s notice for changes · submit the mandatory class comment after every class · confirm level test requests within 6 hours')}</span>
         <span class="tp-principle-rules">${L('· 배정 확정: 레벨테스트 신청 알림을 받으면 6시간 이내에 [대기·매칭] 화면에서 [✅ 시간 확정] 필수', '· Class assignment: confirm level test requests within 6 hours in [Standby & matches]')}<br />${L('· 정산: 매월 1일~말일 완료 수업 → 다음 달 5일 송금 (월 정산 강사료 30,000원 이하 → 다음 달과 합산해 그 다음 달 5일 지급)', '· Pay: classes completed 1st–last day → paid on the 5th of the next month (monthly payout KRW 30,000 or less → combined with next month, paid on the 5th of the month after)')}<br />${L('· 수업이 잡힌 시간은 임의로 중지할 수 없고, 변경은 2주 전 원장님께 알리고 인수인계', '· A booked class cannot be stopped at will; give the director 2 weeks’ notice for a handover')}</span>
       </div>
     </div>`;
@@ -7358,7 +7499,7 @@
   function wireTeacher(t) {
     /* 승인 대기 중에는 승인 여부를 계속 확인합니다(8초) — 승인되는 순간 화면이 열립니다. */
     if (teacherPending(t)) liveStartTeacherPoll();
-    else if (teacherTab === 'live') { wireTeacherLive(t); liveStartTeacherPoll(); }
+    else if (teacherTab === 'live' || teacherTab === 'today') { if (teacherTab === 'live') wireTeacherLive(t); liveStartTeacherPoll(); }
     if (teacherTab === 'books' && !teacherPending(t)) wireTeachingBooks();
     if (teacherTab === 'profile') wireTeacherProfile(t);
     if (teacherTab === 'agree') wireTeacherAgree(t);
@@ -7465,11 +7606,13 @@
     }));
     wireAvailQuick(t);
 
-    /* 수업 종료 · 2줄 코멘트 — 대기 중인 다음 학생이 바로 입장하게 ‘수업 중’ 신호를 내립니다. */
+    /* 수업 종료 · 수업 커멘트(필수) — 대기 중인 다음 학생이 바로 입장하게 ‘수업 중’ 신호를 내립니다. */
     $$('[data-end-lesson]').forEach(b => b.addEventListener('click', () => {
       if (liveOn() && t && t.id) liveCall('classEnd', { teacherId: t.id, key: '' }, { timeout: 6000 }).catch(() => {});
       openLessonComment(b.dataset.endLesson);
     }));
+    /* 실시간 서버 예약 줄의 [수업 커멘트 작성 (필수)] */
+    $$('[data-class-comment]').forEach(b => b.addEventListener('click', () => openLiveClassComment(b.dataset.classComment, b.dataset.ccDate)));
 
     /* 오늘 수업 취소 */
     $$('[data-tcancel]').forEach(b => b.addEventListener('click', () => openTeacherCancel(b.dataset.tcancel)));
@@ -7499,26 +7642,48 @@
   /*   뜨지 않았습니다. 서버 예약은 ‘매주 같은 요일·시간’으로 반복되므로   */
   /*   오늘·앞으로 7일 날짜를 계산해 수업 줄로 바꿉니다.                    */
   /* ------------------------------------------------------------------ */
-  /* 예약의 요일 — ‘화’(요일 한 글자) 또는 0~6 숫자(일=0) */
-  function liveLessonWeekday(b) {
+  /* 예약의 요일들 — '화,수,목' 또는 '2,3,4' → [2,3,4] (일=0) */
+  function liveLessonWeekdays(b) {
     const s = String((b && b.days) || '').trim();
-    if (!s) return -1;
-    const i = DAYS.indexOf(s.charAt(0));
-    if (i >= 0) return i;
-    return /^\d$/.test(s.charAt(0)) ? Number(s.charAt(0)) : -1;
-  }
-  /* 이 예약의 ‘다음 수업 날짜’ — 신청 시각보다 앞선 날짜는 건너뛰고 다음 주 같은 요일로 봅니다. */
-  function liveLessonNextDate(b) {
-    const wd = liveLessonWeekday(b);
-    if (wd < 0) return '';
-    const base = parseDate(todayISO());
-    let out = iso(addDays(base, (wd - base.getDay() + 7) % 7));
-    const time = /^\d{2}:\d{2}$/.test(String((b && b.time) || '')) ? String(b.time) : '';
-    const made = kstStampOf((b && (b.matchedAt || b.createdAt)) || '');
-    if (made && time && `${out}T${time}` < made) out = iso(addDays(parseDate(out), 7));
+    if (!s) return [];
+    const out = [];
+    s.split(/[,\s\/]+/).forEach(tok => {
+      const c = tok.charAt(0);
+      if (!c) return;
+      if (/^\d$/.test(c)) { const n = Number(c); if (n >= 0 && n <= 6 && out.indexOf(n) < 0) out.push(n); return; }
+      const i = DAYS.indexOf(c);
+      if (i >= 0 && out.indexOf(i) < 0) out.push(i);
+    });
     return out;
   }
-  /* 오늘~7일 안에 오는 서버 정규 수업만 — [{ b, date }] */
+  /* 매주 같은 요일·시간 예약이 [fromISO, toISO] 안에 실제로 오는 날짜들 —
+     신청 시각·첫 수업일(startDate)보다 앞선 날은 뺍니다. */
+  function liveLessonDatesIn(b, fromISO, toISO) {
+    const wds = liveLessonWeekdays(b);
+    if (!wds.length) return [];
+    const time = /^\d{2}:\d{2}$/.test(String(b.time || '')) ? String(b.time) : '';
+    const made = kstStampOf((b && (b.matchedAt || b.createdAt)) || '');
+    const start = /^\d{4}-\d{2}-\d{2}$/.test(String(b.startDate || '')) ? String(b.startDate).slice(0, 10) : '';
+    const out = [];
+    let d = parseDate(fromISO);
+    const last = parseDate(toISO);
+    for (let guard = 0; d <= last && guard < 62; guard++) {
+      const ds = iso(d);
+      if (wds.indexOf(d.getDay()) >= 0) {
+        let ok = true;
+        if (start && ds < start) ok = false;
+        if (ok && made && time && (ds + 'T' + time) < made) ok = false;
+        if (ok) out.push(ds);
+      }
+      d = addDays(d, 1);
+    }
+    return out;
+  }
+  /* 이 예약의 ‘다음 수업 날짜’ — 신청 시각보다 앞선 날짜는 건너뜀. */
+  function liveLessonNextDate(b) {
+    return liveLessonDatesIn(b, todayISO(), iso(addDays(new Date(), 14)))[0] || '';
+  }
+  /* 오늘~7일 안에 오는 서버 정규 수업 — 요일이 여러 개면 그 날짜 모두 [{ b, date }] */
   function liveTeacherLessons(t) {
     const me = liveMe();
     if (!me || !me.bookings) return [];
@@ -7530,10 +7695,58 @@
       const e = state.enrollments.find(x => x.id === b.enrollmentId);
       if (e && e.live && e.live.bookingId) mine[String(e.live.bookingId)] = 1;
     });
-    return me.bookings
+    const rows = [];
+    me.bookings
       .filter(b => b && b.bookingId && !looksLikeTestStudent(b.studentName) && !mine[String(b.bookingId)])
-      .map(b => ({ b, date: liveLessonNextDate(b) }))
-      .filter(x => x.date && x.date >= today && x.date <= weekEnd);
+      .forEach(b => liveLessonDatesIn(b, today, weekEnd).forEach(date => rows.push({ b, date })));
+    return rows.sort((x, y) => (x.date + ' ' + (x.b.time || '')).localeCompare(y.date + ' ' + (y.b.time || '')));
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 수업 커멘트(필수) — 서버 teacherStatus.comments 로 오늘 수업의 미작성을 봅니다. */
+  /* ------------------------------------------------------------------ */
+  function liveComments() {
+    const me = liveCache.me;
+    return (me && Array.isArray(me.comments)) ? me.comments : [];
+  }
+  function commentForClass(bookingId, date, time) {
+    const bid = String(bookingId || ''), d = String(date || '').slice(0, 10), tm = String(time || '').slice(0, 5);
+    return liveComments().find(c => String(c.bookingId) === bid && String(c.date || '').slice(0, 10) === d
+      && (!c.classTime || !tm || String(c.classTime) === tm)) || null;
+  }
+  /* 그 날짜 수업의 종료 시각(ms) — 수업 시작 + 분(minutes) */
+  function liveClassEndMs(b, date) {
+    const m = /^(\d{1,2}):(\d{2})/.exec(String((b && b.time) || ''));
+    if (!m) return 0;
+    const d = parseDate(date);
+    d.setHours(Number(m[1]), Number(m[2]), 0, 0);
+    return d.getTime() + (Number(b.duration) || 30) * 60000;
+  }
+  /* 이번 달에 이미 끝났는데 커멘트가 없는 수업들 — 상단 배지·미작성 목록·배너에 씁니다. */
+  function liveMissedComments(t) {
+    const me = liveMe();
+    if (!me || !me.bookings) return [];
+    const today = todayISO();
+    const monthStart = today.slice(0, 8) + '01';
+    const out = [];
+    me.bookings.filter(b => b && b.bookingId && !looksLikeTestStudent(b.studentName)).forEach(b => {
+      liveLessonDatesIn(b, monthStart, today).forEach(date => {
+        if (Date.now() < liveClassEndMs(b, date)) return;   /* 아직 끝나지 않은 수업 */
+        if (!commentForClass(b.bookingId, date, b.time)) out.push({ b, date });
+      });
+    });
+    return out.sort((x, y) => (x.date + ' ' + (x.b.time || '')).localeCompare(y.date + ' ' + (y.b.time || '')));
+  }
+  /* 강사 포털 맨 위 배너 — 미작성 커멘트 건수 */
+  function teacherCommentBanner(t) {
+    const missed = liveMissedComments(t);
+    if (!missed.length) return '';
+    const todayCount = missed.filter(x => x.date === todayISO()).length;
+    return `<div class="tpc-banner" id="tp-comment-banner" role="alert">
+      <div><strong>📝 ${missed.length} pending class comment${missed.length === 1 ? '' : 's'} — required for monthly student reports</strong>
+      <span>${todayCount ? `Today’s class comment${todayCount === 1 ? ' is' : 's are'} still missing.` : 'Some classes from this month are still missing a comment.'} Please submit the mandatory class comment right after each class.</span></div>
+      <button type="button" class="btn btn-primary btn-sm" data-ttab-go="today">📝 Write comments</button>
+    </div>`;
   }
 
   function teacherTodayTab(t) {
@@ -7557,9 +7770,13 @@
     const monthRows = allSett.filter(s => settlementPayoutMonth(s, carrySett) === todayISO().slice(0, 7));
     const monthPayout = monthRows.reduce((n, r) => n + Number(r.teacherPay || 0) - Number(r.deduction || 0), 0);
     const myCoupons = (state.coupons || []).filter(c => c.teacherId === t.id).length;
+    /* 이번 달 이미 끝난 수업 중 커멘트가 없는 것들 — 오늘 탭 배지와 미작성 목록에 씁니다. */
+    const missedComments = liveMissedComments(t);
 
     const row = b => {
       const e = state.enrollments.find(x => x.id === b.enrollmentId) || { student: { name: '?' } };
+      const hasC = !!(b.comment && (b.comment.summary || b.comment.line1 || b.comment.line2));
+      const due = b.date <= todayISO();
       return `
         <div class="tp-lesson">
           <div class="tpl-time"><strong>${fmtTimeLang(b.time)}</strong><span>${minutesOf(e)}min</span></div>
@@ -7568,16 +7785,22 @@
             <span>${esc(subjectText(e))} · ${fmtDateLang(b.date)}</span>
           </div>
           <span class="badge ${b.kind === 'makeup' ? 'badge-blue' : 'badge-gray'}">${b.kind === 'makeup' ? L('보강', 'Make-up') : L('정규', 'Regular')}</span>
+          ${hasC ? `<span class="badge badge-mint">✅ ${L('커멘트 완료', 'Comment saved')}</span>` : (due ? `<span class="badge badge-red">⚠ ${L('커멘트 미작성 · 필수', 'Comment missing · required')}</span>` : '')}
           ${b.status === 'booked' ? `<button class="btn btn-primary btn-sm" data-join-room="${b.enrollmentId}">${L('수업방 입장', 'Join classroom')}</button>` : ''}
-          ${b.status === 'booked' ? `<button class="btn btn-line btn-sm" data-end-lesson="${b.id}">✓ ${L('수업 종료', 'End class')}</button>` : ''}
+          ${b.status === 'booked' && due ? `<button class="btn ${hasC ? 'btn-line' : 'btn-primary tpc-need'} btn-sm" data-end-lesson="${b.id}">${hasC ? '✏️ ' + L('커멘트 수정', 'Edit comment') : '📝 ' + L('수업 커멘트 작성 (필수)', 'Write class comment')}</button>` : ''}
           ${b.date === todayISO() && b.status === 'booked'
             ? `<button class="btn btn-danger btn-sm" data-tcancel="${b.id}">${T('cancelToday')}</button>`
             : '<span class="badge badge-mint">' + T('statusBooked') + '</span>'}
         </div>`;
     };
-    /* 서버 예약 한 줄 — 날짜가 붙은 정규 수업. 수업방 입장은 서버 예약 번호로 엽니다. */
+    /* 서버 예약 한 줄 — 날짜가 붙은 정규 수업. 수업방 입장은 서버 예약 번호로 엽니다.
+       오늘(또는 지난) 수업은 커멘트 상태 배지와 [수업 커멘트 작성 (필수)] 버튼을 붙입니다. */
     const liveRow = x => {
       const b = x.b;
+      const isToday = x.date === todayISO();
+      const done = commentForClass(b.bookingId, x.date, b.time);
+      const ended = isToday && Date.now() >= liveClassEndMs(b, x.date);
+      const needComment = !done && x.date <= todayISO();
       return `
         <div class="tp-lesson">
           <div class="tpl-time"><strong>${fmtTimeLang(b.time)}</strong><span>${Number(b.duration) || 30}min</span></div>
@@ -7586,7 +7809,10 @@
             <span>${esc(b.subject || b.program || '')} · ${fmtDateLang(x.date)}</span>
           </div>
           <span class="badge ${b.status === 'confirmed' ? 'badge-mint' : 'badge-blue'}">${b.status === 'confirmed' ? L('확정', 'Confirmed') : L('자동 배정', 'Auto-matched')}</span>
+          ${done ? `<span class="badge badge-mint">✅ ${L('커멘트 완료', 'Comment saved')}</span>`
+            : (needComment ? `<span class="badge ${ended ? 'badge-red' : 'badge-orange'} tpc-miss">⚠ ${L('커멘트 미작성 · 필수', 'Comment missing · required')}</span>` : '')}
           <button class="btn btn-primary btn-sm" data-live-join="${esc(b.bookingId)}">🎥 ${L('수업방 입장', 'Join classroom')}</button>
+          ${x.date <= todayISO() ? `<button class="btn ${done ? 'btn-line' : 'btn-primary tpc-need'} btn-sm" data-class-comment="${esc(b.bookingId)}" data-cc-date="${x.date}">${done ? '✏️ ' + L('커멘트 수정', 'Edit comment') : '📝 ' + L('수업 커멘트 작성 (필수)', 'Write class comment')}</button>` : ''}
         </div>`;
     };
     /* 오늘 · 다가오는 수업 — 이 브라우저 예약과 서버 예약을 시간 순으로 합칩니다. */
@@ -7605,7 +7831,7 @@
             <span>${esc(subjectText(e))} · ${fmtDateLang(b.date)}</span>
           </div>
           ${b.feedback ? `<span class="badge badge-mint">${L('피드백 완료', 'Feedback sent')}</span>` : `<span class="badge badge-gray">${L('피드백 전', 'No feedback yet')}</span>`}
-          ${b.comment ? `<span class="badge badge-blue">${L('2줄 코멘트 완료', 'Note saved')}</span>` : `<button class="btn btn-line btn-sm" data-end-lesson="${b.id}">${L('2줄 코멘트', 'Two-line note')}</button>`}
+          ${b.comment ? `<span class="badge badge-blue">${L('커멘트 완료', 'Comment saved')}</span>` : `<button class="btn btn-line btn-sm" data-end-lesson="${b.id}">📝 ${L('수업 커멘트', 'Class comment')}</button>`}
           <button class="btn ${b.feedback ? 'btn-line' : 'btn-primary'} btn-sm" data-feedback="${b.id}">${b.feedback ? L('피드백 수정', 'Edit feedback') : L('피드백 작성', 'Write feedback')}</button>
         </div>`;
     };
@@ -7638,11 +7864,29 @@
       </div>
 
       <div class="panel">
-        <div class="panel-head"><div><h2>${L('지난 수업 · 피드백', 'Past classes · feedback')}</h2><p>${L('수업이 끝난 뒤 피드백을 남기면 수강생 화면에 바로 보입니다.', 'Write feedback after a class and it shows on the student’s screen right away.')}</p></div><span class="badge badge-gray">${L('최근 2주', 'Last 2 weeks')}</span></div>
+        <div class="panel-head"><div><h2>${L('지난 수업 · 피드백', 'Past classes · feedback')}</h2><p>${L('수업이 끝난 뒤 피드백을 남기면 수강생 화면에 바로 보입니다. 커멘트는 수업이 끝나면 반드시 남겨 주세요.', 'Write feedback after a class and it shows on the student’s screen right away. A class comment is required after every class.')}</p></div><span class="badge badge-gray">${L('최근 2주', 'Last 2 weeks')}</span></div>
         <div class="panel-pad" style="padding-top:14px">
           ${pastList.length ? `<div class="tp-lessons">${pastList.map(pastRow).join('')}</div>` : `<div class="empty"><span class="empty-ico">📝</span>${L('아직 지난 수업이 없습니다.', 'No past classes yet.')}</div>`}
         </div>
       </div>
+
+      ${missedComments.length ? `<div class="panel" id="tp-comment-missed">
+        <div class="panel-head"><div><h2>📝 ${L('커멘트 미작성 수업 (이번 달)', 'Classes missing a comment (this month)')}</h2><p>${L('수업이 끝나면 반드시 커멘트를 남겨 주세요. 커멘트는 월말 학생 리포트로 자동 집계됩니다.', 'Every class needs a comment after it ends. Comments are collected automatically into the monthly student report.')}</p></div><span class="badge badge-red">${missedComments.length}</span></div>
+        <div class="panel-pad" style="padding-top:14px">
+          <div class="tp-lessons">
+            ${missedComments.map(x => `
+            <div class="tp-lesson tpc-missed-row">
+              <div class="tpl-time"><strong>${fmtTimeLang(x.b.time)}</strong><span>${Number(x.b.duration) || 30}min</span></div>
+              <div class="tpl-main">
+                <strong>${esc(x.b.studentName)}</strong>
+                <span>${esc(x.b.subject || x.b.program || '')} · ${fmtDateLang(x.date)}</span>
+              </div>
+              <span class="badge badge-red">⚠ ${L('커멘트 미작성 · 필수', 'Comment missing · required')}</span>
+              <button class="btn btn-primary btn-sm tpc-need" data-class-comment="${esc(x.b.bookingId)}" data-cc-date="${x.date}">📝 ${L('수업 커멘트 작성 (필수)', 'Write class comment')}</button>
+            </div>`).join('')}
+          </div>
+        </div>
+      </div>` : ''}
 
       <div class="panel panel-pad">
         <h3 style="font-size:15px;margin-bottom:10px">${T('myProfile')}</h3>
@@ -8318,13 +8562,13 @@
       },
       {
         t: L('8) 매시간 수업 기록 → 월말평가서 자동 생성', '8) Log every class → the monthly report builds itself'),
-        b: L('수업이 끝나면 [✓ 수업 종료] → 수업 후 2줄 코멘트를 남겨 주세요. 한 달 치 기록이 모이면 월말 종합 평가서(Monthly Report)로 자동 취합되고, 원장님 확인을 거쳐 학생·학부모에게 전달됩니다. 따로 파일을 만들지 않으셔도 됩니다.',
-          'When class ends, press [✓ End class] and leave the two-line comment. A month of records is compiled automatically into the Monthly Report, reviewed by the director and sent to the student and parents — you do not need to build any file yourself.')
+        b: L('수업이 끝나면 [✓ End class] → 수업 커멘트를 남겨야 합니다(필수). 오늘 다룬 내용을 15자 이상 쓰지 않으면 수업을 완료 처리할 수 없습니다. 한 달 치 기록이 모이면 월말 종합 평가서(Monthly Report)로 자동 취합되고, 원장님 확인을 거쳐 학생·학부모에게 전달됩니다. 따로 파일을 만들지 않으셔도 됩니다.',
+          'When class ends, press [✓ End class] and submit the class comment — it is required. The class cannot be marked complete until you describe what you covered today (15+ characters). A month of comments is compiled automatically into the Monthly Report and sent to the student and parents — you do not need to build any file yourself.')
       },
       {
         t: L('9) 수업 시간 엄수 · 하루 전 변경 안내', '9) Be on time · give a day’s notice for changes'),
-        b: L('수업 시작 시간은 꼭 지켜 주세요. 변경이 필요하면 하루 전까지 학생과 원장님께 알리고, 수업 후에는 2줄 코멘트로 오늘의 수업을 남깁니다.',
-          'Always start on time. For any change, tell the student and the director at least a day ahead, and leave the two-line note after each class.')
+        b: L('수업 시작 시간은 꼭 지켜 주세요. 변경이 필요하면 하루 전까지 학생과 원장님께 알리고, 수업 후에는 필수 수업 커멘트로 오늘의 수업을 남깁니다.',
+          'Always start on time. For any change, tell the student and the director at least a day ahead, and submit the mandatory class comment after each class.')
       },
       {
         t: L('10) 정산 — 매월 1일~말일 수업 → 다음 달 5일 송금', '10) Pay — classes of the 1st–last, paid on the 5th'),
@@ -9606,10 +9850,11 @@
   }
 
   /* ------------------------------------------------------------------ */
-  /* 📋 한 달 코멘트 — 강사의 주별 2줄 코멘트를 학생별·월별로 모아        */
-  /*   카톡 개별톡에 바로 붙여 넣을 수 있는 한 달 리포트 문구를 만듭니다.  */
+  /* 📋 한 달 코멘트 · 🤖 월말 리뷰 자동 생성 — 강사의 필수 수업 커멘트를    */
+  /*   학생별·월별로 모아 카톡·이메일로 바로 붙여 넣을 문구로 만듭니다.      */
   /* ------------------------------------------------------------------ */
   let adminCommentMonth = '';
+  let adminReviewFor = '';
 
   function commentMonthNow() {
     return adminCommentMonth || todayISO().slice(0, 7);
@@ -9654,8 +9899,15 @@
     row.comments.forEach(c => {
       const d = String(c.date || '').slice(5).replace('-', '/');
       lines.push(`${d} 수업`);
-      if (c.line1) lines.push(`· ${c.line1}`);
-      if (c.line2) lines.push(`· ${c.line2}`);
+      if (c.summary) {
+        lines.push(`· 오늘 다룬 내용: ${c.summary}`);
+        if (c.strength) lines.push(`· 잘한 점: ${c.strength}`);
+        if (c.correction) lines.push(`· 보완 포인트: ${c.correction}`);
+        if (c.homework) lines.push(`· 숙제·다음 방향: ${c.homework}`);
+      } else {
+        if (c.line1) lines.push(`· ${c.line1}`);
+        if (c.line2) lines.push(`· ${c.line2}`);
+      }
     });
     lines.push('');
     lines.push(nextMonthCheer(row, month));
@@ -9668,6 +9920,90 @@
     const next = mm === 12 ? 1 : mm + 1;
     const name = row.name;
     return `${next}월에도 ${name} 님과 즐겁게 영어로 말해 봅니다. 궁금한 점은 언제든 편하게 연락 주세요. 감사합니다 ♡`;
+  }
+
+  /* 월말 리뷰 — 백엔드 monthlyReview 집계 결과(또는 로컬 코멘트)를 한글·영문 전송용 문구로 만듭니다.
+     수업 횟수 · 주요 학습 내용 · 잘한 점 · 보완 포인트 · 다음 달 추천 방향 + 복붙용 카톡/이메일 문구. */
+  function monthReviewTexts(r, month) {
+    const mm = Number(String(month || commentMonthNow()).slice(5, 7));
+    const nextMm = mm === 12 ? 1 : mm + 1;
+    const md = d => `${Number(String(d).slice(5, 7))}/${Number(String(d).slice(8, 10))}`;
+    const dList = (r.dates || []).map(md).join(', ');
+    const S2 = r.strengths || [], C2 = r.focus || [], N2 = r.next || [];
+    const sec = (title, arr) => (arr && arr.length) ? ['', `▸ ${title}`].concat(arr.map(s => `· ${s}`)) : [];
+    const link = CFG.siteUrl || 'https://shaonenglish.github.io/shaon-english/';
+    const ko = [`[${CFG.brand.ko}] ${r.name} 님 ${mm}월 월말 학습 리포트`, '',
+      `· 담당 ${r.teacher || '선생님'} · 수업 ${r.count}회 (${dList})`, '',
+      '▸ 주요 학습 내용', ...(r.learned && r.learned.length ? r.learned : ['이번 달 수업 내용을 정리했습니다.']).map(s => `· ${s}`),
+      ...sec('잘한 점', S2), ...sec('보완 포인트', C2),
+      '', '▸ 다음 달 추천 방향',
+      ...(N2.length ? N2 : ['이번 달에 배운 표현을 복습하며 짧은 문장으로 말해 보는 연습을 이어갑니다.']).map(s => `· ${s}`),
+      '', `${nextMm}월에도 ${r.name} 님과 즐겁게 영어로 말해 봅니다. 궁금한 점은 언제든 편하게 연락 주세요. 감사합니다 ♡`, `▶ ${link}`
+    ].join('\n');
+    const en = [`[ShaOn English] Monthly Learning Report — ${r.name} (${month})`, '',
+      `· Teacher ${r.teacher || '-'} · ${r.count} class${r.count === 1 ? '' : 'es'} (${dList})`, '',
+      '▸ What we covered', ...(r.learned && r.learned.length ? r.learned : ['Monthly summary of our class.']).map(s => `· ${s}`),
+      ...sec('What went well', S2), ...sec('Focus next', C2),
+      '', '▸ Recommended next month',
+      ...(N2.length ? N2 : ['Review this month’s expressions and keep practicing short sentences.']).map(s => `· ${s}`),
+      '', `See you in ${nextMm} — great work this month, ${r.name}!`, `▶ ${link}`
+    ].join('\n');
+    return { ko, en, subject: `[${CFG.brand.ko}] ${r.name} 님 ${mm}월 월말 학습 리포트`, subjectEn: `[ShaOn English] Monthly Learning Report — ${r.name} (${month})` };
+  }
+
+  /* 로컬(이 브라우저) 코멘트만으로도 같은 집계 구조를 만듭니다 — 서버 응답이 없을 때 폴백. */
+  function reviewFromComments(rows) {
+    const groups = new Map();
+    (rows || []).forEach(c => {
+      const pk = phoneKey(c.phone || '');
+      const k = pk ? `${c.studentName}|${pk}` : String(c.bookingId || c.studentName || '');
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(c);
+    });
+    const uniq = arr => Array.from(new Set(arr.map(s => String(s || '').replace(/\s+/g, ' ').trim()).filter(Boolean)));
+    return Array.from(groups.entries()).map(([key, list]) => {
+      list.sort((a, b) => (String(a.date || '') + ' ' + String(a.classTime || '')).localeCompare(String(b.date || '') + ' ' + String(b.classTime || '')));
+      const items = list.map(c => ({
+        d: String(c.date || ''), t: String(c.classTime || ''),
+        su: String(c.summary || c.line1 || ''), st: String(c.strength || ''),
+        co: String(c.correction || c.line2 || ''), hw: String(c.homework || '')
+      }));
+      return {
+        key, name: list[0].studentName || '', teacher: uniq(list.map(c => c.teacherName)).join(' / '),
+        count: list.length, dates: list.map(c => String(c.date || '')), items,
+        learned: uniq(items.map(x => x.su)), strengths: uniq(items.map(x => x.st)),
+        focus: uniq(items.map(x => x.co)), next: uniq(items.map(x => x.hw))
+      };
+    }).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  }
+
+  function monthReviewCardsHtml(reviews, month) {
+    if (!reviews.length) return `<div class="empty"><span class="empty-ico">📝</span>이 달에 쌓인 수업 커멘트가 없습니다. 강사가 수업을 마친 뒤 커멘트를 남기면 여기에 자동으로 집계됩니다.</div>`;
+    return reviews.map((r, i) => {
+      const tx = monthReviewTexts(r, month);
+      const sec = (icon, title, arr) => `<div class="mrev-sec"><h4>${icon} ${title}</h4><ul>${(arr && arr.length ? arr : ['—']).map(s => `<li>${esc(s)}</li>`).join('')}</ul></div>`;
+      return `<div class="mrev-card" data-mrev-card="${i}">
+        <div class="mrev-head">
+          <div><b>${esc(r.name)}</b> <span class="badge badge-mint">수업 ${r.count}회</span>${r.teacher ? ` <span class="badge badge-gray">${esc(r.teacher)}</span>` : ''}</div>
+          <span class="mrev-dates">${esc((r.dates || []).map(d => String(d).slice(5).replace('-', '/')).join(', '))}</span>
+        </div>
+        <div class="mrev-grid">
+          ${sec('📚', '주요 학습 내용', r.learned)}
+          ${sec('👍', '잘한 점', r.strengths)}
+          ${sec('🔧', '보완 포인트', r.focus)}
+          ${sec('➡️', '다음 달 추천 방향', r.next)}
+        </div>
+        <div class="mrev-copy-row">
+          <span class="mrev-subj">제목: <b>${esc(tx.subject)}</b></span>
+          <button type="button" class="btn btn-primary btn-sm" data-mrev-copy="ko-${i}">📋 카톡·문자 문구 복사 (한국어)</button>
+          <button type="button" class="btn btn-line btn-sm" data-mrev-copy="en-${i}">📋 Email copy (English)</button>
+        </div>
+        <div class="mrev-texts">
+          <div><h5>한국어 · 카톡/문자용</h5><pre class="month-text" id="mrev-ko-${i}">${esc(tx.ko)}</pre></div>
+          <div><h5>English · Email</h5><pre class="month-text" id="mrev-en-${i}">${esc(tx.en)}</pre><p class="note-line">Subject: <b>${esc(tx.subjectEn)}</b></p></div>
+        </div>
+      </div>`;
+    }).join('');
   }
 
   function adminMonthComments() {
@@ -9684,12 +10020,31 @@
       <div class="panel panel-pad">
         <div class="tp-sec-head">
           <div><h2>📋 한 달 코멘트</h2>
-          <p>강사가 매주 남긴 2줄 코멘트가 학생별·월별로 모입니다. 월 1회 이 화면에서 확인하고 <b>[복사]</b>로 카톡 개별톡에 그대로 붙여 넣으세요.</p></div>
+          <p>강사가 수업이 끝난 뒤 남기는 <b>수업 커멘트(필수)</b>가 학생별·월별로 모입니다. 월 1회 이 화면에서 확인하고 <b>[복사]</b>로 카톡 개별톡에 그대로 붙여 넣으세요.</p></div>
           <label class="tp-month" style="display:inline-flex;gap:8px;align-items:center">월
             <select id="mc-month">${months.map(m => `<option value="${m}" ${m === month ? 'selected' : ''}>${m.slice(0, 4)}년 ${Number(m.slice(5))}월</option>`).join('')}</select>
           </label>
         </div>
-        <p class="note-line">${L('강사 포털에서 [수업 종료]를 누르면 바로 2줄 코멘트 입력 창이 열립니다. 코멘트가 없으면 강사에게 알려 주세요.', 'In the teacher portal, [End class] opens the two-line note right away. If a note is missing, please remind the teacher.')}</p>
+        <p class="note-line">${L('강사 포털에서 [수업 종료]·[수업 커멘트 작성 (필수)]을 누르면 커멘트를 쓰기 전에는 수업을 완료 처리할 수 없습니다. 커멘트가 없으면 강사에게 알려 주세요.', 'In the teacher portal, [End class] opens the mandatory class comment — the class cannot be completed without it. If a comment is missing, please remind the teacher.')}</p>
+      </div>
+      <div class="panel panel-pad mrev-panel" id="mrev-panel">
+        <div class="tp-sec-head">
+          <div>
+            <h2>🤖 월말 리뷰 자동 생성</h2>
+            <p>이 달의 수업 커멘트를 학생별로 날짜순 자동 집계해 <b>수업 횟수 · 주요 학습 내용 · 잘한 점 · 보완 포인트 · 다음 달 추천 방향</b>과 복붙용 문구(한국어 카톡 / English email)를 만듭니다.</p>
+          </div>
+          <span class="badge badge-blue">${rows.length}명</span>
+        </div>
+        <div class="mrev-controls">
+          <label>학생
+            <select id="mrev-student">
+              <option value="">전체 학생</option>
+              ${rows.map(r => `<option value="${esc(r.name)}" ${adminReviewFor === r.name ? 'selected' : ''}>${esc(r.name)} (${r.comments.length}회)</option>`).join('')}
+            </select>
+          </label>
+          <button type="button" class="btn btn-primary" id="mrev-run">🤖 월말 리뷰 자동 생성</button>
+        </div>
+        <div id="mrev-out" class="mrev-out"></div>
       </div>
       ${rows.length ? rows.map((row, i) => `
         <div class="panel panel-pad month-card" data-month-row="${i}">
@@ -9701,7 +10056,7 @@
             <button type="button" class="btn btn-primary btn-sm" data-copy-month="${i}">📋 복사</button>
           </div>
           <pre class="month-text" data-month-text="${i}">${esc(monthReportText(row, month))}</pre>
-        </div>`).join('') : `<div class="panel empty"><span class="empty-ico">📝</span>이 달에 쌓인 2줄 코멘트가 없습니다. 강사가 수업을 마치면 이곳에 모입니다.</div>`}
+        </div>`).join('') : `<div class="panel empty"><span class="empty-ico">📝</span>이 달에 쌓인 수업 커멘트가 없습니다. 강사가 수업을 마치면 이곳에 모입니다.</div>`}
       <div class="panel panel-pad">
         <h3 style="font-size:15px;margin-bottom:8px">보내기 전에</h3>
         <ul class="pay-steps">
@@ -9714,7 +10069,7 @@
 
   function wireMonthComments(root) {
     const sel = $('#mc-month', root || document);
-    if (sel) sel.addEventListener('change', () => { adminCommentMonth = sel.value; renderAdmin(); });
+    if (sel) sel.addEventListener('change', () => { adminCommentMonth = sel.value; adminReviewFor = ''; renderAdmin(); });
     $$('[data-copy-month]', root || document).forEach(btn => btn.addEventListener('click', async () => {
       const idx = btn.dataset.copyMonth;
       const pre = $(`[data-month-text="${idx}"]`, root || document);
@@ -9722,23 +10077,47 @@
       const ok = await copyText(text);
       toast(ok ? '한 달 코멘트를 복사했습니다. 카톡 개별톡에 붙여 넣으세요.' : '복사하지 못했습니다. 문구를 길게 눌러 복사해 주세요.', ok ? 'ok' : 'err');
     }));
-    /* 실시간 서버에 쌓인 코멘트도 함께 받아 옵니다. */
+    /* 🤖 월말 리뷰 자동 생성 — 학생·월 선택 시 누적 커멘트로 즉시 리포트 생성 */
+    const runBtn = $('#mrev-run', root || document);
+    const outBox = $('#mrev-out', root || document);
+    if (runBtn && outBox) {
+      runBtn.addEventListener('click', async () => {
+        const month = commentMonthNow();
+        const stuSel = $('#mrev-student', root || document);
+        const student = stuSel ? stuSel.value : '';
+        adminReviewFor = student;
+        runBtn.disabled = true;
+        outBox.innerHTML = `<p class="note-line">⏳ 이 달의 수업 커멘트를 모아 월말 리뷰를 만들고 있습니다…</p>`;
+        let reviews = null;
+        if (liveOn() && adminPinNow()) {
+          try {
+            const res = await liveCall('monthlyReview', { adminPin: adminPinNow(), month: month, student: student }, { timeout: 25000 });
+            if (res && res.ok && Array.isArray(res.reviews)) reviews = res.reviews;
+          } catch (err) { reviews = null; }
+        }
+        if (!reviews) reviews = reviewFromComments(commentsInMonth(month).filter(c => !student || c.studentName === student));
+        outBox.innerHTML = monthReviewCardsHtml(reviews, month);
+        $$('[data-mrev-copy]', outBox).forEach(btn => btn.addEventListener('click', async () => {
+          const pre = $('#' + btn.dataset.mrevCopy, outBox);
+          const text = pre ? pre.textContent : '';
+          const ok = await copyText(text);
+          toast(ok ? '월말 리뷰 문구를 복사했습니다. 카톡·메일에 그대로 붙여 넣으세요.' : '복사하지 못했습니다. 문구를 길게 눌러 복사해 주세요.', ok ? 'ok' : 'err');
+        }));
+        runBtn.disabled = false;
+      });
+    }
+    /* 실시간 서버에 쌓인 코멘트도 함께 받아 옵니다(새 칸 summary·strength·correction·homework·classTime 포함). */
     if (liveOn() && !liveCache.monthBusy) {
       const month = commentMonthNow();
-      const have = new Set((state.lessonComments || []).filter(c => c.serverId).map(c => c.serverId));
+      const beforeMap = new Map((state.lessonComments || []).filter(c => c.serverId).map(c => [c.serverId, JSON.stringify(c)]));
       liveCache.monthBusy = true;
       livePost('monthComments', { adminPin: adminPinNow(), month: month }, { timeout: 20000 }).then(res => {
         liveCache.monthBusy = false;
         if (!res || !res.ok || !Array.isArray(res.comments)) return;
         let added = 0;
         res.comments.forEach(c => {
-          if (!c || !c.commentId || have.has(c.commentId)) return;
-          state.lessonComments.push({
-            id: 'sv' + c.commentId, serverId: c.commentId, teacherId: c.teacherId, teacherName: c.teacherName,
-            studentName: c.studentName, phone: c.studentContact, enrollmentId: c.enrollmentId,
-            bookingId: c.bookingId, date: c.date, week: c.week, line1: c.line1, line2: c.line2, createdAt: c.createdAt
-          });
-          added++;
+          const rec = cacheServerComment(c);
+          if (rec && beforeMap.get(c.commentId) !== JSON.stringify(rec)) added++;
         });
         if (added) { save(); renderAdmin(); }
       }).catch(() => { liveCache.monthBusy = false; });
@@ -11590,7 +11969,7 @@
     },
     {
       q: 'Where do I leave the class report?',
-      a: 'Right after every class, press [✓ End class] and leave the two-line comment. Attendance and feedback are required for the class to be counted and paid. A month of comments becomes the Monthly Report for the student and parents.'
+      a: 'Right after every class, press [✓ End class] and submit the class comment — it is required. The class cannot be marked complete until you write what you covered today (15+ characters). Attendance and feedback are required for the class to be counted and paid. A month of comments becomes the Monthly Report for the student and parents.'
     }
   ];
   function teacherFaqHtml() {
@@ -11645,7 +12024,7 @@
     { t: '1. No-show / late penalty', b: 'Join the classroom 5 minutes before the class. No unannounced lateness over 5 minutes and no no-shows. If it repeats, you are removed from new assignments and that class is not paid.' },
     { t: '2. 2-week handover notice', b: 'Never stop a class you have started on your own. If you must leave for an unavoidable reason, tell the director or manager at least 2 weeks ahead and hand the class over to the next teacher.' },
     { t: '3. No direct contact / poaching', b: 'Do not collect a student’s personal contact, do not contact them privately and never teach them outside ShaOn. If found, the contract ends immediately and unpaid pay is held.' },
-    { t: '4. Post-class report', b: 'Right after every class, record the attendance and leave your feedback (two-line comment) for the student. A class without a report is not counted for pay.' },
+    { t: '4. Post-class report', b: 'Right after every class, record the attendance and submit the mandatory class comment for the student (15+ characters on what you covered). A class without a comment is not counted for pay.' },
     { t: '5. Payday', b: 'Pay is settled for classes completed from the 1st to the last day of the month and sent on the 5th of the following month.' }
   ];
 
@@ -11783,6 +12162,16 @@
     student: null         // 학생: { bookings, levelTests }
   };
   let liveTimer = null;
+
+  /* teacherLogin/teacherStatus 응답을 liveCache.me 로 — 수업 커멘트(comments)도 함께 보관합니다. */
+  function setLiveMe(res) {
+    if (!res) return liveCache.me;
+    liveCache.me = {
+      teacher: res.teacher, bookings: res.bookings || [], levelTests: res.levelTests || [],
+      comments: res.comments || [], pending: !!res.pending
+    };
+    return liveCache.me;
+  }
 
   const liveUrl = () => String((CFG.live && CFG.live.apiUrl) || '').trim();
   const liveOn = () => /^https:\/\/script\.google\.com\//.test(liveUrl());
@@ -12518,7 +12907,7 @@
           closeModal();
           const st = await liveCall('teacherStatus', { login: liveCache.cred.login, pin: liveCache.cred.pin }).catch(() => null);
           if (st && st.ok) {
-            liveCache.me = { teacher: st.teacher, bookings: st.bookings || [], levelTests: st.levelTests || [], pending: !!st.pending };
+            setLiveMe(st);
             liveUpsertTeacher(st.teacher);
           }
           renderTeacher();
@@ -12710,7 +13099,7 @@
       withTeacherEn(() => openScheduleEdit(lt, 'teacher', async () => {
         const st = await liveCall('teacherStatus', { login: liveCache.cred.login, pin: liveCache.cred.pin }).catch(() => null);
         if (st && st.ok) {
-          liveCache.me = { teacher: st.teacher, bookings: st.bookings || [], levelTests: st.levelTests || [], pending: !!st.pending };
+          setLiveMe(st);
           liveUpsertTeacher(st.teacher);
         }
         renderTeacher();
@@ -12771,7 +13160,7 @@
               : L('확정했습니다. (학생 이메일이 없어 안내 메일은 못 보냈습니다)', 'Confirmed — no student email, so no notice was sent.'))) + dupMsg, 'ok');
           const st = await liveCall('teacherStatus', { login: liveCache.cred.login, pin: liveCache.cred.pin }).catch(() => null);
           if (st && st.ok) {
-            liveCache.me = { teacher: st.teacher, bookings: st.bookings || [], levelTests: st.levelTests || [], pending: !!st.pending };
+            setLiveMe(st);
             liveUpsertTeacher(st.teacher);
           }
           renderTeacher();
@@ -13490,7 +13879,7 @@
         try {
           const res = await liveCall('teacherStatus', { login: liveCache.cred.login, pin: liveCache.cred.pin });
           if (res && res.ok) {
-            liveCache.me = { teacher: res.teacher, bookings: res.bookings || [], levelTests: res.levelTests || [], pending: !!res.pending };
+            setLiveMe(res);
             liveUpsertTeacher(res.teacher);
             if (currentRoute() === 'teacher') renderTeacher();
           }
@@ -13519,8 +13908,9 @@
         if (res && res.ok) {
           const prev = liveCache.me || {};
           const before = JSON.stringify(prev.bookings || []);
+          const beforeC = JSON.stringify(prev.comments || []);
           const wasPending = !!prev.pending || (prev.teacher && prev.teacher.approved === false);
-          liveCache.me = { teacher: res.teacher, bookings: res.bookings || [], levelTests: res.levelTests || [], pending: !!res.pending };
+          setLiveMe(res);
           liveUpsertTeacher(res.teacher);
           const nowPending = !!res.pending || res.teacher.approved === false;
           if (wasPending && !nowPending) {
@@ -13530,7 +13920,7 @@
             return;
           }
           if (wasPending !== nowPending) { renderTeacher(); return; }
-          if (JSON.stringify(liveCache.me.bookings) !== before && teacherTab === 'live') renderTeacher();
+          if ((JSON.stringify(liveCache.me.bookings) !== before || JSON.stringify(liveCache.me.comments) !== beforeC) && (teacherTab === 'live' || teacherTab === 'today')) renderTeacher();
         }
       } catch (err) { }
     }, livePollMs());

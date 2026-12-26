@@ -50,7 +50,7 @@ var LEGACY_LT_ROOM_ = {
 /* 무료 Jitsi 방에는 대기실이 없습니다 — 앞 수업과 겹치지 않게 정시 입장 안내. */
 var OVL_KO_ = '앞 수업이 진행 중일 수 있으니 정시(또는 1~2분 전)에 입장해 주세요.';
 var OVL_EN_ = 'Another class may be in session right before yours — please join right on time (or 1–2 minutes early).';
-var VERSION = '2026-12-26-live-42';
+var VERSION = '2026-12-26-live-43';
 /* 수강료 표 — config.js 의 teacherTypes.rate · termOptions · rules.monthlyWeeks 와 같은 값입니다.
    서버에서도 같은 금액을 계산합니다(클라이언트가 보낸 금액을 그대로 믿지 않음).
    config.js 의 단가·기간 할인을 고치면 이 표도 함께 고쳐 주세요. */
@@ -164,7 +164,10 @@ var SHEETS = {
   ],
   Comments: [
     'commentId', 'teacherId', 'teacherName', 'studentName', 'studentContact', 'enrollmentId', 'bookingId',
-    'date', 'week', 'line1', 'line2', 'createdAt'
+    'date', 'week', 'line1', 'line2', 'createdAt',
+    /* 수업 커멘트 의무화(2026-12-26 대표님 지시) — 필수 요약(summary) + 잘한 점·교정·숙제 + 월(month)·수업 시간(classTime)·분(minutes).
+       기존 12칸(line1·line2 포함)은 그대로 두고 뒤에 덧붙입니다 — 예전 행·월간 리포트와 하위 호환. */
+    'summary', 'strength', 'correction', 'homework', 'month', 'classTime', 'minutes'
   ],
   /* 1:1 비밀 문의 — 학생/학부모(비밀번호로 본인 글 열람)와 강사(로그인)가 함께 씁니다.
      · kind: student | teacher · status: wait(답변 대기) | done(답변 완료)
@@ -245,6 +248,7 @@ var ROUTES_ = {
   sendStudentWelcome: sendStudentWelcome_,
   saveLessonComment: saveLessonComment_,
   monthComments: monthComments_,
+  monthlyReview: monthlyReview_,
   warmup: warmup_,
   adminCheck: adminCheck_,
   adminSetAdminPin: adminSetAdminPin_,
@@ -2172,7 +2176,8 @@ function teacherLogin_(p) {
     ok: true,
     teacher: tv_(t),
     bookings: teacherBookings_(t.teacherId),
-    levelTests: teacherTests_(t.teacherId)
+    levelTests: teacherTests_(t.teacherId),
+    comments: teacherComments_(t.teacherId)
   };
 }
 
@@ -2180,13 +2185,14 @@ function teacherStatus_(p) {
   var t = tLogin_(p);
   if (!t) return lp_();
   if (!tr_(t.approved)) {
-    return { ok: true, pending: true, teacher: tv_(t), bookings: [], levelTests: [] };
+    return { ok: true, pending: true, teacher: tv_(t), bookings: [], levelTests: [], comments: [] };
   }
   return {
     ok: true,
     teacher: tv_(t),
     bookings: teacherBookings_(t.teacherId),
-    levelTests: teacherTests_(t.teacherId)
+    levelTests: teacherTests_(t.teacherId),
+    comments: teacherComments_(t.teacherId)
   };
 }
 
@@ -2674,23 +2680,48 @@ function mondayOf_(iso) {
 
 function saveLessonComment_(p) {
   var t = teacherAuth_(p);
-  if (!t && ck_(p)) {
-    t = { teacherId: 'admin', name: String(p.teacherName || '원장님'), approved: 'TRUE' };
-  }
+  if (!t && ck_(p)) t = { teacherId: 'admin', name: String(p.teacherName || '원장님'), approved: 'TRUE' };
   if (!t) return NF_('teacher_login');
-  var line1 = String(p.line1 || '').slice(0, 200).trim();
-  var line2 = String(p.line2 || '').slice(0, 200).trim();
-  if (!line1 && !line2) return NF_('empty');
+  var cut = function (v, n) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n); };
+  var l1 = cut(p.line1, 200), l2 = cut(p.line2, 200), sum = cut(p.summary, 600);
+  if (!sum) sum = cut((l1 + ' ' + l2).replace(/^\s+|\s+$/g, ''), 600);   /* 예전 2줄 코멘트 호출도 받아 줍니다 */
+  if (sum.length < COMMENT_MIN_) return NFM_('comment_required', 'Please submit the mandatory class comment before marking this class complete.');
+  var st = cut(p.strength, 400), co = cut(p.correction, 400), hw = cut(p.homework, 400);
   var date = String(p.date || '').slice(0, 10) || kstNow_('yyyy-MM-dd');
-  var commentId = 'C' + kstNow_('yyMMddHHmmss') + rand_(3);
-  var row = {
-    commentId: commentId, teacherId: t.teacherId, teacherName: t.name,
-    studentName: String(p.studentName || '').slice(0, 40), studentContact: dg_(p.studentContact),
-    enrollmentId: String(p.enrollmentId || ''), bookingId: String(p.bookingId || ''),
-    date: date, week: mondayOf_(date), line1: line1, line2: line2, createdAt: nw_()
+  var tm = hhmm_(p.classTime || p.time || ''), bid = String(p.bookingId || '');
+  syncCommentHead_();
+  var patch = {
+    teacherName: t.name, studentName: cut(p.studentName, 40), studentContact: dg_(p.studentContact),
+    enrollmentId: String(p.enrollmentId || ''), bookingId: bid, date: date, week: mondayOf_(date),
+    line1: l1 || cut(st || sum, 200), line2: l2 || cut(co || hw, 200),
+    summary: sum, strength: st, correction: co, homework: hw, month: date.slice(0, 7),
+    classTime: tm, minutes: Number(p.minutes) || 0
   };
+  /* 같은 강사·같은 수업(bookingId)·같은 날짜·시간의 커멘트가 있으면 새 행 대신 고칩니다. */
+  var prev = bid ? rd_('Comments').filter(function (r) {
+    return String(r.teacherId) === String(t.teacherId) && String(r.bookingId) === bid
+      && String(r.date || '').slice(0, 10) === date && String(r.classTime || '') === tm;
+  })[0] : null;
+  if (prev) {
+    updateById_('Comments', 'commentId', prev.commentId, patch);
+    return { ok: true, updated: true, comment: Object.assign({}, prev, patch) };
+  }
+  var row = Object.assign({ commentId: 'C' + kstNow_('yyMMddHHmmss') + rand_(3), teacherId: t.teacherId, createdAt: nw_() }, patch);
   append_('Comments', row);
   return { ok: true, comment: row };
+}
+
+/* Comments 탭 머리글에 새 칸(요약·잘한 점…)이 없으면 뒤에 붙입니다(기존 12칸은 그대로). */
+function syncCommentHead_() {
+  var sh = sheet_('Comments'), head = headerOf_(sh);
+  var add = SHEETS.Comments.filter(function (h) { return head.indexOf(h) < 0; });
+  if (add.length) sh.getRange(1, head.length + 1, 1, add.length).setValues([add]);
+}
+
+/* 강사 화면 — 최근 45일 안에 내가 쓴 수업 커멘트(오늘 수업 커멘트 미작성 확인용). */
+function teacherComments_(teacherId) {
+  var from = Utilities.formatDate(new Date(Date.now() - 45 * 864e5), 'Asia/Seoul', 'yyyy-MM-dd');
+  return rd_('Comments').filter(function (r) { return String(r.teacherId) === String(teacherId) && String(r.date || '') >= from; });
 }
 
 function monthComments_(p) {
@@ -2700,6 +2731,38 @@ function monthComments_(p) {
   rows.sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
   return { ok: true, month: month, comments: rows };
 }
+
+/* 월말 리뷰(관리자) — 학생 × 월(YYYY-MM)로 수업 커멘트를 날짜순 자동 집계합니다.
+   student(이름 또는 bookingId)를 주면 그 학생만. 화면(app.js)이 이 결과로
+   한글·영문 월말 리포트 문구(수업 횟수·주요 학습 내용·잘한 점·보완 포인트·다음 달 방향)를 만듭니다. */
+function monthlyReview_(p) {
+  if (!ck_(p)) return NP_();
+  var month = String(p.month || kstNow_('yyyy-MM')).slice(0, 7), want = String(p.student || '').trim();
+  var g = {}, keys = [];
+  rd_('Comments').forEach(function (r) {
+    if (String(r.date || '').slice(0, 7) !== month) return;
+    if (want && String(r.studentName) !== want && String(r.bookingId) !== want) return;
+    /* 학생 단위로 묶기 — 예전 2줄 코멘트(bookingId 없음)도 이름+연락처로 같은 학생 묶입니다. */
+    var k = phoneKey_(r.studentContact) ? String(r.studentName || '') + '|' + phoneKey_(r.studentContact) : String(r.bookingId || r.studentName || '');
+    if (!g[k]) { g[k] = []; keys.push(k); }
+    g[k].push(r);
+  });
+  var out = keys.map(function (k) {
+    var rows = g[k].sort(function (a, b) { return (a.date + ' ' + (a.classTime || '')).localeCompare(b.date + ' ' + (b.classTime || '')); });
+    var un = function (f) { var s = {}, o = []; rows.forEach(function (r) { var v = String(f(r) || '').trim(); if (v && !s[v]) { s[v] = 1; o.push(v); } }); return o; };
+    return {
+      key: k, name: String(rows[0].studentName || ''), teacher: un(function (r) { return r.teacherName; }).join(' / '),
+      count: rows.length, dates: rows.map(function (r) { return String(r.date || ''); }),
+      items: rows.map(function (r) { return { d: String(r.date || ''), t: String(r.classTime || ''), su: String(r.summary || r.line1 || ''), st: String(r.strength || ''), co: String(r.correction || r.line2 || ''), hw: String(r.homework || '') }; }),
+      learned: un(function (r) { return r.summary || r.line1; }), strengths: un(function (r) { return r.strength; }),
+      focus: un(function (r) { return r.correction || r.line2; }), next: un(function (r) { return r.homework; })
+    };
+  });
+  out.sort(function (a, b) { return a.name.localeCompare(b.name); });
+  return { ok: true, month: month, reviews: out };
+}
+
+var COMMENT_MIN_ = 15;
 
 /* ------------------------------------------------------------------ */
 /* 권한 예열 — 대표님이 __warmup_ 을 한 번 실행하면 이 자리가 돕니다. */
