@@ -9927,6 +9927,11 @@
   function monthReviewTexts(r, month) {
     const mm = Number(String(month || commentMonthNow()).slice(5, 7));
     const nextMm = mm === 12 ? 1 : mm + 1;
+    const EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const nextMonthEn = EN_MONTHS[nextMm - 1];
+    /* 강사 이름에 이미 'Teacher'가 들어 있으면(예: Teacher Hanna) 앞에 Teacher 를 또 붙이지 않는다 */
+    const tName = String(r.teacher || '').trim();
+    const teacherEn = !tName ? '-' : (/^teacher\b/i.test(tName) ? tName : `Teacher ${tName}`);
     const md = d => `${Number(String(d).slice(5, 7))}/${Number(String(d).slice(8, 10))}`;
     const dList = (r.dates || []).map(md).join(', ');
     const S2 = r.strengths || [], C2 = r.focus || [], N2 = r.next || [];
@@ -9941,12 +9946,12 @@
       '', `${nextMm}월에도 ${r.name} 님과 즐겁게 영어로 말해 봅니다. 궁금한 점은 언제든 편하게 연락 주세요. 감사합니다 ♡`, `▶ ${link}`
     ].join('\n');
     const en = [`[ShaOn English] Monthly Learning Report — ${r.name} (${month})`, '',
-      `· Teacher ${r.teacher || '-'} · ${r.count} class${r.count === 1 ? '' : 'es'} (${dList})`, '',
+      `· ${teacherEn} · ${r.count} class${r.count === 1 ? '' : 'es'} (${dList})`, '',
       '▸ What we covered', ...(r.learned && r.learned.length ? r.learned : ['Monthly summary of our class.']).map(s => `· ${s}`),
       ...sec('What went well', S2), ...sec('Focus next', C2),
       '', '▸ Recommended next month',
       ...(N2.length ? N2 : ['Review this month’s expressions and keep practicing short sentences.']).map(s => `· ${s}`),
-      '', `See you in ${nextMm} — great work this month, ${r.name}!`, `▶ ${link}`
+      '', `See you in ${nextMonthEn} — great work this month, ${r.name}!`, `▶ ${link}`
     ].join('\n');
     return { ko, en, subject: `[${CFG.brand.ko}] ${r.name} 님 ${mm}월 월말 학습 리포트`, subjectEn: `[ShaOn English] Monthly Learning Report — ${r.name} (${month})` };
   }
