@@ -11432,7 +11432,7 @@
         teacherId: specific ? specific.id : '',
         teacherName: specific ? specific.name : '',
         prefs: filled,
-        note: $('#lt-note', root).value.trim(),
+        note: refTaggedNote($('#lt-note', root).value),
         status: 'new', confirmed: null, adminNote: '', createdAt: new Date().toISOString()
       };
       state.levelTests.push(item);
@@ -14747,6 +14747,21 @@
     if (inviteFromUrl() && currentRoute() === 'teacher' && !(session && session.role === 'teacher')) {
       setTimeout(() => openLogin('teacher', { register: true }), 150);
     }
+  }
+
+  /* 유입 출처 태그 — ?ref=daangn 처럼 주소로 들어온 출처(sessionStorage['shaon.ref'])를
+     레벨테스트 신청 메모 끝에 ' [ref:daangn]' 형태로 한 번만 붙입니다.
+     · 출처가 없으면 메모를 그대로 둡니다.
+     · 메모가 비어 있으면 '[ref:daangn]'만 남습니다.
+     · 이미 [ref:...] 태그가 있으면 두 번 붙이지 않습니다. */
+  function refTaggedNote(note) {
+    const base = String(note == null ? '' : note).trim();
+    let ref = '';
+    try { ref = String(sessionStorage.getItem('shaon.ref') || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 24); } catch (e) {}
+    if (!ref) return base;
+    if (/\[ref:[a-z0-9_-]+\]/i.test(base)) return base;
+    const tag = `[ref:${ref}]`;
+    return base ? `${base} ${tag}` : tag;
   }
 
   /* QR·링크로 바로 열기
