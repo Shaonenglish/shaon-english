@@ -11147,6 +11147,14 @@
       <h2>${L('무료 레벨테스트 신청', 'Free level test')}</h2>
       <p class="modal-sub">${L('10~15분 정도 걸립니다. 선생님 한 분을 고르고, 그 선생님이 가능한 시간 안에서 1·2·3순위를 남겨 주시면 24시간 안에 확정해 연락드려요.',
         'It takes about 10–15 minutes. Choose one teacher, then leave up to three times from that teacher’s available schedule and we confirm one within 24 hours.')}</p>
+      <div class="lt-trust">
+        <ol class="lt-trust-steps">
+          <li>① ${L('무료 레벨테스트 10~15분', 'Free level test 10–15 min')}</li>
+          <li>② ${L('1:1 맞춤 결과지 수령', '1:1 personal result sheet')}</li>
+          <li>③ ${L('원할 때만 등록, 강제 결제 없음', 'Enrol only if you want — no forced payment')}</li>
+        </ol>
+        <p class="lt-trust-for"><b>${L('추천 대상', 'Recommended')}</b> ${L('파닉스 · 초등 · 성인 회화', 'Phonics · Elementary · Adult conversation')}</p>
+      </div>
       <form class="modal-form" id="lt-form">
         <div class="form-grid">
           <div class="field"><label>${L('이름', 'Name')} <span class="req">*</span></label><input id="lt-name" type="text" placeholder="${L('예) 김민준', 'e.g. Maria Santos')}" value="${esc(preset.name || '')}" /></div>
@@ -14743,15 +14751,26 @@
 
   /* QR·링크로 바로 열기
      · ?modal=leveltest 또는 ?leveltest=1 — 무료 레벨테스트 신청 모달을 바로 엽니다(국문·영문 공통).
+     · ?ref=daangn (광고·당근 유입) — 유입 출처를 세션에 기록하고, 홈으로 들어오면 무료 레벨테스트 신청서를 바로 엽니다.
+       (?ref=daangn#/apply 처럼 다른 화면을 지정하면 그 화면을 그대로 둡니다.)
      · ?modal=admin&tab=teachers — 새 강사 등록 알림 메일의 [강사 리스트에서 바로 승인] 링크.
        홈 화면에 머물지 않고 관리자 강사 리스트(사진·이름·경력 + [✅ 승인])로 들어가며,
        관리자 인증이 없으면 PIN 입력창을 먼저 띄우고, 입력 직후 그 리스트가 바로 열립니다. */
   function openFromQuery() {
     let q;
     try { q = new URLSearchParams(location.search); } catch (e) { return; }
+    /* 유입 출처(광고·당근 등) — 주소의 ?ref= 값을 세션에만 기록하고, 당근 유입이면 히어로에 안내를 띄웁니다. */
+    const ref = String(q.get('ref') || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 24);
+    if (ref) {
+      try { sessionStorage.setItem('shaon.ref', ref); } catch (e) {}
+      document.documentElement.setAttribute('data-ref', ref);
+      const refEl = $('#hero-ref');
+      if (refEl) refEl.hidden = ref !== 'daangn';
+    }
     const modal = String(q.get('modal') || '').toLowerCase();
     if (modal === 'admin' || modal === 'teachers') { openAdminDeepLink(q); return; }
-    const wantLevelTest = modal === 'leveltest' || modal === 'level-test' || String(q.get('leveltest') || '') === '1';
+    const fromRef = ref === 'daangn' && currentRoute() === 'home';
+    const wantLevelTest = modal === 'leveltest' || modal === 'level-test' || String(q.get('leveltest') || '') === '1' || fromRef;
     if (!wantLevelTest) return;
     /* 초대 링크(?invite=…#/teacher)처럼 다른 화면을 여는 값과 겹치면 그쪽을 먼저 둡니다. */
     if (q.get('invite')) return;
