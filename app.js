@@ -12426,7 +12426,7 @@
     },
     {
       q: 'How do I upload the class textbook for each student so they can download it?',
-      a: '1) Open 📁 Teaching materials → 📤 Material for students and find the student’s card.\n2) Press [Choose file] and pick the class textbook (PDF, image or document), then press [Upload]. Keep [✉️ Email this material to the student] ticked so the student is emailed too.\n3) The file appears at once in the student’s My Classroom → 📎 Materials, where they can [Download] or [Print] it. Files up to 2MB; for bigger files paste a Google Drive link.\n4) When a first regular class is confirmed, upload that student’s textbook before the first class.\nYour own textbooks and worksheets go here. Our own books (Wow! Phonics · Annyeong, Hangeul!) are assigned with [📚 Assign] as view-only on screen — download and print stay blocked.'
+      a: '1) Open 📁 Teaching materials → 📚 My teaching materials (library) and upload the textbook once (PDF, image, document or audio; up to 2MB — for bigger files paste a Google Drive link).\n2) Press [👥 Assign] on that item and tick your student(s) — the file is not uploaded again. Or use [📤 Upload for this student] on a student card.\n3) Linked materials appear at once in the student’s My Classroom → 📎 Materials and in the classroom 📚 button (PDF annotation, image preview, external link).\n4) When a first regular class is confirmed, link that student’s textbook before the first class.\nOur own books (Wow! Phonics · Annyeong, Hangeul!) are assigned with [📚 Assign] as view-only on screen — download and print stay blocked.'
     },
     {
       q: 'The student has not decided the regular schedule yet. What do I put in the result sheet?',
@@ -14468,10 +14468,10 @@
         'material for students', 'pdf', 'file', 'files', 'student material', 'share file',
         '교재', '교재 올리기', '교재올리기', '업로드', '자료', '자료 올리기', '파일', '파일 올리기', '학생 교재', '배포', '올리기'],
       a: {
-        ko: ['**📁 Teaching materials → 📤 Material for students**에서 학생 카드를 고르고 **[Choose file]**로 교재(PDF·이미지·문서)를 고른 뒤 **[Upload]**를 누르세요. 2MB가 넘는 파일은 **Google Drive 링크**로 넣어 주세요.',
-          '올린 자료는 학생의 **My Classroom → 📎 Materials**에 바로 나타나고, 학생이 내려받기·인쇄할 수 있습니다. 자사 교재(와우파닉스 · 안녕, 한글!)는 **📚 Class textbooks → [📚 Assign]**으로 배정하는 **화면 열람 전용**입니다.'],
-        en: ['In **📁 Teaching materials → 📤 Material for students**, open the student’s card, pick the textbook (PDF, image or document) with **[Choose file]** and press **[Upload]**. For files over 2MB, paste a **Google Drive link** instead.',
-          'It appears at once in the student’s **My Classroom → 📎 Materials**, where they can download or print it. Our own textbooks (Wow! Phonics · Annyeong, Hangeul!) are assigned in **📚 Class textbooks → [📚 Assign]** and are **view-only on screen**.']
+        ko: ['**📁 Teaching materials → 📚 My teaching materials (library)**에서 교재(PDF·이미지·문서·음원, 2MB까지)를 한 번 올린 뒤 **[👥 Assign]**으로 학생에게 연결하세요(또는 학생 카드의 **[📤 Upload for this student]**). 2MB가 넘는 파일은 **Google Drive 링크**로 올려 주세요.',
+          '연결된 자료는 학생의 **My Classroom → 📎 Materials**와 **수업방 📚**에 바로 나타나고, 학생이 내려받기·인쇄할 수 있습니다. 자사 교재(와우파닉스 · 안녕, 한글!)는 **📚 Class textbooks → [📚 Assign]**으로 배정하는 **화면 열람 전용**입니다.'],
+        en: ['In **📁 Teaching materials → 📚 My teaching materials (library)**, upload the textbook once (PDF, image, document or audio, up to 2MB) and link it with **[👥 Assign]** — or use **[📤 Upload for this student]** on a student card. For files over 2MB, paste a **Google Drive link** instead.',
+          'Linked materials appear at once in the student’s **My Classroom → 📎 Materials** and the classroom **📚 button**, where they can download or print them. Our own textbooks (Wow! Phonics · Annyeong, Hangeul!) are assigned in **📚 Class textbooks → [📚 Assign]** and are **view-only on screen**.']
       },
       acts: [
         { type: 'tab', v: 'files', primary: true, label: { ko: '📁 Teaching materials 열기', en: '📁 Open Teaching materials' } },
