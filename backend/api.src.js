@@ -1,8 +1,10 @@
 /* 샤온잉글리쉬 실시간 운영 DB — API 본문 (Apps Script가 불러와 실행합니다)
    원본: backend/Code.gs · 배포: https://shaonenglish.github.io/shaon-english/backend/api.js */
 function (e) {
+  /* 반복되는 HTML·문구 조각 — api.js 용량 한도(2026-12-28). */
+  var S_F01_=' style="margin:', S_F02_='color:#7a859c;font-size:1', S_F03_=';border-radius:12px;padding:1', S_F04_=' 수업용 교재와 파닉스 수업가이드가 열립니다.', S_F05_=';font-weight:', S_F06_='border-bottom:1px solid #eef2f8', S_F07_='Wow! Phonics ', S_F08_='font-size:1', S_F09_=';line-height:1.', S_F10_='background:#', S_F11_=' style="color:#', S_F12_='Annyeong, Hangeul!', S_F13_='coupang.com/vp/products/', S_F14_='<div style="', S_F15_='0 0 12px">샤온잉글리쉬에 <b>새 ', S_F16_='강사 포털 → 📚 수업용 교재', S_F17_='color:#41506b', S_F18_=';color:#1c2740', S_F19_=' 레벨테스트 결과지', S_F20_=';letter-spacing:.08em;margin-bottom:', S_F21_=';border:1px solid #', S_F22_='무료 레벨테스트 신청';
   /* 반복되는 시트 이름·문구를 한 곳에 모읍니다 — api.js 용량 한도(2026-12-28). */
-  var S_LT_='LevelTests', S_DIV_='<div style="', S_BK_='Bookings', S_TC_='Teachers', S_LVT_='leveltest', S_P_='<p style="', S_P12B_='<p style="margin:0 0 12px"><b>', S_INQ_='Inquiries', S_P10_='<p style="margin:0 0 10px">', S_NEM_='no_email', S_TNF_='teacher not found', S_BID_='bookingId', S_CMT_='Comments', S_ASIA_='Asia/Seoul', S_TIR_='teacherId required', S_NAP_='not_approved', S_TID_='teacherId', S_IID_='inquiryId', S_CAT_='createdAt', S_SCR_='studentContact required', S_TLG_='teacher_login', S_YY_='yyMMddHHmmss', S_DD_='</div></div>', S_LAU_='login already used', S_ADM_='4tutors2@gmail.com', S_SC_='studentContact', S_ER_='email_required', S_OA_='[object Array]', S_PA_='payoutAccount', S_NYT_='not_your_test', S_NR_='name required', S_STY_='" style="color:#1d4f91;font-weight:700">', S_CS_='" style="color:#1d4f91">', S_EM1_='이메일을 입력해 주세요. 승인 안내·수업·리마인더 메일을 받을 주소입니다.', S_EM2_='이메일 주소 형식을 확인해 주세요.';
+  var S_LT_='LevelTests', S_DIV_='<div style="', S_BK_='Bookings', S_TC_='Teachers', S_LVT_='leveltest', S_P_='<p style="', S_P12B_='<p'+S_F01_+'0 0 12px"><b>', S_INQ_='Inquiries', S_P10_='<p'+S_F01_+'0 0 10px">', S_NEM_='no_email', S_TNF_='teacher not found', S_BID_='bookingId', S_CMT_='Comments', S_ASIA_='Asia/Seoul', S_TIR_='teacherId required', S_NAP_='not_approved', S_TID_='teacherId', S_IID_='inquiryId', S_CAT_='createdAt', S_SCR_='studentContact required', S_TLG_='teacher_login', S_YY_='yyMMddHHmmss', S_DD_='</div></div>', S_LAU_='login already used', S_ADM_='4tutors2@gmail.com', S_SC_='studentContact', S_ER_='email_required', S_OA_='[object Array]', S_PA_='payoutAccount', S_NYT_='not_your_test', S_NR_='name required', S_STY_='"'+S_F11_+'1d4f91'+S_F05_+'700">', S_CS_='"'+S_F11_+'1d4f91">', S_EM1_='이메일을 입력해 주세요. 승인 안내·수업·리마인더 메일을 받을 주소입니다.', S_EM2_='이메일 주소 형식을 확인해 주세요.';
   /* GET(JSONP) 과 POST(text/plain 본문) 둘 다 받습니다.
      파일(base64)처럼 큰 자료는 URL 길이 제한 때문에 POST 로 보냅니다.
      중요: POST 본문은 여기서 읽어 두기만 하고, 아래 var 선언이 모두 끝난
@@ -52,7 +54,7 @@ var LEGACY_LT_ROOM_ = {
 /* 무료 Jitsi 방에는 대기실이 없습니다 — 앞 수업과 겹치지 않게 정시 입장 안내. */
 var OVL_KO_ = '앞 수업이 진행 중일 수 있으니 정시(또는 1~2분 전)에 입장해 주세요.';
 var OVL_EN_ = 'Another class may be in session right before yours — please join right on time (or 1–2 minutes early).';
-var VERSION = '2026-12-28-live-44';
+var VERSION = '2026-12-28-live-45';
 /* 수강료 표 — config.js 의 teacherTypes.rate · termOptions · rules.monthlyWeeks 와 같은 값입니다.
    서버에서도 같은 금액을 계산합니다(클라이언트가 보낸 금액을 그대로 믿지 않음).
    config.js 의 단가·기간 할인을 고치면 이 표도 함께 고쳐 주세요. */
@@ -102,14 +104,14 @@ var ADMIN_INQUIRIES_URL = SITE_URL + '?modal=admin&tab=inquiries';
 var KAKAO_CHAT_URL = 'https://pf.kakao.com/_WTkxmX/chat';   // 카카오톡 1:1 채널(문의·일정 변경)
 var BRAND = { ko: '샤온잉글리쉬', en: 'ShaOn English', email: '4tutors@kakao.com' };
 /* 메일 표의 머리칸(th) 공통 서식 — 여러 메일이 같은 값을 씁니다. */
-var TH = 'text-align:left;padding:7px 10px 7px 0;color:#7a859c;font-weight:700;white-space:nowrap';
+var TH = 'text-align:left;padding:7px 10px 7px 0;color:#7a859c'+S_F05_+'700;white-space:nowrap';
 /* 와우파닉스 종이책 — 쿠팡 판매 링크 (config.js 의 bookstore.coupang 과 같은 주소)
    · 수강생 메일(학습자료·수업 리뷰) 끝에 구매 안내를 붙입니다.
    · 주소가 바뀌면 config.js 와 이 값을 함께 고쳐 주세요. */
 var PHONICS_COUPANG = {
-  all: 'https://www.coupang.com/vp/products/9873319361',
-  set: 'https://www.coupang.com/vp/products/9872860543?itemId=29576636578&vendorItemId=96481072402',
-  v5: 'https://www.coupang.com/vp/products/9872943231?itemId=29576934080&vendorItemId=96481361629'
+  all: 'https://www.'+S_F13_+'9873319361',
+  set: 'https://www.'+S_F13_+'9872860543?itemId=29576636578&vendorItemId=96481072402',
+  v5: 'https://www.'+S_F13_+'9872943231?itemId=29576934080&vendorItemId=96481361629'
 };
 
 var SHEETS = {
@@ -272,7 +274,7 @@ var ROUTES_ = {
   classEnd: classEnd_,
   classLeave: classLeave_,
   ping: function (p) { return { ok: true, time: nw_(), db: getDb_().getId() }; },
-  pool: function (p) { return { ok: true, pool: pool_() }; }
+  pool: function (p) { return { ok: true, pool: pool_(), ltBusy: ltBusyList_() }; }
 };
 function handle_(action, p) {
   var f = ROUTES_[action];
@@ -565,6 +567,72 @@ function busyList_(teacherId) {
   return out;
 }
 
+/* 레벨테스트 시간 중복 방지(2026-12-28) — 활성 레벨테스트의 ‘날짜·시간’만(일회성).
+   Bookings 요일 반복 busyList_ 와 섞지 않습니다(정규 수업·강사 소개는 레벨테스트로 막지 않음).
+   cancelled·completed·done·report_sent·merged 등 종료·무효 상태는 빠지므로 상태를 바꾸면 즉시 다시 열립니다. */
+var LT_OFF_ = { cancelled: 1, completed: 1, done: 1, report_sent: 1, merged: 1, rejected: 1, declined: 1, expired: 1, noshow: 1, auto_cleared: 1, removed: 1 };
+/* 'M/D ... HH:MM' 글자(확정 시간 confirmedSlot)를 날짜·시간으로 — prefs 의 ISO 날짜를 먼저 맞추고, 없으면 createdAt 기준으로 연도를 정합니다(12월→1월 넘김). */
+function ltMd_(s, at, prefs) {
+  var m = /(\d{1,2})\/(\d{1,2})/.exec(String(s || '')), t = hhmm_(s);
+  if (!m || !t) return null;
+  var mm = pad2_(Number(m[1])), dd = pad2_(Number(m[2])), i, pd;
+  for (i = 0; i < (prefs || []).length; i++) {
+    pd = String((prefs[i] || {}).date || '').slice(0, 10);
+    if (pd.length === 10 && pd.slice(5) === mm + '-' + dd) return { date: pd, time: t };
+  }
+  var am = /^(\d{4})-(\d{2})/.exec(String(at || ''));
+  var y = am ? Number(am[1]) : Number(kstNow_('yyyy')), amm = am ? Number(am[2]) : 0;
+  if (amm && Number(m[1]) < amm - 6) y++;
+  else if (amm && Number(m[1]) > amm + 6) y--;
+  return { date: y + '-' + mm + '-' + dd, time: t };
+}
+/* 희망 1건 → 날짜·시간(일회성). 날짜가 없으면 신청 시각(createdAt) 이후 가장 가까운 그 요일(앱 표시 규칙과 같음). */
+function ltWhen_(p, at) {
+  if (!p) return null;
+  var t = hhmm_(p.time), own = String(p.date || ''), d = own.slice(0, 10);
+  if (!t) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(d)) return { date: d, time: t };
+  if (/\d{1,2}\/\d{1,2}/.test(own)) return ltMd_(own, at, []);
+  if (!hasDay_(p.weekday)) return null;
+  var b = /^\d{4}-/.test(String(at || '')) ? String(at).slice(0, 10) : kstNow_('yyyy-MM-dd');
+  var dt = new Date(b + 'T00:00:00Z');
+  dt.setUTCDate(dt.getUTCDate() + (Number(p.weekday) - dt.getUTCDay() + 7) % 7);
+  d = dt.toISOString().slice(0, 10);
+  if (String(at || '').replace('T', ' ').slice(0, 16) >= (d + ' ' + t)) { dt.setUTCDate(dt.getUTCDate() + 7); d = dt.toISOString().slice(0, 10); }
+  return { date: d, time: t };
+}
+/* 한 행이 막는 날짜·시간 — 확정(confirmed)은 확정된 시간만, 그 전(대기·배정)은 유효한 희망 prefs 전부. */
+function ltWhens_(l) {
+  var ps = parsePrefs_(l.prefs), at = String(l.createdAt || ''), o = [], i, w;
+  if (String(l.status) === 'confirmed') {
+    w = ltMd_(l.confirmedSlot, at, ps) || ltWhen_(ps[(Number(l.confirmedRank) || 1) - 1], at);
+    if (w) return [w];
+  }
+  for (i = 0; i < ps.length; i++) { w = ltWhen_(ps[i], at); if (w) o.push(w); }
+  return o;
+}
+/* 활성 레벨테스트가 잡고 있는 날짜·시간 목록(오늘 이후만) — 레벨테스트 신청 화면에서만 씁니다. */
+function ltBusyList_() {
+  var today = kstNow_('yyyy-MM-dd'), o = [], seen = {};
+  rd_(S_LT_).forEach(function (l) {
+    if (!l || LT_OFF_[String(l.status)]) return;
+    ltWhens_(l).forEach(function (w) {
+      if (w.date < today || seen[w.date + w.time]) return;
+      seen[w.date + w.time] = 1;
+      o.push(w);
+    });
+  });
+  return o;
+}
+function ltHit_(list, w) {
+  if (!w) return null;
+  for (var i = 0, a = toMin_(w.time), b; i < list.length; i++) {
+    b = toMin_(list[i].time);
+    if (list[i].date === w.date && a < b + 30 && b < a + 30) return list[i];
+  }
+  return null;
+}
+
 /* 자기어필 — 강사가 쓴 여러 줄 소개. 시트 한 칸에 넉넉히 들어가도록 길이만 막습니다. */
 var APPEAL_LIMIT = 1200;
 function appealOf_(v) { return String(v == null ? '' : v).slice(0, APPEAL_LIMIT); }
@@ -708,7 +776,7 @@ function testRoom_(lt) {
   return LEGACY_LT_ROOM_[String((lt && lt.testId) || '')] || teacherRoom_(lt && lt.matchedTeacherId);
 }
 function overlapHtml_(ko) {
-  return '<p style="margin:10px 0 0;color:#8a6410;font-size:13px;line-height:1.6"><b>' + (ko ? OVL_KO_ : OVL_EN_) + '</b></p>';
+  return '<p'+S_F01_+'10px 0 0;color:#8a6410;'+S_F08_+'3px'+S_F09_+'6"><b>' + (ko ? OVL_KO_ : OVL_EN_) + '</b></p>';
 }
 
 /* ---- 수업 중 / 대기 신호 (무료 Jitsi 대기실 대체 · 2026-12-22) ----
@@ -831,7 +899,7 @@ function publicTeachers_() {
     if (ca !== cb) return ca - cb;
     return String(a.teacherId) < String(b.teacherId) ? -1 : 1;
   });
-  return { ok: true, teachers: out };
+  return { ok: true, teachers: out, ltBusy: ltBusyList_() };
 }
 
 function studentLookup_(p) {
@@ -1162,18 +1230,18 @@ function levelTestMail_(row, prefs, opt) {
     ['접수 시각', timeText + ' (KST)'],
     ['상태', statusText]
   );
-  var subject = MAIL_TAG.lt + ' 무료 레벨테스트 신청 — ' + String(row.name || '') + ' · ' + programName;
+  var subject = MAIL_TAG.lt + ' '+S_F22_+' — ' + String(row.name || '') + ' · ' + programName;
   var bodyHtml = S_DIV_ + MW_ + '">' +
     S_DIV_ + S2_ + '">학생</div>' +
     S_DIV_ + S5_ + '">' + esc_(String(row.name || '')) + '</div>' +
     S_DIV_ + S6_ + '">' + esc_(String(row.contact || '')) + (email || row.email ? ' · ' + esc_(String(email || row.email)) : '') + '</div>' +
     '</div>' +
-    '<p style="margin:0 0 12px">샤온잉글리쉬에 <b>새 무료 레벨테스트 신청</b>이 들어왔습니다.</p>' +
+    '<p'+S_F01_+S_F15_+S_F22_+'</b>이 들어왔습니다.</p>' +
     tbRows_(rows) +
     S_P_ + S7_ + '">관리자 페이지 → <b>🎓 레벨테스트</b>에서 확인하고 1·2·3순위 중 시간을 확정해 주세요.</p>';
   /* 파닉스 신청이면 대표님이 학생에게 바로 보낼 수 있는 교재 링크를 함께 넣습니다. */
   if (isPhonics) {
-    bodyHtml += S_P_ + S7_ + '">파닉스 단계는 『와우파닉스』 1~5권으로 수업합니다. 강사는 <b>강사 포털 → 📚 수업용 교재</b>에서 무료 열람하고, 학생에게는 아래 구매 링크를 보내 주세요.</p>' + coupangBlock_(true);
+    bodyHtml += S_P_ + S7_ + '">파닉스 단계는 『와우파닉스』 1~5권으로 수업합니다. 강사는 <b>'+S_F16_+'</b>에서 무료 열람하고, 학생에게는 아래 구매 링크를 보내 주세요.</p>' + coupangBlock_(true);
   }
   /* GmailApp 이 이 프로젝트에서 이미 승인돼 있습니다(gmail: ok). MailApp 은
      script.send_mail 권한이 없어 실패할 수 있으므로 GmailApp 을 먼저 쓰고,
@@ -1241,7 +1309,7 @@ function teacherLevelTestNotifyMail_(row, prefs, teacher) {
     var bodyHtml = S_P10_ + (teacherName ? ('Hello, <b>' + esc_(teacherName) + '</b>.') : 'Hello.') + '</p>' +
       S_P_ + S3_ + '">A student has booked a <b>free level test</b> with you.</p>' +
       tbRows_(rows) +
-      '<div style="margin:16px 0 0;background:#fff8e8;border:1px solid #f0dfb6;border-radius:12px;padding:13px 15px;color:#8a6410;line-height:1.6">' +
+      S_F14_+'margin:16px 0 0;'+S_F10_+'fff8e8'+S_F21_+'f0dfb6'+S_F03_+'3px 15px;color:#8a6410'+S_F09_+'6">' +
       esc_(ask) + '</div>' + overlapHtml_(0);
     var text = subject + '\n\n' + plainOf_(bodyHtml) + '\n\nTeacher Portal: ' + portalUrl;
     return sendNoticeMail_(to, subject, text, bodyHtml, 'Open Teacher Portal', '', portalUrl);
@@ -1296,25 +1364,25 @@ function send1_(to, subject, text, opts, cc) {
 }
 
 /* 메일 표 공통 조각 — 여러 메일이 같은 HTML 을 쓰므로 한 곳에 모읍니다(api.js 100KB 한도). */
-var MW_ = 'margin:0 0 14px;background:#f6f8fc;border-radius:12px;padding:12px 14px;line-height:1.7';
-var TB_ = '<table style="width:100%;border-collapse:collapse;font-size:14px">';
-var TC_ = 'padding:7px 0;color:#1c2740;border-bottom:1px solid #eef2f8';
+var MW_ = 'margin:0 0 14px;'+S_F10_+'f6f8fc'+S_F03_+'2px 14px'+S_F09_+'7';
+var TB_ = '<table style="width:100%;border-collapse:collapse;'+S_F08_+'4px">';
+var TC_ = 'padding:7px 0'+S_F18_+';'+S_F06_;
 function tbRows_(rows) {
   return TB_ + rows.map(function (r) {
-    return '<tr><th style="' + TH + ';vertical-align:top;border-bottom:1px solid #eef2f8">' + esc_(r[0]) +
+    return '<tr><th style="' + TH + ';vertical-align:top;'+S_F06_+'">' + esc_(r[0]) +
       '</th><td style="' + (r[2] ? RB_ + ';background:#fff8e8' : TC_) + '">' + esc_(r[1]).split('\n').join('<br />') + '</td></tr>';
   }).join('') + '</table>';
 }
 
 /* 되풀이되는 style 값 — 메일 HTML 조각마다 같은 문자열을 다시 쓰지 않게. */
-var FW_ = 'background:#f6f8fc;border-radius:12px;padding:14px 16px';
-var S1_ = 'margin:16px 0 0;' + FW_ + ';color:#1c2740;line-height:1.75';
-var S2_ = 'font-size:11.5px;letter-spacing:.08em;color:#7a859c;font-weight:800;margin-bottom:2px';
-var S3_ = 'margin:0 0 14px;color:#41506b';
-var S4_ = 'margin:14px 0 0;color:#7a859c;font-size:12.5px';
-var S5_ = 'font-size:15px;font-weight:800;color:#0f2547';
-var S6_ = 'color:#41506b;font-size:13.5px';
-var S7_ = 'margin:16px 0 0;color:#41506b';
+var FW_ = S_F10_+'f6f8fc'+S_F03_+'4px 16px';
+var S1_ = 'margin:16px 0 0;' + FW_ + S_F18_+S_F09_+'75';
+var S2_ = S_F08_+'1.5px;letter-spacing:.08em;color:#7a859c'+S_F05_+'800;margin-bottom:2px';
+var S3_ = 'margin:0 0 14px;'+S_F17_;
+var S4_ = 'margin:14px 0 0;'+S_F02_+'2.5px';
+var S5_ = S_F08_+'5px'+S_F05_+'800;color:#0f2547';
+var S6_ = S_F17_+';'+S_F08_+'3.5px';
+var S7_ = 'margin:16px 0 0;'+S_F17_;
 var S8_ = 'margin:0;padding-left:18px';
 /* 오류 응답 — NF_('code') / NFM_('code', '안내') 로 짧게 씁니다. */
 function NF_(e) { return { ok: false, error: e }; }
@@ -1332,19 +1400,19 @@ function plainOf_(html) {
 }
 
 /* 메일에서 되풀이되는 서식 — 조각을 이름으로 모아 api.js 크기를 줄입니다. */
-var RB_ = 'padding:7px 0;color:#1c2740;font-weight:800';
-var RD_ = 'padding:7px 0;color:#1c2740';
+var RB_ = 'padding:7px 0'+S_F18_+S_F05_+'800';
+var RD_ = 'padding:7px 0'+S_F18_;
 var BD_ = 'border-bottom:1px solid #eef2f8';
-var FB_ = 'margin:16px 0 0;' + FW_ + ';color:#1c2740;line-height:1.8';
-var N48S_ = 'color:#8a6410;font-size:12.5px;background:#fff8ea;border:1px solid #f3e2bd;border-radius:10px;padding:9px 12px';
+var FB_ = 'margin:16px 0 0;' + FW_ + S_F18_+S_F09_+'8';
+var N48S_ = 'color:#8a6410;'+S_F08_+'2.5px;'+S_F10_+'fff8ea'+S_F21_+'f3e2bd;border-radius:10px;padding:9px 12px';
 var N48_ = 'margin:0;' + N48S_;
-var SM_ = 'margin:10px 0 0;color:#7a859c;font-size:11.5px;line-height:1.5';
+var SM_ = 'margin:10px 0 0;'+S_F02_+'1.5px'+S_F09_+'5';
 var LK_ = 'color:#1d4f91';
-var BTN_ = 'display:inline-block;background:#ff5a3c;color:#fff;text-decoration:none;font-weight:800;padding:12px 20px;border-radius:10px';
-var H2_ = 'font-size:12px;font-weight:800;color:#0f2547;letter-spacing:.08em;margin-bottom:6px';
-var H2G_ = 'font-size:12px;font-weight:800;color:#8a6410;letter-spacing:.08em;margin-bottom:4px';
-var FB2_ = 'background:#f6f8fc;border-radius:12px;padding:16px 18px;margin:0 0 14px';
-var YB_ = 'background:#fff8e8;border:1px solid #f0dfb6;border-radius:12px;padding:14px 16px;margin:0 0 6px';
+var BTN_ = 'display:inline-block;'+S_F10_+'ff5a3c;color:#fff;text-decoration:none'+S_F05_+'800;padding:12px 20px;border-radius:10px';
+var H2_ = S_F08_+'2px'+S_F05_+'800;color:#0f2547'+S_F20_+'6px';
+var H2G_ = S_F08_+'2px'+S_F05_+'800;color:#8a6410'+S_F20_+'4px';
+var FB2_ = S_F10_+'f6f8fc'+S_F03_+'6px 18px;margin:0 0 14px';
+var YB_ = S_F10_+'fff8e8'+S_F21_+'f0dfb6'+S_F03_+'4px 16px;margin:0 0 6px';
 /* 표 한 줄 — rw_(제목, 값, 굵게) */
 function rw_(k, v, b) {
   return '<tr><th style="' + TH + ';' + BD_ + '">' + k + '</th><td style="' + (b ? RB_ : RD_) + '">' + v + '</td></tr>';
@@ -1382,12 +1450,12 @@ function teacherPendingMail_(row, av) {
       ['등록 시각', at + ' (KST)'],
       ['상태', '승인 대기 (홈페이지·시간표에 아직 노출되지 않음)']
     ];
-    var bodyHtml = '<p style="margin:0 0 12px">샤온잉글리쉬에 <b>새 강사가 등록 대기</b>로 들어왔습니다.</p>' +
+    var bodyHtml = '<p'+S_F01_+S_F15_+'강사가 등록 대기</b>로 들어왔습니다.</p>' +
       tbRows_(rows) +
-      '<div style="margin:16px 0 0;background:#f6f8fc;border-radius:12px;padding:13px 15px;color:#41506b">' +
-      '<b style="color:#0f2547">아래 링크 = 이 강사의 카드가 있는 관리자 강사 리스트</b><br />' +
-      '<a href="' + ADMIN_TEACHERS_URL + '" style="color:#1d4f91;font-weight:700;word-break:break-all">' + ADMIN_TEACHERS_URL + '</a><br />' +
-      '<span style="font-size:12.5px">관리자 비밀번호를 넣으면 강사 리스트가 뜨고, 카드의 <b>[✅ 승인]</b>만 누르면 홈페이지·시간표·수업용 교재가 함께 열립니다.</span></div>';
+      S_F14_+'margin:16px 0 0;'+S_F10_+'f6f8fc'+S_F03_+'3px 15px;'+S_F17_+'">' +
+      '<b'+S_F11_+'0f2547">아래 링크 = 이 강사의 카드가 있는 관리자 강사 리스트</b><br />' +
+      '<a href="' + ADMIN_TEACHERS_URL + '"'+S_F11_+'1d4f91'+S_F05_+'700;word-break:break-all">' + ADMIN_TEACHERS_URL + '</a><br />' +
+      '<span style="'+S_F08_+'2.5px">관리자 비밀번호를 넣으면 강사 리스트가 뜨고, 카드의 <b>[✅ 승인]</b>만 누르면 홈페이지·시간표·수업용 교재가 함께 열립니다.</span></div>';
     var text = subject + '\n\n' + plainOf_(bodyHtml) + '\n\n' + ADMIN_TEACHERS_URL;
     return sendNoticeMail_(TEACHER_NOTIFY_TO, subject, text, bodyHtml, '강사 리스트에서 바로 승인', NOTIFY_CC, ADMIN_TEACHERS_URL);
   } catch (err) {
@@ -1405,14 +1473,14 @@ function teacherApprovalMail_(row) {
     var rows = [
       ['이름', name],
       ['강사 ID', login],
-      ['수업용 교재', '강사 포털 → 📚 수업용 교재 (와우파닉스 1~5권 열람)'],
-      ['파닉스 수업가이드', '강사 포털 → 📚 수업용 교재 → 📘 Phonics Teaching Guide'],
+      ['수업용 교재', S_F16_+' (와우파닉스 1~5권 열람)'],
+      ['파닉스 수업가이드', S_F16_+' → 📘 Phonics Teaching Guide'],
       ['로그인', SITE_URL + ' → 강사 로그인 (강사 ID와 등록할 때 정한 PIN)']
     ];
-    var bodyHtml = '<p style="margin:0 0 12px">안녕하세요, <b>' + esc_(name) + '</b> 선생님. 샤온잉글리쉬 강사 등록이 <b>승인</b>되었습니다.</p>' +
+    var bodyHtml = '<p'+S_F01_+'0 0 12px">안녕하세요, <b>' + esc_(name) + '</b> 선생님. 샤온잉글리쉬 강사 등록이 <b>승인</b>되었습니다.</p>' +
       S_P_ + S3_ + '">이제 홈페이지 Best Teacher 카드와 시간표에 선생님의 가능 시간이 노출됩니다. <b>📚 수업용 교재</b>에서 와우파닉스 1~5권과 <b>📘 Phonics Teaching Guide</b>를 열람할 수 있습니다.</p>' +
       tbRows_(rows) +
-      '<p style="margin:16px 0 0;color:#7a859c;font-size:13px">PIN은 메일로 보내지 않습니다. 등록할 때 정한 4자리를 그대로 쓰시고, 잊으셨다면 원장님께 알려 주세요.</p>';
+      '<p'+S_F01_+'16px 0 0;'+S_F02_+'3px">PIN은 메일로 보내지 않습니다. 등록할 때 정한 4자리를 그대로 쓰시고, 잊으셨다면 원장님께 알려 주세요.</p>';
     var text = subject + '\n\n' + plainOf_(bodyHtml);
     return sendNoticeMail_(to, subject, text, bodyHtml, '강사 포털 열기', '');
   } catch (err) {
@@ -1437,11 +1505,11 @@ function adminSendTeacherApprovalMail_(p) {
 /*     같은 결과지를 CC 로 보내 정리가 되게 합니다.                    */
 /* ------------------------------------------------------------------ */
 var REPORT_COURSES_ = {
-  'phonics1': { ko: '와우파닉스 1권', en: 'Wow! Phonics Book 1', phonics: 1 },
-  'phonics2': { ko: '와우파닉스 2권', en: 'Wow! Phonics Book 2', phonics: 2 },
-  'phonics3': { ko: '와우파닉스 3권', en: 'Wow! Phonics Book 3', phonics: 3 },
-  'phonics4': { ko: '와우파닉스 4권', en: 'Wow! Phonics Book 4', phonics: 4 },
-  'phonics5': { ko: '와우파닉스 5권', en: 'Wow! Phonics Book 5', phonics: 5 },
+  'phonics1': { ko: '와우파닉스 1권', en: S_F07_+'Book 1', phonics: 1 },
+  'phonics2': { ko: '와우파닉스 2권', en: S_F07_+'Book 2', phonics: 2 },
+  'phonics3': { ko: '와우파닉스 3권', en: S_F07_+'Book 3', phonics: 3 },
+  'phonics4': { ko: '와우파닉스 4권', en: S_F07_+'Book 4', phonics: 4 },
+  'phonics5': { ko: '와우파닉스 5권', en: S_F07_+'Book 5', phonics: 5 },
   'conv-basic': { ko: '기초회화', en: 'Basic conversation' },
   'reading': { ko: '독해', en: 'Reading' },
   /* 'grammar-reading'(문법·독해)은 2026-12-14 선택지에서 뺐습니다(대표님 지시).
@@ -1500,7 +1568,7 @@ function sendLevelTestReport_(p) {
   }
 
   var teacherName = asAdmin ? String(p.teacherName || lt.matchedTeacherName || '원장님') : String(t.name || '');
-  var subject = MAIL_TAG.lt + ' ' + studentName + ' 님 레벨테스트 결과지 — ' + course.ko + ' / ' + minutes + '분';
+  var subject = MAIL_TAG.lt + ' ' + studentName + ' 님'+S_F19_+' — ' + course.ko + ' / ' + minutes + '분';
   var levelRows = Object.keys(REPORT_AREAS_).map(function (k) {
     return REPORT_AREAS_[k] + ' ' + REPORT_LEVELS_[levels[k]];
   }).join(' · ');
@@ -1531,26 +1599,26 @@ function sendLevelTestReport_(p) {
     S_DIV_ + S2_ + '">학생</div>' +
     S_DIV_ + S5_ + '">' + esc_(studentName) + '</div>' +
     S_DIV_ + S6_ + '">' + esc_(String(lt.contact || '')) + ' · ' + esc_(to) + S_DD_ +
-    S_P12B_ + esc_(studentName) + '</b> 님, 레벨테스트 결과지입니다.</p>' +
-    '<p style="margin:0 0 12px;color:#1c2740">' + esc_(PAY_NOTICE_KO) + '</p>' +
+    S_P12B_ + esc_(studentName) + '</b> 님,'+S_F19_+'입니다.</p>' +
+    '<p'+S_F01_+'0 0 12px'+S_F18_+'">' + esc_(PAY_NOTICE_KO) + '</p>' +
     TB_ + levelHtml +
     rw_('추천 과정', esc_(course.ko), 1) +
     rw_('추천 교재', esc_(bookLine)) +
-    (course.phonics && bookLink ? rw_('종이책 구매', '<a href="' + esc_(bookLink) + '" style="' + LK_ + ';font-weight:800">' + esc_(bookLink) + '</a>') : '') +
+    (course.phonics && bookLink ? rw_('종이책 구매', '<a href="' + esc_(bookLink) + '" style="' + LK_ + S_F05_+'800">' + esc_(bookLink) + '</a>') : '') +
     rw_('추천 수업시간', minutes + '분', 1) +
     (cWhen ? rw_('확정 수업 요일·시간', esc_(cWhen), 1) : '') +
     rw_('담당 강사', esc_(teacherName)) + '</table>' +
     (comment ? S_DIV_ + FB_ + '">“' + esc_(comment) + '”</div>' : '') +
-    '<p style="margin:16px 0 6px;color:#41506b">' + (cWhen ? '테스트 때 선생님과 정하신 일정으로 바로 수강 신청과 입금 안내를 확인하실 수 있습니다. 첫 달은 수업 시작일부터 그 달 말일까지 남은 수업 횟수만큼 일할 계산하고, 다음 달부터 매월 1일 결제·갱신합니다.' : '아래 버튼으로 수강 신청을 바로 하실 수 있습니다. 담당 강사와 시간은 신청 후 확정해 드립니다. 매월 1일 결제·갱신이며, 첫 달은 남은 수업 횟수만큼 일할 계산합니다.') + '</p>' +
-    '<div style="margin:0 0 14px"><a href="' + applyUrl + '" style="' + BTN_ + '">수강 신청하기 →</a></div>' +
+    '<p'+S_F01_+'16px 0 6px;'+S_F17_+'">' + (cWhen ? '테스트 때 선생님과 정하신 일정으로 바로 수강 신청과 입금 안내를 확인하실 수 있습니다. 첫 달은 수업 시작일부터 그 달 말일까지 남은 수업 횟수만큼 일할 계산하고, 다음 달부터 매월 1일 결제·갱신합니다.' : '아래 버튼으로 수강 신청을 바로 하실 수 있습니다. 담당 강사와 시간은 신청 후 확정해 드립니다. 매월 1일 결제·갱신이며, 첫 달은 남은 수업 횟수만큼 일할 계산합니다.') + '</p>' +
+    S_F14_+'margin:0 0 14px"><a href="' + applyUrl + '" style="' + BTN_ + '">수강 신청하기 →</a></div>' +
     S_DIV_ + FB_ + '">' +
     '<b>입금 계좌</b>　' + esc_(BANK_INFO.bank + ' ' + BANK_INFO.account) +
-    '<br /><span style="color:#5b6b86;font-size:13px">예금주 ' + esc_(BANK_INFO.holder) + ' · ' + esc_(BANK_INFO.biz) + '</span>' +
+    '<br /><span'+S_F11_+'5b6b86;'+S_F08_+'3px">예금주 ' + esc_(BANK_INFO.holder) + ' · ' + esc_(BANK_INFO.biz) + '</span>' +
     '<br /><b>수강 신청</b>　<a href="' + applyUrl + '" style="' + LK_ + '">' + applyUrl + '</a>' +
     '<br /><b>카톡 채널</b>　<a href="' + KAKAO_CHAT_URL + '" style="' + LK_ + '">' + KAKAO_CHAT_URL + '</a></div>' +
     S_P_ + SM_ + '">' + PAY_NOTICE_EN + '</p>' +
     S_P_ + N48_ + '">' + REPORT_48H_KO + '</p>' +
-    '<p style="margin:6px 0 0;color:#7a859c;font-size:11.5px;line-height:1.5">' + REPORT_48H_EN + '</p>';
+    '<p'+S_F01_+'6px 0 0;'+S_F02_+'1.5px'+S_F09_+'5">' + REPORT_48H_EN + '</p>';
 
   var text = subject + '\n\n' + plainOf_(bodyHtml);
   var mailOpts = {
@@ -1697,9 +1765,9 @@ function levelTestConfirmMail_(lt, t, to) {
     var room = testRoom_(lt) || teacherRoom_(t && t.teacherId);
     var bodyHtml = S_P12B_ + esc_(name) + '</b> 님, 레벨테스트 시간이 확정되었습니다.</p>' +
       tbRows_(rows) +
-      (room ? '<p style="margin:14px 0 0"><b>수업방 링크</b> <a href="' + roomUrl_(room) + S_STY_ + roomUrl_(room) + '</a></p>' : '') +
+      (room ? '<p'+S_F01_+'14px 0 0"><b>수업방 링크</b> <a href="' + roomUrl_(room) + S_STY_ + roomUrl_(room) + '</a></p>' : '') +
       overlapHtml_(1) +
-      '<p style="margin:14px 0 0;' + N48S_ + '">' + REPORT_48H_KO + '</p>';
+      '<p'+S_F01_+'14px 0 0;' + N48S_ + '">' + REPORT_48H_KO + '</p>';
     var text = subject + '\n\n' + plainOf_(bodyHtml) + '\n\n' + SITE_URL;
     return sendNoticeMail_(to, subject, text, bodyHtml, '사이트 열기', TEACHER_NOTIFY_TO + ',' + NOTIFY_CC);
   } catch (err) {
@@ -1724,18 +1792,18 @@ function sendStudentWelcome_(p) {
     ['② 일정 변경은 24시간 전까지', '일정을 바꾸려면 수업 24시간 전까지 카카오톡 채널로 알려 주세요. 당일 취소는 불가(환불 없음)합니다.'],
     ['③ 내장 수업방만 사용', '수업은 샤온 사이트의 내장 수업방으로만 진행합니다. 외부 앱(개인 카톡·줌·구글미트 등)이나 강사 개인 연락처 교환·직거래는 금지입니다.'],
     ['④ 파닉스는 와우파닉스 종이책', '파닉스 단계는 『와우파닉스』 1~5권으로 수업합니다. 종이책 준비를 권장하며, 수업 화면·자료를 무단으로 저장·공유할 수 없습니다.'],
-    ['⑤ 레벨테스트 결과지 후 7일', '무료 레벨테스트 결과지를 받은 뒤 7일 이내에 등록해 주세요. 이후 재테스트는 유료(5,000원)입니다.']
+    ['⑤'+S_F19_+' 후 7일', '무료'+S_F19_+'를 받은 뒤 7일 이내에 등록해 주세요. 이후 재테스트는 유료(5,000원)입니다.']
   ];
   var bodyHtml = S_P12B_ + esc_(name) + '</b> 님, 샤온잉글리쉬 수업이 시작되었습니다. 샤온 멤버로서 아래를 꼭 지켜 주세요.</p>' +
     tb2_(rules) +
-    (teacher || first ? '<p style="margin:14px 0 0;color:#1c2740">' + (teacher ? '담당 강사 <b>' + esc_(teacher) + '</b>' : '') +
+    (teacher || first ? '<p'+S_F01_+'14px 0 0'+S_F18_+'">' + (teacher ? '담당 강사 <b>' + esc_(teacher) + '</b>' : '') +
       (first ? (teacher ? ' · ' : '') + '첫 수업 <b>' + esc_(first) + '</b> (KST)' : '') + '</p>' : '') +
-    '<div style="margin:16px 0 0;' + FW_ + ';color:#41506b">' +
-    '<b style="color:#0f2547">수업방 입장</b><br />' + SITE_URL + ' → <b>내 강의실</b> → 수업 시간에 ‘수업방 입장’을 누르면 사이트 안에서 바로 열립니다.<br />' +
-    (room ? '<b style="color:#0f2547">고정 수업방 링크</b> <a href="' + roomUrl_(room) + S_CS_ + roomUrl_(room) + '</a><br />' : '') +
-    '<b style="color:#0f2547">카카오톡 채널</b> <a href="' + KAKAO_CHAT_URL + S_CS_ + KAKAO_CHAT_URL + '</a></div>' +
+    S_F14_+'margin:16px 0 0;' + FW_ + ';'+S_F17_+'">' +
+    '<b'+S_F11_+'0f2547">수업방 입장</b><br />' + SITE_URL + ' → <b>내 강의실</b> → 수업 시간에 ‘수업방 입장’을 누르면 사이트 안에서 바로 열립니다.<br />' +
+    (room ? '<b'+S_F11_+'0f2547">고정 수업방 링크</b> <a href="' + roomUrl_(room) + S_CS_ + roomUrl_(room) + '</a><br />' : '') +
+    '<b'+S_F11_+'0f2547">카카오톡 채널</b> <a href="' + KAKAO_CHAT_URL + S_CS_ + KAKAO_CHAT_URL + '</a></div>' +
     overlapHtml_(1) +
-    '<p style="margin:12px 0 0;' + N48S_ + '">' + REPORT_48H_KO + '</p>';
+    '<p'+S_F01_+'12px 0 0;' + N48S_ + '">' + REPORT_48H_KO + '</p>';
   var text = subject + '\n\n' + plainOf_(bodyHtml);
   var mail = sendNoticeMail_(to, subject, text, bodyHtml, '내 강의실 열기', '');
   return { ok: !!mail.sent, mail: mail };
@@ -1777,6 +1845,13 @@ function submitLevelTest_(p) {
 
     var prefs = parsePrefs_(p.prefs);
     var minutes = Number(p.duration) || 30;
+    /* 이미 잡힌 레벨테스트 날짜·시간은 서버에서도 거절합니다(2026-12-28) — 화면 ltBusy 와 같은 규칙. */
+    var busy = ltBusyList_(), clash = null, nowStr = nw_();
+    for (var pi = 0; pi < prefs.length && !clash; pi++) clash = ltHit_(busy, ltWhen_(prefs[pi], nowStr));
+    if (clash) {
+      var cl = clash.date.slice(5).replace('-', '/') + ' ' + clash.time;
+      return { ok: false, error: 'slot_taken', slot: cl, message: '이미 다른 레벨테스트가 잡혀 있는 시간입니다. (' + cl + ' KST)' };
+    }
     var testId = seqId_(S_LT_, 'testId', 'LT', 'testId');
     /* 첫화면 Best Teacher 카드에서 신청했으면 그 선생님으로 접수합니다(자동 매칭보다 우선). */
     var requested = null;
@@ -2017,7 +2092,7 @@ function inquiryNotifyMail_(row) {
     ['제목', String(row.title || '')],
     ['번호', String(row.inquiryId || '') + ' · ' + String(row.createdAt || '') + ' (KST)']
   ];
-  var bodyHtml = '<p style="margin:0 0 12px">샤온잉글리쉬에 <b>새 1:1 문의</b>가 들어왔습니다.</p>' + tbRows_(rows) +
+  var bodyHtml = '<p'+S_F01_+S_F15_+'1:1 문의</b>가 들어왔습니다.</p>' + tbRows_(rows) +
     S_DIV_ + S1_ + '">' +
     String(row.body || '').split('\n').join('<br />') + '</div>' +
     S_P_ + S4_ + '">글쓴이는 비밀번호(강사는 로그인)로 답변을 확인합니다.</p>';
@@ -2057,8 +2132,8 @@ function teacherAgree_(p) {
 /* 규정 표(①~⑤) HTML — 학생 필독 안내와 강사 첫 수업 메일이 함께 씁니다. */
 function tb2_(rows) {
   return TB_ + rows.map(function (r) {
-    return '<tr><th style="text-align:left;padding:8px 10px 8px 0;color:#0f2547;font-weight:800;white-space:nowrap;vertical-align:top;border-bottom:1px solid #eef2f8">' +
-      esc_(r[0]) + '</th><td style="padding:8px 0;color:#41506b;border-bottom:1px solid #eef2f8;line-height:1.65">' + esc_(r[1]) + '</td></tr>';
+    return '<tr><th style="text-align:left;padding:8px 10px 8px 0;color:#0f2547'+S_F05_+'800;white-space:nowrap;vertical-align:top;'+S_F06_+'">' +
+      esc_(r[0]) + '</th><td style="padding:8px 0;'+S_F17_+';'+S_F06_+S_F09_+'65">' + esc_(r[1]) + '</td></tr>';
   }).join('') + '</table>';
 }
 
@@ -2088,11 +2163,11 @@ function teacherClassMail_(b, t) {
     ];
     var room = teacherRoom_(t && t.teacherId);
     if (room) rows.push(['Classroom (fixed link)', roomUrl_(room)]);
-    var bodyHtml = '<p style="margin:0 0 12px">Hello <b>' + esc_(name) + '</b>,</p>' +
+    var bodyHtml = '<p'+S_F01_+'0 0 12px">Hello <b>' + esc_(name) + '</b>,</p>' +
       S_P_ + S3_ + '">Congratulations — your <b>first regular class is booked</b>. Please read the rules and sign the class agreement before class.</p>' +
       tbRows_(rows) + overlapHtml_(0) +
-      '<div style="margin:14px 0 0;padding:12px 14px;border-radius:10px;background:#e9fbf2;border:1px solid #17a673;color:#0b3d2e;line-height:1.65"><b>📚 Before the first class — upload the class textbook for this student.</b><br />Open Teacher Portal → <b>📁 Teaching materials → 📤 Material for students</b>, upload the class textbook for ' + esc_(String(b.studentName || 'your student')) + ' before the first class and keep <b>[✉️ Email this material to the student]</b> ticked, so the student can download and print it in <b>My Classroom → 📎 Materials</b>. Our own books (Wow! Phonics · Annyeong, Hangeul!) are assigned with [📚 Assign] as view-only on screen.</div>' +
-      '<div style="margin:14px 0 0">' + tb2_(CLASS_RULES_EN_) + '</div>';
+      S_F14_+'margin:14px 0 0;padding:12px 14px;border-radius:10px;'+S_F10_+'e9fbf2'+S_F21_+'17a673;color:#0b3d2e'+S_F09_+'65"><b>📚 Before the first class — upload the class textbook for this student.</b><br />Open Teacher Portal → <b>📁 Teaching materials → 📤 Material for students</b>, upload the class textbook for ' + esc_(String(b.studentName || 'your student')) + ' before the first class and keep <b>[✉️ Email this material to the student]</b> ticked, so the student can download and print it in <b>My Classroom → 📎 Materials</b>. Our own books ('+S_F07_+'· '+S_F12_+') are assigned with [📚 Assign] as view-only on screen.</div>' +
+      S_F14_+'margin:14px 0 0">' + tb2_(CLASS_RULES_EN_) + '</div>';
     var text = subject + '\n\n' + plainOf_(bodyHtml) + '\n\nTeacher Portal: ' + SITE_URL + '#/teacher';
     return send1_(to, subject, text, {
       htmlBody: mailShell_(subject, bodyHtml, 'Open Class Agreement', SITE_URL + '#/teacher'),
@@ -2211,7 +2286,7 @@ function teacherLogin_(p) {
       teacher: tv_(t),
       bookings: [],
       levelTests: [],
-      message: '원장님 승인 대기 중입니다. 승인되면 홈페이지·시간표에 노출되고 수업용 교재와 파닉스 수업가이드가 열립니다.'
+      message: '원장님 승인 대기 중입니다. 승인되면 홈페이지·시간표에 노출되고'+S_F04_
     };
   }
   return {
@@ -2451,7 +2526,7 @@ function sendMaterialMail_(p, row, book) {
   var student = String(p.studentName || '').slice(0, 40);
   var material = row.name;
   var what = book ? (ko ? '수업 교재' : 'Class textbook') : (ko ? '학습자료' : 'Learning material');
-  var note = row.note ? ('<p style="margin:8px 0 0;color:#41506b;font-size:14px">' + esc_(row.note) + '</p>') : '';
+  var note = row.note ? ('<p'+S_F01_+'8px 0 0;'+S_F17_+';'+S_F08_+'4px">' + esc_(row.note) + '</p>') : '';
   /* 파닉스 교재 배정·자료 안내에는 종이책 구매 링크를 함께 보냅니다. */
   var wantCoupang = !!(p.includeCoupang || (book && book.series === 'phonics'));
   var subject = ko
@@ -2461,7 +2536,7 @@ function sendMaterialMail_(p, row, book) {
     S_P10_ + (ko ? '샤온잉글리쉬에 ' + what + ' ' : 'Your ' + what.toLowerCase() + ' ') + '<b>' + esc_(material) + '</b>' +
     (ko ? '이(가) 올라왔습니다.' : ' is ready.') + '</p>' + note +
     S_P10_ + (ko ? '아래 버튼으로 <b>내 수업 → 학습자료</b>에서 펼쳐 보세요.' : 'Open <b>My Classroom → Materials</b> to read it.') + '</p>' +
-    '<p style="margin:0;color:#7a859c;font-size:12.5px">' + (ko ? '· 다운로드·인쇄는 막혀 있습니다(화면 열람만).' : '· Reading on screen only — download and print are off.') + ' · ' + BRAND.email + '</p>';
+    '<p'+S_F01_+'0;'+S_F02_+'2.5px">' + (ko ? '· 다운로드·인쇄는 막혀 있습니다(화면 열람만).' : '· Reading on screen only — download and print are off.') + ' · ' + BRAND.email + '</p>';
   if (wantCoupang && body.indexOf('coupang.com/vp/products/') < 0) body += coupangBlock_(ko);
   try {
     GmailApp.sendEmail(to, subject, subject + '\n' + SITE_URL, {
@@ -2479,31 +2554,31 @@ function sendMaterialMail_(p, row, book) {
 function coupangBlock_(ko) {
   if (!PHONICS_COUPANG.all) return '';
   var rows = [];
-  if (PHONICS_COUPANG.all) rows.push([ko ? '와우파닉스 1~5권 (권 선택)' : 'Wow! Phonics 1–5 (choose a level)', PHONICS_COUPANG.all]);
-  if (PHONICS_COUPANG.set) rows.push([ko ? '와우파닉스 1~4권 전권 세트' : 'Wow! Phonics 1–4 full set', PHONICS_COUPANG.set]);
-  if (PHONICS_COUPANG.v5) rows.push([ko ? '와우파닉스 5권 속성 파닉스' : 'Wow! Phonics 5 · Speed Phonics', PHONICS_COUPANG.v5]);
+  if (PHONICS_COUPANG.all) rows.push([ko ? '와우파닉스 1~5권 (권 선택)' : S_F07_+'1–5 (choose a level)', PHONICS_COUPANG.all]);
+  if (PHONICS_COUPANG.set) rows.push([ko ? '와우파닉스 1~4권 전권 세트' : S_F07_+'1–4 full set', PHONICS_COUPANG.set]);
+  if (PHONICS_COUPANG.v5) rows.push([ko ? '와우파닉스 5권 속성 파닉스' : S_F07_+'5 · Speed Phonics', PHONICS_COUPANG.v5]);
   var lis = rows.map(function (r) {
-    return '<li style="margin:5px 0"><a href="' + r[1] + S_STY_ + esc_(r[0]) + '</a>' +
-      '<br /><span style="color:#7a859c;font-size:12px">' + r[1] + '</span></li>';
+    return '<li'+S_F01_+'5px 0"><a href="' + r[1] + S_STY_ + esc_(r[0]) + '</a>' +
+      '<br /><span'+S_F11_+'7a859c;'+S_F08_+'2px">' + r[1] + '</span></li>';
   }).join('');
-  return '<div style="margin:16px 0 0;background:#fff8e8;border:1px solid #f0dfb6;border-radius:12px;padding:14px 16px">' +
-    '<div style="font-size:12px;font-weight:800;color:#8a6410;letter-spacing:.08em;margin-bottom:6px">' + (ko ? '교재 구매 · 쿠팡' : 'BUY THE BOOKS · COUPANG') + '</div>' +
+  return S_F14_+'margin:16px 0 0;'+S_F10_+'fff8e8'+S_F21_+'f0dfb6'+S_F03_+'4px 16px">' +
+    S_F14_+S_F08_+'2px'+S_F05_+'800;color:#8a6410'+S_F20_+'6px">' + (ko ? '교재 구매 · 쿠팡' : 'BUY THE BOOKS · COUPANG') + '</div>' +
     '<ul style="' + S8_ + '">' + lis + '</ul>' +
-    '<p style="margin:8px 0 0;color:#7a859c;font-size:12px">' + (ko ? '쿠팡에서 ‘와우파닉스’로 검색하셔도 됩니다.' : 'You can also search “와우파닉스” in Coupang.') + '</p></div>';
+    '<p'+S_F01_+'8px 0 0;'+S_F02_+'2px">' + (ko ? '쿠팡에서 ‘와우파닉스’로 검색하셔도 됩니다.' : 'You can also search “와우파닉스” in Coupang.') + '</p></div>';
 }
 
 /* 공통 메일 틀 — 네이비·골드
    href 를 주면 단추가 그 주소로 갑니다(새 강사 알림은 관리자 강사 리스트 직행 링크). */
 function mailShell_(title, bodyHtml, btnText, href) {
   var link = String(href || SITE_URL);
-  return '<div style="margin:0;padding:0;background:#eef2f9">' +
-    '<div style="max-width:560px;margin:0 auto;padding:28px 18px;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif">' +
-    '<div style="background:#0f2547;border-radius:16px 16px 0 0;padding:22px 24px;color:#fff">' +
-    '<div style="font-size:12px;letter-spacing:.18em;color:#d9b566;font-weight:700">SHAON ENGLISH</div>' +
-    '<div style="font-size:19px;font-weight:800;margin-top:6px">' + esc_(title) + S_DD_ +
-    '<div style="background:#fff;padding:24px;border-radius:0 0 16px 16px;color:#1c2740;font-size:15px;line-height:1.7">' + bodyHtml +
-    (btnText ? '<div style="margin:22px 0 4px"><a href="' + link + '" style="' + BTN_ + '">' + esc_(btnText) + ' →</a></div>' : '') +
-    '<div style="margin-top:18px;padding-top:14px;border-top:1px solid #e6ebf3;color:#7a859c;font-size:12px">' + BRAND.ko + ' · ' + BRAND.en + ' · ' + BRAND.email + '</div>' +
+  return S_F14_+'margin:0;padding:0;'+S_F10_+'eef2f9">' +
+    S_F14_+'max-width:560px;margin:0 auto;padding:28px 18px;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif">' +
+    S_F14_+S_F10_+'0f2547;border-radius:16px 16px 0 0;padding:22px 24px;color:#fff">' +
+    S_F14_+S_F08_+'2px;letter-spacing:.18em;color:#d9b566'+S_F05_+'700">SHAON ENGLISH</div>' +
+    S_F14_+S_F08_+'9px'+S_F05_+'800;margin-top:6px">' + esc_(title) + S_DD_ +
+    S_F14_+S_F10_+'fff;padding:24px;border-radius:0 0 16px 16px'+S_F18_+';'+S_F08_+'5px'+S_F09_+'7">' + bodyHtml +
+    (btnText ? S_F14_+'margin:22px 0 4px"><a href="' + link + '" style="' + BTN_ + '">' + esc_(btnText) + ' →</a></div>' : '') +
+    S_F14_+'margin-top:18px;padding-top:14px;border-top:1px solid #e6ebf3;'+S_F02_+'2px">' + BRAND.ko + ' · ' + BRAND.en + ' · ' + BRAND.email + '</div>' +
     '</div></div></div>';
 }
 
@@ -2542,17 +2617,17 @@ var BOOK_CHUNK = 3600000;   /* 3의 배수 — 조각을 이어 붙여도 base64
                                  내려보내므로 조각을 키우면 교재가 훨씬 빨리 열립니다.) */
 
 var BOOK_CATALOG = [
-  { id: 'tb-wp1', series: 'phonics', vol: 1, title: '와우파닉스 1권 · 알파벳 음가', titleEn: 'Wow! Phonics 1 · Alphabet sounds', fileName: '와우파닉스-1권.pdf', pages: 84 },
-  { id: 'tb-wp2', series: 'phonics', vol: 2, title: '와우파닉스 2권 · 단모음', titleEn: 'Wow! Phonics 2 · Short vowels', fileName: '와우파닉스-2권.pdf', pages: 84 },
-  { id: 'tb-wp3', series: 'phonics', vol: 3, title: '와우파닉스 3권 · 장모음', titleEn: 'Wow! Phonics 3 · Long vowels', fileName: '와우파닉스-3권.pdf', pages: 80 },
-  { id: 'tb-wp4', series: 'phonics', vol: 4, title: '와우파닉스 4권 · 이중자음', titleEn: 'Wow! Phonics 4 · Consonant blends', fileName: '와우파닉스-4권.pdf', pages: 88 },
-  { id: 'tb-wp5', series: 'phonics', vol: 5, title: '와우파닉스 5권 · 속성 파닉스', titleEn: 'Wow! Phonics 5 · Speed phonics', fileName: '와우파닉스-5권.pdf', pages: 108 },
-  { id: 'tb-ah1', series: 'hangeul', vol: 1, title: '안녕, 한글! 초급 1', titleEn: 'Annyeong, Hangeul! Beginner 1', fileName: '안녕한글-초급1.pdf', pages: 36 },
-  { id: 'tb-ah2', series: 'hangeul', vol: 2, title: '안녕, 한글! 초급 2', titleEn: 'Annyeong, Hangeul! Beginner 2', fileName: '안녕한글-초급2.pdf', pages: 40 },
-  { id: 'tb-ah3', series: 'hangeul', vol: 3, title: '안녕, 한글! 중급 1', titleEn: 'Annyeong, Hangeul! Intermediate 1', fileName: '안녕한글-중급1.pdf', pages: 24 },
-  { id: 'tb-ah4', series: 'hangeul', vol: 4, title: '안녕, 한글! 중급 2', titleEn: 'Annyeong, Hangeul! Intermediate 2', fileName: '안녕한글-중급2.pdf', pages: 24 },
-  { id: 'tb-ah5', series: 'hangeul', vol: 5, title: '안녕, 한글! 고급 1', titleEn: 'Annyeong, Hangeul! Advanced 1', fileName: '안녕한글-고급1.pdf', pages: 24 },
-  { id: 'tb-ah6', series: 'hangeul', vol: 6, title: '안녕, 한글! 고급 2', titleEn: 'Annyeong, Hangeul! Advanced 2', fileName: '안녕한글-고급2.pdf', pages: 28 }
+  { id: 'tb-wp1', series: 'phonics', vol: 1, title: '와우파닉스 1권 · 알파벳 음가', titleEn: S_F07_+'1 · Alphabet sounds', fileName: '와우파닉스-1권.pdf', pages: 84 },
+  { id: 'tb-wp2', series: 'phonics', vol: 2, title: '와우파닉스 2권 · 단모음', titleEn: S_F07_+'2 · Short vowels', fileName: '와우파닉스-2권.pdf', pages: 84 },
+  { id: 'tb-wp3', series: 'phonics', vol: 3, title: '와우파닉스 3권 · 장모음', titleEn: S_F07_+'3 · Long vowels', fileName: '와우파닉스-3권.pdf', pages: 80 },
+  { id: 'tb-wp4', series: 'phonics', vol: 4, title: '와우파닉스 4권 · 이중자음', titleEn: S_F07_+'4 · Consonant blends', fileName: '와우파닉스-4권.pdf', pages: 88 },
+  { id: 'tb-wp5', series: 'phonics', vol: 5, title: '와우파닉스 5권 · 속성 파닉스', titleEn: S_F07_+'5 · Speed phonics', fileName: '와우파닉스-5권.pdf', pages: 108 },
+  { id: 'tb-ah1', series: 'hangeul', vol: 1, title: '안녕, 한글! 초급 1', titleEn: S_F12_+' Beginner 1', fileName: '안녕한글-초급1.pdf', pages: 36 },
+  { id: 'tb-ah2', series: 'hangeul', vol: 2, title: '안녕, 한글! 초급 2', titleEn: S_F12_+' Beginner 2', fileName: '안녕한글-초급2.pdf', pages: 40 },
+  { id: 'tb-ah3', series: 'hangeul', vol: 3, title: '안녕, 한글! 중급 1', titleEn: S_F12_+' Intermediate 1', fileName: '안녕한글-중급1.pdf', pages: 24 },
+  { id: 'tb-ah4', series: 'hangeul', vol: 4, title: '안녕, 한글! 중급 2', titleEn: S_F12_+' Intermediate 2', fileName: '안녕한글-중급2.pdf', pages: 24 },
+  { id: 'tb-ah5', series: 'hangeul', vol: 5, title: '안녕, 한글! 고급 1', titleEn: S_F12_+' Advanced 1', fileName: '안녕한글-고급1.pdf', pages: 24 },
+  { id: 'tb-ah6', series: 'hangeul', vol: 6, title: '안녕, 한글! 고급 2', titleEn: S_F12_+' Advanced 2', fileName: '안녕한글-고급2.pdf', pages: 28 }
 ];
 
 function bookById_(id) {
@@ -2589,7 +2664,7 @@ function bookCatalog_(p) {
   if (!t) {
     var raw = tLogin_(p);
     if (raw && !tr_(raw.approved)) {
-      return NFM_('pending', '원장님 승인 후 수업용 교재와 파닉스 수업가이드가 열립니다.');
+      return NFM_('pending', '원장님 승인 후'+S_F04_);
     }
     return NF_(S_TLG_);
   }
@@ -2629,7 +2704,7 @@ function getBookPdf_(p) {
   if (!allowed) {
     var rawT = tLogin_(p);
     if (rawT && !tr_(rawT.approved)) {
-      return NFM_('pending', '원장님 승인 후 수업용 교재와 파닉스 수업가이드가 열립니다.');
+      return NFM_('pending', '원장님 승인 후'+S_F04_);
     }
     return NFM_('auth', '교재 열람 권한이 없습니다. 강사 로그인 또는 배정된 수강생으로 다시 들어와 주세요.');
   }
@@ -2682,7 +2757,7 @@ function sendLessonReview_(p) {
   var teacherName = String((t.name || p.teacherName || '')).slice(0, 40);
 
   var exprHtml = exprs.filter(function (x) { return x && x.en; }).map(function (x) {
-    return '<li style="margin:4px 0"><b>' + esc_(x.en) + '</b>' + (x.ko ? ' — ' + esc_(x.ko) : '') + '</li>';
+    return '<li'+S_F01_+'4px 0"><b>' + esc_(x.en) + '</b>' + (x.ko ? ' — ' + esc_(x.ko) : '') + '</li>';
   }).join('');
   var starsText = stars ? ('★'.repeat(stars) + '☆'.repeat(5 - stars)) : '';
   var subject = ko
@@ -2691,12 +2766,12 @@ function sendLessonReview_(p) {
 
   var T2 = ko ? { a: '오늘 수업은 이랬어요', b: '오늘의 표현', c: '다음 수업 안내', d: '다음 시간에 봬요. 오늘도 수고하셨어요!', e: ' 수업 · 담당 ' }
     : { a: 'TODAY\u2019S CLASS', b: 'EXPRESSIONS', c: 'NEXT LESSON', d: 'See you in the next class — well done today!', e: ' class · ' };
-  var html = '<p style="margin:0 0 4px;color:#7a859c;font-size:12.5px">' + esc_(dateText) + T2.e + esc_(teacherName) + '</p>' +
-    (starsText ? '<p style="margin:6px 0 14px;color:#d9a021;font-size:17px;letter-spacing:2px">' + starsText + '</p>' : '') +
-    S_DIV_ + FB2_ + '"><div style="' + H2_ + '">' + T2.a + '</div><div style="color:#1c2740">' + esc_(summary).split('\n').join('<br />') + S_DD_ +
-    (exprHtml ? '<div style="margin:0 0 14px"><div style="' + H2_ + '">' + T2.b + '</div><ul style="' + S8_ + '">' + exprHtml + '</ul></div>' : '') +
-    (next ? S_DIV_ + YB_ + '"><div style="' + H2G_ + '">' + T2.c + '</div><div>' + esc_(next).split('\n').join('<br />') + S_DD_ : '') +
-    '<p style="margin:14px 0 0;color:#41506b">' + T2.d + '</p>';
+  var html = '<p'+S_F01_+'0 0 4px;'+S_F02_+'2.5px">' + esc_(dateText) + T2.e + esc_(teacherName) + '</p>' +
+    (starsText ? '<p'+S_F01_+'6px 0 14px;color:#d9a021;'+S_F08_+'7px;letter-spacing:2px">' + starsText + '</p>' : '') +
+    S_DIV_ + FB2_ + '">'+S_F14_ + H2_ + '">' + T2.a + '</div>'+S_F14_+'color:#1c2740">' + esc_(summary).split('\n').join('<br />') + S_DD_ +
+    (exprHtml ? S_F14_+'margin:0 0 14px">'+S_F14_ + H2_ + '">' + T2.b + '</div><ul style="' + S8_ + '">' + exprHtml + '</ul></div>' : '') +
+    (next ? S_DIV_ + YB_ + '">'+S_F14_ + H2G_ + '">' + T2.c + '</div><div>' + esc_(next).split('\n').join('<br />') + S_DD_ : '') +
+    '<p'+S_F01_+'14px 0 0;'+S_F17_+'">' + T2.d + '</p>';
   if (p.includeCoupang && html.indexOf('coupang.com/vp/products/') < 0) html += coupangBlock_(ko);
   try {
     GmailApp.sendEmail(to, subject, subject + '\n' + SITE_URL, {
@@ -3208,7 +3283,7 @@ function setup() {
     ['만든 날', nw_()],
     [S_TC_, '강사 명부 — 승인(approved=TRUE)만 홈페이지에 노출'],
     [S_BK_, '수강 신청·매칭 (matched 자동 / confirmed 확정 / waiting 대기 / cancelled 취소)'],
-    [S_LT_, '무료 레벨테스트 신청·매칭'],
+    [S_LT_, S_F22_+'·매칭'],
     [S_INQ_, '1:1 문의 — status wait(답변 대기) / done(답변 완료), reply에 답변'],
     ['매칭 규칙', '승인 + 대기ON + 유형·분야 일치 + 희망 시간 중 가능 + 그 시간 미배정 → 배정 건수가 적은 강사'],
     ['비밀값', 'ADMIN_PIN·INVITE_CODE 는 코드·시트에 두지 않고 Apps Script > 프로젝트 설정 > 스크립트 속성에만 저장합니다.'],

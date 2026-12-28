@@ -1034,10 +1034,14 @@
       /* 서버에 아직 없는(권한 승인 전 등록한) 이 브라우저의 강사도 함께 보여 줍니다. */
       const local = localBestTeachers().filter(l => !server.some(s => s.id === l.id || (s.name.ko && s.name.ko === l.name.ko)));
       const merged = server.concat(local);
-      if (JSON.stringify(merged) !== JSON.stringify(bestTeachers || [])) {
+      /* 레벨테스트 시간 중복 방지(2026-12-28) — 서버가 내려준 활성 레벨테스트 날짜·시간(일회성). */
+      const oldLt = JSON.stringify(ltBusyDates);
+      if (Array.isArray(res.ltBusy)) ltBusyDates = res.ltBusy;
+      const ltChanged = JSON.stringify(ltBusyDates) !== oldLt;
+      if (JSON.stringify(merged) !== JSON.stringify(bestTeachers || []) || ltChanged) {
         bestTeachers = merged;
         if (currentRoute() === 'home') renderBestTeachers();
-        /* 레벨테스트 신청서가 열려 있으면 강사 이름이 채워진 것으로 다시 그립니다. */
+        /* 레벨테스트 신청서가 열려 있으면 강사 이름·레벨테스트 예약 시간을 채워 다시 그립니다. */
         if (typeof ltRepaint === 'function') ltRepaint();
       }
     }).catch(() => { bestLoading = false; bestTeachersAt = Date.now(); });
@@ -1055,6 +1059,7 @@
   let standbyPoolBusy = false;
   let standbyPoolFailed = false;   // 서버에 닿지 못해 명부를 모르는 상태(차단하지 않음)
   let ltRepaint = null;        // 열려 있는 레벨테스트 신청서를 다시 그리는 함수
+  let ltBusyDates = [];        // 활성 레벨테스트가 잡고 있는 날짜·시간 [{date:'YYYY-MM-DD', time:'HH:MM'}] — 레벨테스트 신청 화면에서만 사용
 
   /* TRUE·'TRUE'·'ON'·1 처럼 여러 모양으로 저장된 값을 참으로 봅니다. */
   function isTrueFlag(v) {
@@ -1119,6 +1124,7 @@
         standbyPoolTries = 0;
         standbyPoolFailed = false;
         standbyPool = res.pool.filter(t => t && isTrueFlag(t.approved) && isTrueFlag(t.standby));
+        if (Array.isArray(res.ltBusy)) ltBusyDates = res.ltBusy;
       } else if (standbyPool === null) {
         standbyPool = [];   // 못 불러왔으면 예전처럼 자유 시간 선택으로
         standbyPoolFailed = true;
@@ -10901,8 +10907,8 @@
     if (!fixedTarget && ltTypes.length && !ltTypes.some(t => t.id === curType)) curType = ltTypes[0].id;
     let curSubject = focusId;
     let chosenId = fixedTarget ? String(fixedTarget.id || '') : String(preset.chosenTeacherId || '');
-    /* 신청서를 열 때마다 대기 강사 명부를 최신으로(30초에 한 번) — 방금 대기 ON 한 강사도 바로 보이게 */
-    if (liveOn() && !standbyPoolBusy) refreshStandbyPool(standbyPool === null);
+    /* 신청서를 열 때마다 대기 강사 명부를 최신으로 — 방금 대기 ON 한 강사·방금 취소된 레벨테스트 시간도 바로 반영 */
+    if (liveOn() && !standbyPoolBusy) refreshStandbyPool(true);
     /* 분야·유형이 맞지 않는 강사가 preset 으로 남아 있으면 자동 배정으로 돌립니다.
        (예: 한국어 상담 중 클라라를 골랐다가 영어 분야로 바꾸면 클라라 선택은 지움) */
     if (!fixedTarget && chosenId && !ltCandidates(curType, curSubject).some(t => t.id === chosenId)) chosenId = '';
@@ -10911,6 +10917,10 @@
     function limitedTime(t) { return !!(t && t.availability && Object.keys(t.availability).length > 0); }
     const busyAtOf = (t, wd, time) => ((t && Array.isArray(t.busy)) ? t.busy : [])
       .some(b => Number(b.weekday) === Number(wd) && spansOverlap(time, LT_MINUTES, b.time, b.minutes || 30));
+    /* 이미 잡힌 레벨테스트(활성) 날짜·시간 — 일회성이라 해당 날짜에만 30분 단위로 막습니다.
+       정규 수업(Bookings)의 요일 반복 busy 와 섞지 않고, 이 레벨테스트 신청 화면에서만 씁니다. */
+    const ltBusyAt = (dateStr, time) => (Array.isArray(ltBusyDates) ? ltBusyDates : [])
+      .some(b => String(b.date) === String(dateStr) && spansOverlap(time, LT_MINUTES, b.time, b.minutes || 30));
     /* 그 강사가 그 요일·시간에 30분 레벨테스트를 받을 수 있는지(가능 시간 + 예약 안 됨) */
     function slotOpen(t, wd, time) {
       if (!limitedTime(t)) return false;
@@ -10946,14 +10956,18 @@
       return Object.keys(set).sort();
     }
     function slotsForDate(dateStr) {
-      if (freeSelection()) return timeSlots();
-      const wd = parseDate(dateStr).getDay();
-      const cands = candidates();
-      /* 그 시간에 한 명이라도 가능한 강사가 있으면 선택지로 보여 줍니다(합집합). */
-      return slotUniverse(cands).filter(time => cands.some(t => slotOpen(t, wd, time)));
+      let list;
+      if (freeSelection()) list = timeSlots();
+      else {
+        const wd = parseDate(dateStr).getDay();
+        const cands = candidates();
+        /* 그 시간에 한 명이라도 가능한 강사가 있으면 선택지로 보여 줍니다(합집합). */
+        list = slotUniverse(cands).filter(time => cands.some(t => slotOpen(t, wd, time)));
+      }
+      return list.filter(time => !ltBusyAt(dateStr, time));
     }
     function dateUsable(dateStr) {
-      if (freeSelection()) return parseDate(dateStr).getDay() !== 0;
+      if (freeSelection()) return parseDate(dateStr).getDay() !== 0 && slotsForDate(dateStr).length > 0;
       return slotsForDate(dateStr).length > 0;
     }
     function dateList() {
@@ -11490,12 +11504,17 @@
               : (stK === 'matched' ? L('선생님 배정 · 시간 확정 전', 'Teacher assigned · time not confirmed yet')
                 : L('선생님 배정 대기', 'Waiting for a teacher'));
             const isAct = res.error === 'active_leveltest';
+            const isSlot = res.error === 'slot_taken';
             const title = isAct ? L('이미 진행 중인 무료 레벨테스트가 있습니다', 'You already have a free level test in progress')
-              : L('신청을 접수하지 못했습니다', 'We could not take your request');
+              : (isSlot ? L('이미 예약된 시간입니다', 'That time is already booked')
+                : L('신청을 접수하지 못했습니다', 'We could not take your request'));
             const detail = isAct
               ? L(`${tn ? `<b>${esc(tn)}</b> 선생님과 ` : ''}진행 중인 신청이 있습니다.<br /><b>${esc(t.testId || '')}</b> · ${esc(stTxt)}<br />${tn ? `시간을 바꾸거나 다른 선생님으로 바꾸려면 ` : '다른 선생님으로 바꾸려면 '}샤온잉글리쉬 카카오톡 채널로 문의해 주세요.`,
                 `${tn ? `Your active request is with <b>${esc(tn)}</b>.` : 'Your request is already with us.'}<br /><b>${esc(t.testId || '')}</b> · ${esc(stTxt)}<br />To change your time within that teacher’s available schedule or switch teachers, message the ShaOn English KakaoTalk channel.`)
-              : esc(res.message || L('잠시 후 다시 시도해 주세요.', 'Please try again in a moment.'));
+              : (isSlot
+                ? L(`선택하신 <b>${esc(res.slot || '')}</b> 시간은 이미 다른 레벨테스트가 잡혀 있어 신청할 수 없습니다. 다른 시간을 골라 신청해 주세요.`,
+                  `The time <b>${esc(res.slot || '')}</b> (KST) is already taken by another level test. Please choose another time.`)
+                : esc(res.message || L('잠시 후 다시 시도해 주세요.', 'Please try again in a moment.')));
             root.innerHTML = `<div class="modal-back mid"><div class="modal centered">
               <div class="done-ico" style="margin:0 auto 18px;background:#fff5e0;color:#b7791f">!</div>
               <h2 style="text-align:center;padding:0">${title}</h2>
