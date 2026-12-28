@@ -2581,6 +2581,30 @@ button.bt-more:hover{text-decoration:underline}
 .lt-trust-steps li+li::before{content:"→";margin-right:6px;color:var(--brand);font-weight:900}
 .lt-trust-for{margin:7px 0 0;font-size:12px;font-weight:700;color:var(--ink2)}
 .lt-trust-for b{display:inline-block;margin-right:4px;padding:1px 7px;border-radius:999px;background:var(--mint-soft);color:#0a8d78;font-size:11px;font-weight:900}
+/* 히어로 상단 오른쪽 — 강사 소개 바로가기 (배지와 같은 줄, 2026-12-28) */
+.hero-toprow{display:flex;align-items:center;justify-content:flex-start;gap:10px;margin:0}
+.hero-toprow .eyebrow{flex:0 1 auto;min-width:0}
+.hero-teacher-btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:0 0 auto;white-space:nowrap;
+  padding:8px 14px;border-radius:999px;background:var(--navy);color:#fff;
+  font-size:13px;font-weight:900;letter-spacing:-.02em;line-height:1.2;
+  box-shadow:0 10px 20px -12px rgba(13,23,48,.9),inset 0 0 0 1.5px rgba(255,200,87,.75);
+  transition:transform .16s ease,background .16s ease,box-shadow .16s ease;
+}
+.hero-teacher-btn:hover{background:#1b2c52;transform:translateY(-1px);box-shadow:0 14px 24px -12px rgba(13,23,48,.95),inset 0 0 0 1.5px rgba(255,200,87,1)}
+.hero-teacher-btn:active{transform:translateY(0)}
+@media (max-width:720px){
+  .hero-toprow{justify-content:space-between;gap:6px}
+  .hero-toprow .eyebrow{font-size:12.5px;padding:6px 11px;gap:6px}
+  .hero-teacher-btn{font-size:12.5px;padding:7px 11px}
+  /* 영문 배지는 문구가 길어 모바일에서 한 줄을 다 씁니다 — 버튼만 오른쪽 아래 줄로 내립니다 */
+  html[lang="en"] .hero-toprow{flex-wrap:wrap}
+  html[lang="en"] .hero-teacher-btn{margin-left:auto}
+}
+@media (max-width:350px){
+  .hero-toprow{flex-wrap:wrap}
+  .hero-teacher-btn{margin-left:auto}
+}
 @media (max-width:720px){
   .ko-en-badge{display:none}
   .hero{padding-top:28px}

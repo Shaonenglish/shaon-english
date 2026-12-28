@@ -2330,9 +2330,15 @@
   function goScroll(target) {
     if (!target) return;
     if (target.startsWith('#/')) { location.hash = target; return; }
+    let tries = 0;
     const doScroll = () => {
       const el = $(target);
-      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (el && !el.hidden) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+      /* 첫화면 강사 소개(#best-teacher)는 명부를 불러온 뒤에 열립니다 — 도착할 때까지 잠깐 기다렸다가 내려갑니다. */
+      if (target === '#best-teacher' && tries++ < 24) {
+        refreshBestTeachers(tries === 1);
+        setTimeout(doScroll, 350);
+      }
     };
     if (currentRoute() !== 'home') {
       location.hash = '#/home';
