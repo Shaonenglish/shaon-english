@@ -54,7 +54,7 @@ var LEGACY_LT_ROOM_ = {
 /* 무료 Jitsi 방에는 대기실이 없습니다 — 앞 수업과 겹치지 않게 정시 입장 안내. */
 var OVL_KO_ = '앞 수업이 진행 중일 수 있으니 정시(또는 1~2분 전)에 입장해 주세요.';
 var OVL_EN_ = 'Another class may be in session right before yours — please join right on time (or 1–2 minutes early).';
-var VERSION = '2026-12-28-live-46';
+var VERSION = '2026-12-29-live-47';
 /* 수강료 표 — config.js 의 teacherTypes.rate · termOptions · rules.monthlyWeeks 와 같은 값입니다.
    서버에서도 같은 금액을 계산합니다(클라이언트가 보낸 금액을 그대로 믿지 않음).
    config.js 의 단가·기간 할인을 고치면 이 표도 함께 고쳐 주세요. */
@@ -391,11 +391,16 @@ function append_(name, obj) {
     var v = obj[h];
     return (v === undefined || v === null) ? '' : v;
   });
-  /* PIN 칸은 텍스트 서식으로 먼저 잡아 둡니다 — appendRow 는 사용자가 입력한 것처럼
-     해석해서 '0225' 를 숫자 225 로 바꿔 저장하기 때문입니다. */
-  if (obj && obj.pin !== undefined) textCell_(sh, 'pin', sh.getLastRow() + 1);
-  if (obj && obj.payoutAccount !== undefined) textCell_(sh, S_PA_, sh.getLastRow() + 1);
-  sh.appendRow(row);
+  /* appendRow 는 값을 사용자가 입력한 것처럼 해석해 '0023'·'0225' 같은 앞자리 0 PIN 을
+     숫자로 바꿔 저장하고, 그 행의 셀 서식도 지웁니다(서식을 미리 잡아 둬도 소용없음).
+     그래서 다음 빈 행에 setValues 로 해석 없이(문자열 그대로) 쓰고, PIN 칸은 쓴 뒤에
+     텍스트(@) 서식으로 잡아 둡니다. */
+  var at = sh.getLastRow() + 1;
+  if (at > sh.getMaxRows()) sh.insertRowAfter(sh.getMaxRows());
+  sh.getRange(at, 1, 1, head.length).setValues([row]);
+  if (obj && obj.pin !== undefined) textCell_(sh, 'pin', at);
+  if (obj && obj.payoutAccount !== undefined) textCell_(sh, S_PA_, at);
+  if (obj && obj.studentPin !== undefined) textCell_(sh, 'studentPin', at);
   return obj;
 }
 
@@ -410,9 +415,10 @@ function updateById_(name, key, id, patch) {
   head.forEach(function (h) { merged[h] = hit[h]; });
   Object.keys(patch).forEach(function (k) { if (head.indexOf(k) >= 0) merged[k] = patch[k]; });
   merged.updatedAt = nw_();
-  /* PIN 을 함께 저장할 때는 그 칸을 텍스트(@)로 먼저 바꿉니다 — 앞자리 0 보존. */
+  /* PIN 을 함께 저장할 때는 그 칸을 텍스트(@)로 바꿉니다 — 앞자리 0 보존. */
   if (patch && patch.pin !== undefined) textCell_(sh, 'pin', hit._row);
   if (patch && patch.payoutAccount !== undefined) textCell_(sh, S_PA_, hit._row);
+  if (patch && patch.studentPin !== undefined) textCell_(sh, 'studentPin', hit._row);
   sh.getRange(hit._row, 1, 1, head.length).setValues([head.map(function (h) { return merged[h]; })]);
   return merged;
 }
@@ -480,6 +486,18 @@ function dg_(v) { return String(v || '').replace(/[^0-9]/g, ''); }
 function pinOf_(contact) {
   var d = dg_(contact);
   return d.length >= 4 ? d.slice(-4) : d;
+}
+/* 학생 메모 중 강사에게 보여 줄 영문 메모 — 유입 태그([ref:daangn])를 빼고,
+   한글이 있으면 LanguageApp 으로 영문 번역합니다(실패·미지원 환경은 태그만 뺀 원문).
+   강사 포털은 8초마다 teacherStatus 를 부르므로 번역 결과는 6시간 캐시합니다. */
+function noteEn_(s) {
+  var t = String(s == null ? '' : s).replace(/\s*\[ref:[^\]]*\]/gi, '').trim().slice(0, 500);
+  if (!/[가-힣ㄱ-ㅎㅏ-ㅣ]/.test(t)) return t;
+  try {
+    var c = CacheService.getScriptCache(), k = 'ne_' + hash_(t), en = c.get(k);
+    if (!en) { en = String(LanguageApp.translate(t, 'ko', 'en') || '').trim(); if (en) c.put(k, en, 21600); }
+    return en || t;
+  } catch (err) { return t; }
 }
 function seqId_(sheetName, key, prefix, idField) {
   var rows = rd_(sheetName);
@@ -1291,7 +1309,7 @@ function teacherLevelTestNotifyMail_(row, prefs, teacher) {
       if (!p || !hasDay_(p.weekday) || !p.time) return '';
       return (DAY_LABEL_EN[Number(p.weekday)] || '') + ' ' + String(p.time) + ' (KST)';
     }).filter(function (x) { return !!x; });
-    var note = String(row.note || '').trim().slice(0, 500);
+    var note = noteEn_(row.note);
     var subject = '[ShaOn English] New Free Level Test Request — Please confirm within 6 hours';
     var ask = 'Please log in to the Teacher Portal and confirm the time in [Standby & matches] within 6 hours.';
     var portalUrl = SITE_URL + '#/teacher';
@@ -2257,6 +2275,7 @@ function teacherBookings_(teacherId) {
     var o = publicBooking_(b);
     o.studentContact = b.studentContact;
     o.prefs = parsePrefs_(b.prefs);
+    o.note = noteEn_(o.note);
     return o;
   });
 }
@@ -2266,6 +2285,7 @@ function teacherTests_(teacherId) {
     return String(l.matchedTeacherId) === String(teacherId) && ACTIVE_STATUS[String(l.status)];
   }).map(function (l) {
     var o = publicTest_(l);
+    o.note = noteEn_(o.note);
     /* 강사 화면에는 학생 연락처·이메일을 내보내지 않습니다(직거래 방지).
        결과지는 서버가 저장된 이메일로 보내므로 강사는 주소를 몰라도 됩니다. */
     o.hasEmail = !!eo_(l.email);
