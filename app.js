@@ -5100,53 +5100,57 @@
     });
   }
 
-  /* 수업방 위에 교재 뷰어를 겹쳐 엽니다 — 화상 연결은 끊기지 않습니다. */
-  function openRoomTextbooks(e, role) {
+  /* 수업방 위에 교재·자료 뷰어를 겹쳐 엽니다 — 화상 연결은 끊기지 않습니다.
+     📚 목록: 자사 교재 + 강사 PDF(판서) + 이미지 미리보기 + 외부 링크 — 학생도 연결된 자료를 열 수 있습니다. */
+  async function openRoomTextbooks(e, role) {
+    const self = currentEnrollment ? currentEnrollment() : null;
+    const enr = role === 'student' ? ((e && e.student && e.student.phone) ? e : (self || e)) : e;
+    if (role === 'student') { if (liveOn()) await livePullStudentFiles(enr); }
+    else if (liveOn() && tfCreds() && !tfState.loaded) await liveLoadTeacherFiles(false, true);
     const mine = assignedBooks(e).map(b => teachingBook(b.id)).filter(Boolean);
     const list = mine.length ? mine : TEACHING_BOOKS;
-    /* 강사가 올린 PDF 교재도 수업방에서 바로 — 자사 교재와 같은 판서 뷰어로 엽니다. */
-    const pdfs = role === 'student' ? [] : filesOf(e).filter(f => isPdfFile(f) && !f.bookId);
-    const openBook = book => openTeachingBook(book, {
-      role: role === 'student' ? 'student' : 'teacher',
-      name: e && e.student ? e.student.name : '',
-      stack: true
+    const localF = filesOf(enr).filter(f => !f.bookId && f.kind !== 'book');
+    const srvF = role === 'teacher' ? tfFilesForStudent(enr && enr.student && enr.student.phone) : [];
+    const seen = {}, all = [];
+    localF.concat(srvF).forEach(f => {
+      const k = (f.serverId || f.fileId || f.url || f.id || f.name || '');
+      if (!k || seen[k]) return;
+      seen[k] = 1; all.push(f);
     });
-    const openPdf = f => openPdfAnnotation(f, { role: 'teacher', stack: true });
-    if (list.length + pdfs.length === 1) {
-      if (pdfs.length) openPdf(pdfs[0]); else openBook(list[0]);
-      return;
-    }
-    openModal(`
+    const pdfs = all.filter(f => materialKindOf(f) === 'pdf');
+    const imgs = all.filter(f => materialKindOf(f) === 'image');
+    const links = all.filter(f => materialKindOf(f) === 'link');
+    const openBook = book => openTeachingBook(book, { role: role === 'student' ? 'student' : 'teacher', name: enr && enr.student ? enr.student.name : '', stack: true });
+    const pdfOpt = f => ({ role: role === 'student' ? 'student' : 'teacher', stack: true, student: role === 'student' ? enr : undefined });
+    /* 강사가 연결한 자료(PDF·이미지·링크)를 목록 맨 위에 — 수업 중 바로 꺼내 쓰기 쉽게. */
+    const items = [];
+    pdfs.forEach(f => items.push({ kind: 'pdf', ico: '📕', name: f.name || 'PDF', sub: L('PDF · 판서 뷰어', 'PDF · annotate'), act: L('📖 판서하며 보기', 'Annotate'), f }));
+    imgs.forEach(f => items.push({ kind: 'image', ico: '🖼️', name: f.name || 'Image', sub: L('이미지 · 인라인 미리보기', 'Image preview'), act: L('🖼️ 미리보기', 'Preview'), f }));
+    links.forEach(f => items.push({ kind: 'link', ico: '🔗', name: f.name || 'Link', sub: L('외부 링크 · 새 탭에서 열기', 'External link'), act: L('🔗 열기', 'Open'), f }));
+    list.forEach(b => items.push({ kind: 'book', ico: '📚', name: teachingTitle(b), sub: teachingSub(b), act: L('펼치기', 'Open'), book: b }));
+    if (!items.length) { toast(L('열 수 있는 교재·자료가 없습니다.', 'No textbook or material to open yet.'), ''); return; }
+    if (items.length === 1) { openRoomItem(items[0], openBook, pdfOpt); return; }
+    const root = openModal(`
       <button class="modal-x" data-close aria-label="${L('닫기', 'Close')}">✕</button>
-      <h2>📚 ${L('수업 교재 열기', 'Open a textbook')}</h2>
-      <p class="modal-sub">${L('교재는 이 화면 위에 펼쳐지고, 수업방은 뒤에서 그대로 이어집니다. 강사님이 올린 PDF도 같은 판서 툴바로 열립니다.', 'The book opens over this screen and the class keeps running behind it. Your own PDFs open with the same annotation bar.')}</p>
-      <div class="field"><label>${L('교재', 'Textbook')}</label>
-        <select id="room-book-pick">
-          <optgroup label="${L('수업용 교재', 'Class textbooks')}">
-            ${list.map(b => `<option value="b:${b.id}">${esc(teachingTitle(b))} — ${esc(teachingSub(b))}</option>`).join('')}
-          </optgroup>
-          ${pdfs.length ? `<optgroup label="${L('강사님이 올린 PDF', 'PDFs you uploaded')}">
-            ${pdfs.map(f => `<option value="f:${esc(f.id)}">📕 ${esc(f.name || 'PDF')}</option>`).join('')}
-          </optgroup>` : ''}
-        </select>
-      </div>
-      <div class="modal-foot">
-        <button class="btn btn-line" data-close>${L('닫기', 'Close')}</button>
-        <button class="btn btn-primary" id="room-book-open">${L('펼치기', 'Open')}</button>
-      </div>`, { center: true, stack: true });
-    const openBtn = document.getElementById('room-book-open');
-    if (openBtn) openBtn.addEventListener('click', () => {
-      const sel = document.getElementById('room-book-pick');
-      const val = sel ? String(sel.value || '') : '';
+      <h2>📚 ${L('수업 교재·자료 열기', 'Open a textbook or material')}</h2>
+      <p class="modal-sub">${L('교재와 자료는 이 화면 위에 펼쳐지고, 수업방은 뒤에서 그대로 이어집니다. PDF는 판서 툴바로, 이미지는 인라인 미리보기로, 외부 링크는 새 탭에서 열립니다.', 'Books and materials open over this screen while the class keeps running. PDFs open with the annotation bar, images in a preview, and links in a new tab.')}</p>
+      <ul class="file-list room-mat-list">
+        ${items.map((it, i) => `<li class="file-item"><span class="fi-ico">${it.ico}</span>
+          <span class="fi-main"><b>${esc(it.name)}</b><span class="fi-sub">${esc(it.sub)}</span></span>
+          <button type="button" class="btn btn-primary btn-sm" data-rm-open="${i}">${esc(it.act)}</button></li>`).join('')}
+      </ul>
+      <div class="modal-foot"><button class="btn btn-line" data-close>${L('닫기', 'Close')}</button></div>`, { center: true, stack: true });
+    $$('[data-rm-open]', root).forEach(b => b.addEventListener('click', () => {
+      const it = items[Number(b.dataset.rmOpen)];
       closeModal();
-      if (val.indexOf('f:') === 0) {
-        const f = (state.files || []).find(x => x.id === val.slice(2));
-        if (f) openPdf(f);
-      } else {
-        const book = teachingBook(val.replace(/^b:/, ''));
-        if (book) openBook(book);
-      }
-    });
+      if (it) openRoomItem(it, openBook, pdfOpt);
+    }));
+  }
+  function openRoomItem(it, openBook, pdfOpt) {
+    if (it.kind === 'book') openBook(it.book);
+    else if (it.kind === 'pdf') openPdfAnnotation(it.f, pdfOpt(it.f));
+    else if (it.kind === 'image') openMaterialImage(it.f, { stack: true });
+    else openMaterialLink(it.f, { stack: true });
   }
 
   /* 이 수강생의 오늘(없으면 가장 최근) 수업을 찾습니다. */
@@ -6849,7 +6853,7 @@
             if (status) status.textContent = pct >= 100
               ? L('PDF를 화면에 펼치는 중…', 'Drawing the pages…')
               : L(`PDF를 불러오는 중… ${pct}%`, `Loading the PDF… ${pct}%`);
-          });
+          }, { studentCtx: role === 'student' ? studentCtx : null });
         } catch (err) {
           noteFileNeedsPick(fEnt);
           return;
@@ -6917,11 +6921,12 @@
       const book = teachingBook(btn.dataset.openTbookFull);
       if (book) openTeachingBook(book, { role: 'teacher', full: true });
     }));
-    /* 강사가 올린 PDF — 수업 교재 탭에서 바로 판서 뷰어로 */
+    /* 강사가 올린 PDF — 수업 교재 탭에서 바로 판서 뷰어로 (서버 자료함 포함) */
     $$('[data-open-pdf-book]').forEach(btn => btn.addEventListener('click', () => {
-      const f = (state.files || []).find(x => x.id === btn.dataset.openPdfBook);
+      const f = teacherMaterialById(btn.dataset.openPdfBook);
       if (f) openPdfAnnotation(f, { role: 'teacher' });
     }));
+    if (liveOn() && tfCreds() && !tfState.loaded && !tfState.busy) liveLoadTeacherFiles(false, true).then(() => { if (teacherTab === 'books') renderTeacher(); });
   }
 
   function renderProfileTab(e) {
@@ -7157,8 +7162,8 @@
       </div>
       <p class="must-read-lead">${L('매월 <b>30일까지</b> 마지막 수업 시간에 담당 강사와 <b>수업 출결표(출석·결석·보강·당일취소)</b>를 함께 확인해 주세요. <b>학생이 출결표 확인을 마쳐야 강사료 정산·지급이 진행</b>됩니다.',
         'By the <b>30th of every month</b>, please review and confirm the <b>Attendance &amp; Make-up Sheet</b> (completed, absent, make-up, same-day cancellations) together with your student during the last class of the month. <b>Monthly payout is released after the student confirms the attendance sheet.</b>')}</p>
-      <p class="must-read-book">📚 ${L('<b>학생별 수업 교재 업로드</b> — 각 강사는 담당 학생마다 해당 수업 교재를 <b>학생이 다운로드할 수 있도록</b> 올려 두고, <b>첫 정규 수업이 확정되면</b> 해당 교재 자료를 반드시 첨부해 주세요. (<b>📁 수업 자료 → 📤 학생 배포용 수업자료</b> · 아래 <b>📚 학생별 수업 교재 업로드</b> 안내 참고)',
-        '<b>Upload each student’s class textbook</b> — every teacher uploads the class textbook for each student so the student can download it, and <b>when the first regular class is confirmed</b>, the textbook material must be attached. (<b>📁 Teaching materials → 📤 Material for students</b> · see the 📚 notice below)')}</p>
+      <p class="must-read-book">📚 ${L('<b>학생별 수업 교재 업로드</b> — 각 강사는 담당 학생마다 해당 수업 교재를 <b>학생이 다운로드할 수 있도록</b> 올려 두고, <b>첫 정규 수업이 확정되면</b> 해당 교재 자료를 반드시 첨부해 주세요. (<b>📁 Teaching materials → 📚 My teaching materials (library)</b> · 아래 안내 참고)',
+        '<b>Upload each student’s class textbook</b> — every teacher uploads the class textbook for each student so the student can download it, and <b>when the first regular class is confirmed</b>, the textbook material must be attached. (<b>📁 Teaching materials → 📚 My teaching materials (library)</b> · see the notice below)')}</p>
       <p class="must-read-pay">🌐 ${L('해외송금수수료 절감을 위해 월 정산 강사료가 <b>30,000원 이하</b>인 경우, <b>다음 달 수업료와 합산하여 그 다음 달 5일</b>에 함께 지급됩니다.',
         'To save on international wire transfer fees, if a monthly payout is <b>KRW 30,000 or less</b>, it will be combined with the following month\'s pay and sent together on the <b>5th of the month after that</b>.')}</p>
       <p class="must-read-tip">🗓️ ${L('이미 정규 결제·예약된 수업의 취소·보강·결석 처리는 <b>🎯 대기·매칭 / 📅 오늘 수업</b>의 수업 카드 버튼에서 하시면 됩니다. (미결제 학생은 취소할 수업이 없어 <b>✏️ Edit schedule</b>에서 시작일만 바꿔 저장하시면 됩니다.)',
@@ -7185,7 +7190,7 @@
         </div>
       </div>
       <ol class="tp-mat-notice-steps">
-        <li><b>${L('① 학생별 교재 업로드 — 학생 다운로드 가능', '① Upload per student — students can download')}</b>${L('<b>📁 수업 자료 → 📤 학생 배포용 수업자료</b>에서 그 학생 카드의 [파일 고르기]로 해당 수업 교재(PDF·이미지·문서)를 골라 [올리기]를 누르세요. 올린 교재는 그 학생의 <b>내 강의실 → 📎 학습자료</b>에 바로 뜨고, 학생이 [내려받기]·[인쇄]할 수 있습니다. 2MB가 넘는 파일은 구글 드라이브 링크로 올려 주세요. <i>자사 교재(와우파닉스 · 안녕, 한글!)는 같은 화면의 [📚 교재 배정]으로 화면 열람 전용으로 열어 주며, 내려받기·인쇄는 되지 않습니다.</i>', 'In <b>📁 Teaching materials → 📤 Material for students</b>, open the student’s card, choose the textbook (PDF, image or document) with [Choose file] and press [Upload]. It appears at once in the student’s <b>My Classroom → 📎 Materials</b>, where they can [Download] or [Print] it. For files over 2MB, paste a Google Drive link. <i>Our own textbooks (Wow! Phonics · Annyeong, Hangeul!) are assigned with [📚 Assign] as view-only on screen — download and print stay blocked.</i>')}</li>
+        <li><b>${L('① 내 자료함에 한 번 올리고 → 학생에게 연결', '① Upload once to your library → assign to students')}</b>${L('<b>📁 수업 자료 → 📚 내 수업자료 (자료함)</b>에서 교재(PDF·이미지·문서·음원, 2MB까지)를 한 번 올린 뒤, <b>[👥 학생에게 연결]</b>로 담당 학생에게 연결하세요. 또는 학생 카드의 <b>[📤 직접 업로드]</b>로 바로 올려도 됩니다. 연결된 자료는 그 학생의 <b>내 강의실 → 📎 학습자료</b>와 <b>수업방 📚 버튼</b>에 바로 뜹니다. 2MB가 넘는 파일은 구글 드라이브 링크로 올려 주세요. <i>자사 교재(와우파닉스 · 안녕, 한글!)는 [📚 교재 배정]으로 화면 열람 전용으로 열어 주며, 내려받기·인쇄는 되지 않습니다.</i>', 'In <b>📁 Teaching materials → 📚 My teaching materials (library)</b>, upload the textbook once (PDF, image, document or audio, up to 2MB), then link it to your students with <b>[👥 Assign]</b> — or use <b>[📤 Upload for this student]</b> on the student’s card. Linked materials appear at once in the student’s <b>My Classroom → 📎 Materials</b> and in the classroom <b>📚 button</b>. For files over 2MB, paste a Google Drive link. <i>Our own textbooks (Wow! Phonics · Annyeong, Hangeul!) are assigned with [📚 Assign] as view-only on screen — download and print stay blocked.</i>')}</li>
         <li><b>${L('② 첫 정규 수업 확정 시 교재 자료 첨부', '② When the first regular class is confirmed — attach the textbook material')}</b>${L('<b>첫 정규 수업이 확정되면</b> 첫 수업 전까지 그 학생의 해당 교재 자료를 반드시 올려 주세요. 첫 수업 확정 안내 메일을 받으면 바로 <b>📁 수업 자료</b>에서 교재를 올리고, [✉️ 학생 이메일로 안내 메일 보내기]를 체크해 학생에게도 보내 주세요.', '<b>As soon as a student’s first regular class is confirmed</b>, upload that student’s textbook material before the first class. When the “Congratulations on your first class” email arrives, go to <b>📁 Teaching materials</b>, upload the textbook and keep [✉️ Email this material to the student] ticked.')}</li>
       </ol>
       <div class="tp-mat-notice-actions">
@@ -7422,14 +7427,26 @@
     </div>`;
   }
 
-  /* 강사가 자기 수강생에게 올린 PDF 교재 — 📚 수업 교재 탭에 함께 모아 판서 뷰어로 엽니다. */
+  /* 강사가 자기 수강생에게 올린 PDF 교재 — 📚 수업 교재 탭에 함께 모아 판서 뷰어로 엽니다.
+     서버 자료함(tfState)이 있으면 자료함의 PDF 도 함께 보여 줍니다. */
+  function teacherMaterialById(id) {
+    const f = (state.files || []).find(x => x.id === id);
+    if (f) return f;
+    const lf = (tfState.library || []).find(x => x.fileId === id);
+    return lf ? tfToFile(lf) : null;
+  }
   function teacherPdfMaterials(t) {
     const byPhone = {};
     teacherEnrollments(t).forEach(e => { const k = phoneKey(e.student && e.student.phone); if (k) byPhone[k] = e; });
-    return (state.files || [])
+    const out = (state.files || [])
       .filter(f => isPdfFile(f) && !f.bookId && byPhone[phoneKey(f.phone)])
-      .sort((a, b) => String(b.uploadedAt || '').localeCompare(String(a.uploadedAt || '')))
       .map(f => ({ f, student: byPhone[phoneKey(f.phone)].student.name }));
+    (tfState.library || []).forEach(lf => {
+      if (!isPdfFile(lf)) return;
+      const names = (tfState.students || []).filter(s => (s.links || []).some(l => l.fileId === lf.fileId)).map(s => s.name || s.contact);
+      out.push({ f: tfToFile(lf), student: names.length ? names.join(', ') : L('자료함', 'Library') });
+    });
+    return out.sort((a, b) => String(b.f.uploadedAt || '').localeCompare(String(a.f.uploadedAt || '')));
   }
 
   /* ---------------- 수업용 교재 탭 (강사 전용 · 화면 열람만) ---------------- */
@@ -7516,7 +7533,11 @@
     if (teacherTab === 'profile') wireTeacherProfile(t);
     if (teacherTab === 'agree') wireTeacherAgree(t);
     if (teacherTab === 'ask') wireTeacherAsk(t);
-    if (teacherTab === 'files') wireFilePanels($('#view-teacher'), isEn() ? 'Teacher' : '강사');
+    if (teacherTab === 'files') {
+      wireFilePanels($('#view-teacher'), isEn() ? 'Teacher' : '강사');
+      wireTeacherFiles(t);
+      if (liveOn() && tfCreds() && !tfState.loaded && !tfState.busy) liveLoadTeacherFiles(false);
+    }
     $$('[data-tteacher-tab]').forEach(b => b.addEventListener('click', () => { teacherTab = b.dataset.tteacherTab; renderTeacher(); }));
     $$('[data-tlang]').forEach(b => b.addEventListener('click', () => {
       try { sessionStorage.setItem('talktalk.teacher_lang_manual', '1'); } catch (e) {}
@@ -8607,7 +8628,31 @@
   /* 학습자료 — 강사·관리자가 학생에게 파일/링크를 올리고 학생이 내려받기 */
   /* ------------------------------------------------------------------ */
   const FILE_MAX_BYTES = 2 * 1024 * 1024;
-  const FILE_ACCEPT = '.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.hwp,.hwpx,.txt,.png,.jpg,.jpeg,.gif,.webp,.mp3,.m4a,.zip';
+  const FILE_ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,.gif,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.hwp,.hwpx,.mp3,.m4a,.wav';
+  const FILE_EXT_RE = /\.(pdf|jpe?g|png|webp|gif|docx?|pptx?|xlsx?|txt|hwpx?|mp3|m4a|wav)$/i;
+  const FILE_MIME_RE = /^(application\/(pdf|msword|vnd\..*|x-hwp|x-hwpx|hwp\+zip)|image\/(jpe?g|png|webp|gif)|text\/plain|audio\/(mpeg|mp4|wav|x-wav|m4a|x-m4a))$/i;
+  function fileTypeOk(file) {
+    if (!file) return true;
+    if (!FILE_EXT_RE.test(String(file.name || ''))) return false;
+    const m = String(file.type || '').toLowerCase();
+    return !m || m === 'application/octet-stream' || FILE_MIME_RE.test(m);
+  }
+  function fileErrText(res) {
+    const er = res && res.error;
+    if (er === 'file_too_large') return L('파일은 2MB 이하만 올릴 수 있습니다. 큰 파일은 구글 드라이브 링크로 올려 주세요.', 'Files up to 2MB only. For bigger files, upload a Google Drive link.');
+    if (er === 'type_not_allowed') return L('허용되지 않는 형식입니다. PDF·이미지·문서(hwp·hwpx 포함)·음원만 올릴 수 있습니다.', 'Not allowed. Only PDF, images, documents (incl. hwp) and audio.');
+    if (er === 'bad_url') return L('http:// 또는 https:// 주소만 넣을 수 있습니다.', 'Only http:// or https:// links are allowed.');
+    if (er === 'auth' || er === 'teacher_login') return L('강사 로그인 또는 관리자 확인이 필요합니다. 다시 로그인해 주세요.', 'Teacher login or admin check required. Please sign in again.');
+    if (er === 'forbidden') return L('이 자료를 변경할 권한이 없습니다.', 'You do not have permission to change this material.');
+    if (er === 'not_your_student') return L('담당 수강생에게만 배정할 수 있습니다.', 'You can only assign to your own students.');
+    return (res && (res.message || res.error)) ? String(res.message || res.error) : L('자료 처리에 실패했습니다. 잠시 후 다시 시도해 주세요.', 'The material request failed. Please try again.');
+  }
+  function fileAuthParams() {
+    const c = (typeof liveCreds === 'function') ? liveCreds() : null;
+    if (c && c.login) return { login: c.login, pin: c.pin };
+    if (session && session.role === 'admin') return { adminPin: String(adminPinNow() || '') };
+    return {};
+  }
   function fileBytesText(n) {
     const b = Number(n || 0);
     if (b >= 1048576) return `${(b / 1048576).toFixed(1)}MB`;
@@ -8622,29 +8667,34 @@
   }
   function filesOf(e) { return filesForStudent(e && e.student); }
 
-  /* 서버(드라이브)에 올라온 학습자료를 받아 로컬 목록에 합칩니다 — 학생이 다른 기기로 열어도 보이게. */
+  /* 서버(드라이브)에 올라온 학습자료를 받아 로컬 목록에 합칩니다 — 학생이 다른 기기로 열어도 보이게.
+     연결이 해제·삭제된 서버 자료는 이 기기 목록에서도 내립니다. */
   let filesPullBusy = false;
   async function livePullStudentFiles(e) {
-    if (!liveOn() || filesPullBusy || !e || !e.student) return;
+    const phone = phoneKey(e && e.student && e.student.phone);
+    if (!liveOn() || filesPullBusy || !phone || !e || !e.student) return;
     filesPullBusy = true;
     try {
-      const res = await liveCall('studentFiles', { studentContact: phoneKey(e.student.phone) }, { timeout: 15000 });
+      const res = await liveCall('studentFiles', { studentContact: phone, studentPin: String(phone).slice(-4) }, { timeout: 15000 });
       if (res && res.ok && Array.isArray(res.files)) {
-        let added = 0;
+        const keep = {};
+        res.files.forEach(f => { if (f && (f.fileId || f.url || f.bookId)) keep[f.fileId || f.url] = 1; });
+        const before = (state.files || []).length;
+        state.files = (state.files || []).filter(x => x.source !== 'server' || !(x.serverId || x.url) || keep[x.serverId || x.url]);
         res.files.forEach(f => {
           if (!f || (!f.url && !f.bookId)) return;
-          if ((state.files || []).some(x => (x.serverId && x.serverId === f.fileId) || (x.url && x.url === f.url))) return;
+          const hit = (state.files || []).find(x => (x.serverId && x.serverId === f.fileId) || (!f.fileId && x.url && x.url === f.url));
+          if (hit) { hit.linkId = f.linkId || ''; if (f.note) hit.note = f.note; if (f.url) hit.url = f.url; return; }
           state.files.push({
-            id: f.fileId || uid('file'), serverId: f.fileId || '', phone: phoneKey(e.student.phone), enrollmentId: f.enrollmentId || '',
+            id: f.fileId || uid('file'), serverId: f.fileId || '', linkId: f.linkId || '', phone, enrollmentId: f.enrollmentId || '',
             name: f.name || 'material', mime: f.mime || '', size: Number(f.size || 0),
             note: f.note || '', url: f.url || '', dataUrl: '',
             kind: f.kind || (f.bookId ? 'book' : (f.url ? 'link' : 'file')), bookId: f.bookId || '',
             emailSentAt: f.emailSentAt || '',
             uploadedAt: f.createdAt || new Date().toISOString(), uploadedBy: f.uploadedBy || '', source: 'server'
           });
-          added++;
         });
-        if (added) { save(); if (myTab === 'files') renderMyPage(); }
+        if (before !== (state.files || []).length || res.files.length) { save(); if (myTab === 'files') renderMyPage(); }
       }
     } catch (err) { /* 서버에 닿지 않으면 로컬 목록만 */ }
     finally { filesPullBusy = false; }
@@ -8655,6 +8705,19 @@
     if (!f) return false;
     if (String(f.mime || '').toLowerCase() === 'application/pdf') return true;
     return /\.pdf(\?|#|$)/i.test(String(f.name || f.url || ''));
+  }
+  function isImageFile(f) {
+    if (!f) return false;
+    if (String(f.mime || '').toLowerCase().indexOf('image/') === 0) return true;
+    return /\.(jpe?g|png|webp|gif)(\?|#|$)/i.test(String(f.name || f.url || ''));
+  }
+  function materialKindOf(f) {
+    if (!f) return 'file';
+    if (f.kind === 'book' || f.bookId) return 'book';
+    if (isPdfFile(f)) return 'pdf';
+    if (isImageFile(f)) return 'image';
+    if (f.kind === 'link' || (f.url && !f.mime)) return 'link';
+    return 'file';
   }
   /* data: URL → 바이트 (base64·퍼센트 인코딩 모두) */
   function dataUrlBytes(src) {
@@ -8707,12 +8770,23 @@
       } catch (e) { resolve(false); }
     });
   }
-  /* 강사가 올린 PDF 바이트 — ① 이 기기에서 올린 원본 ② 이 기기 기억 ③ 올린 주소(드라이브) 순서로 시도합니다. */
-  async function fileEntryPdfBytes(f, onProgress) {
+  /* 강사가 올린 PDF 바이트 — ① 이 기기에서 올린 원본 ② 이 기기 기억 ③ 학생이면 서버(studentMaterialPdf) ④ 올린 주소(드라이브) 순서. */
+  async function fileEntryPdfBytes(f, onProgress, opts) {
     const local = dataUrlBytes(f && f.dataUrl);
     if (local && local.length) { if (onProgress) onProgress(100); return local; }
     const cached = dataUrlBytes(await pdfIdbGet(f));
     if (cached && cached.length) { if (onProgress) onProgress(100); return cached; }
+    const sc = opts && opts.studentCtx;
+    if (sc && sc.student && liveOn() && (f.serverId || f.fileId || f.id)) {
+      try {
+        const contact = phoneKey(sc.student.phone);
+        const res = await livePost('studentMaterialPdf', { fileId: f.serverId || f.fileId || f.id, studentContact: contact, studentPin: String(contact).slice(-4), studentName: sc.student.name || '' }, { timeout: 45000 });
+        if (res && res.ok && res.base64) {
+          const bytes = b64ToBytes(res.base64);
+          if (bytes && bytes.length) { if (onProgress) onProgress(100); return bytes; }
+        }
+      } catch (e) { /* 아래 URL 경로로 */ }
+    }
     const url = String((f && f.url) || '');
     if (!url) throw new Error('no_source');
     const tries = [url];
@@ -8737,6 +8811,55 @@
     if (!f) return;
     openTeachingBook(null, Object.assign({ role: 'teacher' }, opts || {}, { file: f }));
   }
+  /* 이미지 자료 — 인라인 미리보기 (수업방 📚 목록에서도 엽니다) */
+  function openMaterialImage(f, opts) {
+    if (!f) return;
+    const src = f.dataUrl || f.url || '';
+    let alt = '';
+    if (f.url && !f.dataUrl) {
+      const m = /[?&]id=([A-Za-z0-9_-]{10,})/.exec(f.url);
+      if (m) alt = 'https://drive.google.com/thumbnail?id=' + m[1] + '&sz=w1600';
+    }
+    openModal(`
+      <button class="modal-x" data-close aria-label="${L('닫기', 'Close')}">✕</button>
+      <h2>🖼️ ${esc(f.name || L('이미지 자료', 'Image'))}</h2>
+      <p class="modal-sub">${esc(f.note || '')}</p>
+      <div style="text-align:center;background:#f4f6fb;border-radius:12px;padding:10px;overflow:auto;max-height:70vh">
+        <img id="mat-img" src="${esc(src)}" alt="${esc(f.name || 'image')}" style="max-width:100%;height:auto;border-radius:8px" />
+      </div>
+      <div class="modal-foot">
+        <a class="btn btn-line" href="${esc(src)}" target="_blank" rel="noopener">${L('새 탭에서 열기', 'Open in new tab')}</a>
+        <button type="button" class="btn btn-primary" data-close>${L('닫기', 'Close')}</button>
+      </div>`, { center: true, wide: true, stack: !!(opts && opts.stack) });
+    const img = document.getElementById('mat-img');
+    if (img && alt) img.addEventListener('error', () => { if (img.src.indexOf('thumbnail') < 0) img.src = alt; }, { once: true });
+  }
+  /* 외부 링크 자료 — 새 탭 열기·링크 복사 안내 */
+  function openMaterialLink(f, opts) {
+    const url = String((f && (f.url || f.dataUrl)) || '');
+    if (!url) return;
+    openModal(`
+      <button class="modal-x" data-close aria-label="${L('닫기', 'Close')}">✕</button>
+      <h2>🔗 ${esc((f && f.name) || L('링크 자료', 'Shared link'))}</h2>
+      <p class="modal-sub">${esc((f && f.note) || '')}</p>
+      <div class="notice-box info"><strong>${L('새 탭에서 열립니다', 'Opens in a new tab')}</strong><p style="word-break:break-all">${esc(url)}</p></div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-line" data-copy-text="${esc(url)}">📋 ${L('링크 복사', 'Copy link')}</button>
+        <a class="btn btn-primary" href="${esc(url)}" target="_blank" rel="noopener">↗ ${L('새 탭에서 열기', 'Open in new tab')}</a>
+        <button type="button" class="btn btn-line" data-close>${L('닫기', 'Close')}</button>
+      </div>`, { center: true, stack: !!(opts && opts.stack) });
+  }
+  /* 자료 종류에 맞게 열기 — 교재·PDF·이미지·링크 */
+  function openMaterialFile(f, opts) {
+    if (!f) return;
+    const k = materialKindOf(f);
+    if (k === 'book') { const b = teachingBook(f.bookId); if (b) openTeachingBook(b, { role: (opts && opts.role) || 'student', stack: !!(opts && opts.stack) }); return; }
+    if (k === 'pdf') { openPdfAnnotation(f, opts || {}); return; }
+    if (k === 'image') { openMaterialImage(f, opts); return; }
+    if (k === 'link') { openMaterialLink(f, opts); return; }
+    const u = f.dataUrl || f.url || '';
+    if (u) window.open(u, '_blank', 'noopener');
+  }
   function readAsDataUrl(file) {
     return new Promise((resolve, reject) => {
       const fr = new FileReader();
@@ -8757,6 +8880,10 @@
     if (!file && !link) { toast(L('파일을 고르거나 링크를 넣어 주세요.', 'Choose a file or paste a link.'), 'err'); return false; }
     if (file && file.size > FILE_MAX_BYTES) {
       toast(L(`파일은 ${fileBytesText(FILE_MAX_BYTES)} 이하만 올릴 수 있습니다. 큰 파일은 링크로 넣어 주세요.`, `Files up to ${fileBytesText(FILE_MAX_BYTES)} only. For bigger files, paste a link.`), 'err');
+      return false;
+    }
+    if (file && !fileTypeOk(file)) {
+      toast(L('허용되지 않는 형식입니다. PDF·이미지·문서(hwp·hwpx 포함)·음원만 올릴 수 있습니다.', 'Not allowed. Only PDF, images, documents (incl. hwp) and audio.'), 'err');
       return false;
     }
     const mail = { notify: !!opts.notify, email: opts.studentEmail || '', paid: !!opts.paid, studentName: opts.studentName || '', includeCoupang: !!opts.includeCoupang };
@@ -8786,19 +8913,22 @@
     }
     if (liveOn()) {
       try {
-        const payload = {
+        const payload = Object.assign({
           studentContact: phone, enrollmentId: entry.enrollmentId, name: entry.name,
           mime: entry.mime, size: entry.size, note: entry.note,
           uploadedBy: entry.uploadedBy, dataUrl: entry.dataUrl || '', url: link,
           notify: mail.notify, studentEmail: mail.email, paid: mail.paid, studentName: mail.studentName,
           includeCoupang: mail.includeCoupang,
           lang: isEn() ? 'en' : 'ko'
-        };
+        }, fileAuthParams());
         const res = await livePost('uploadStudentFile', payload, { timeout: 60000 });
         if (res && res.ok && res.file) {
           if (res.file.fileId) entry.serverId = res.file.fileId;
           if (res.file.url) { entry.url = String(res.file.url); entry.source = 'server'; entry.dataUrl = ''; }
           mailResult = res.email || null;
+        } else if (res && res.ok === false) {
+          toast(fileErrText(res), 'err');
+          return false;
         }
       } catch (err) { /* 서버에 못 올리면 브라우저 저장으로 */ }
     }
@@ -8842,17 +8972,18 @@
     let mailResult = null;
     if (liveOn()) {
       try {
-        const res = await livePost('assignBook', {
+        const res = await livePost('assignBook', Object.assign({
           studentContact: phone, enrollmentId: e.id, bookId: book.id, note: entry.note,
           uploadedBy: entry.uploadedBy, notify: !!o.notify, studentEmail: studentEmailOf(e),
           includeCoupang: !!o.includeCoupang || book.series === 'phonics',
           paid: isPaidEnrollment(e), studentName: e.student.name, lang: isEn() ? 'en' : 'ko'
-        }, { timeout: 45000 });
+        }, fileAuthParams()), { timeout: 45000 });
         if (res && res.ok && res.file) {
           if (res.file.fileId) entry.serverId = res.file.fileId;
           mailResult = res.email || null;
-        } else if (res && !res.ok && res.error === 'teacher_login') {
-          toast(L('실시간 서버에 교재 정보를 저장하지 못했습니다. 브라우저에만 배정했습니다.', 'Could not save the assignment to the server; stored in this browser only.'), 'err');
+        } else if (res && res.ok === false) {
+          toast(fileErrText(res), 'err');
+          return false;
         }
       } catch (err) { /* 서버 미연결 → 브라우저 저장 */ }
     }
@@ -8872,9 +9003,300 @@
     save();
     if (liveOn() && (f.source === 'server' || f.serverId) && f.url) {
       /* 서버에는 fileId(F…)로 저장되므로 serverId 를 보내야 행과 드라이브 원본이 함께 지워집니다. */
-      livePost('deleteStudentFile', { fileId: f.serverId || f.id, studentContact: f.phone, url: f.url }, { timeout: 15000 }).catch(() => { });
+      livePost('deleteStudentFile', Object.assign({ fileId: f.serverId || f.id, studentContact: f.phone, url: f.url }, fileAuthParams()), { timeout: 15000 }).catch(() => { });
     }
     toast(L('학습자료를 삭제했습니다.', 'File removed.'), 'ok');
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 강사 개인 자료함 · 학생별 연결 (서버 teacherFiles / FileLinks, 2026-12-28) */
+  /*   · 파일은 한 번만 올려 자료함에 두고, 학생에게는 연결(참조)만 합니다.    */
+  /* ------------------------------------------------------------------ */
+  const tfState = { loaded: false, busy: false, at: 0, library: [], students: [], error: '', admin: false };
+  function tfCreds() { const c = liveCreds(); return c && c.login ? { login: c.login, pin: c.pin } : null; }
+  function tfToFile(f, extra) {
+    return Object.assign({
+      id: f.fileId, serverId: f.fileId, fileId: f.fileId, name: f.name || 'material', mime: f.mime || '',
+      size: Number(f.size || 0), url: f.url || '', dataUrl: '', note: f.note || '',
+      kind: f.kind || (f.url ? 'link' : 'file'), uploadedAt: f.createdAt || '', uploadedBy: f.uploadedBy || '',
+      emailSentAt: f.emailSentAt || '', teacherId: f.teacherId || '', scope: f.scope || ''
+    }, extra || {});
+  }
+  function tfFindLib(fileId) { return (tfState.library || []).find(x => x.fileId === fileId) || null; }
+  function tfFindStudent(contact) { const k = phoneKey(contact); return (tfState.students || []).find(s => phoneKey(s.contact) === k) || null; }
+  function tfFileById(id) {
+    const lib = tfFindLib(id);
+    if (lib) return tfToFile(lib);
+    for (const s of (tfState.students || [])) {
+      const l = (s.links || []).find(x => x.fileId === id);
+      if (l) return tfToFile(l.file || {}, { linkId: l.linkId });
+      const f = (s.files || []).find(x => x.fileId === id);
+      if (f) return tfToFile(f);
+    }
+    return null;
+  }
+  function tfFilesForStudent(contact) {
+    const k = phoneKey(contact);
+    if (!k) return [];
+    const s = (tfState.students || []).find(x => phoneKey(x.contact) === k);
+    if (!s) return [];
+    const out = [];
+    (s.links || []).forEach(l => { if (l.file) out.push(tfToFile(l.file, { linkId: l.linkId, note: l.note || l.file.note || '' })); });
+    (s.files || []).forEach(f => { if (f) out.push(tfToFile(f)); });
+    return out;
+  }
+  async function liveLoadTeacherFiles(force, quiet) {
+    const cred = tfCreds();
+    if (!liveOn() || !cred) { tfState.loaded = true; tfState.error = 'offline'; return null; }
+    if (tfState.busy) return null;
+    if (!force && tfState.loaded) return tfState;
+    tfState.busy = true;
+    try {
+      const res = await livePost('teacherFiles', cred, { timeout: 30000 });
+      if (res && res.ok) { tfState.library = res.library || []; tfState.students = res.students || []; tfState.loaded = true; tfState.at = Date.now(); tfState.error = ''; }
+      else { tfState.error = (res && (res.message || res.error)) || 'error'; tfState.loaded = true; }
+    } catch (err) { tfState.error = 'network'; tfState.loaded = true; }
+    finally { tfState.busy = false; }
+    if (!quiet && teacherTab === 'files' && session && session.role === 'teacher') renderTeacher();
+    return tfState;
+  }
+  function tfOpenAttr(f) {
+    const k = materialKindOf(f);
+    return k === 'pdf' ? `data-tf-pdf="${esc(f.fileId)}"` : (k === 'image' ? `data-tf-img="${esc(f.fileId)}"` : `data-tf-link="${esc(f.fileId)}"`);
+  }
+  function tfIco(f) { const k = materialKindOf(f); return k === 'pdf' ? '📕' : (k === 'image' ? '🖼️' : (k === 'link' ? '🔗' : '📎')); }
+  function teacherLibraryRowHTML(f) {
+    const k = materialKindOf(f);
+    const act = k === 'pdf' ? L('📖 판서 뷰어로 열기', 'Annotate') : (k === 'image' ? L('🖼️ 미리보기', 'Preview') : L('🔗 열기', 'Open'));
+    return `<li class="file-item" data-tf-row="${esc(f.fileId)}">
+      <span class="fi-ico">${tfIco(f)}</span>
+      <span class="fi-main"><b>${esc(f.name || L('자료', 'Material'))}</b>
+        <span class="fi-sub">${f.size ? fileBytesText(f.size) + ' · ' : ''}${fmtDate(String(f.createdAt || '').slice(0, 10))}${f.note ? ' · ' + esc(f.note) : ''}${f.linkCount ? ' · ' + L(`학생 ${f.linkCount}명 연결`, `linked to ${f.linkCount}`) : ''}</span></span>
+      <button type="button" class="btn btn-primary btn-sm" ${tfOpenAttr(f)}>${act}</button>
+      <button type="button" class="btn btn-line btn-sm" data-tf-assign="${esc(f.fileId)}">👥 ${L('학생에게 연결', 'Assign')}</button>
+      <button type="button" class="btn btn-line btn-sm" data-tf-del="${esc(f.fileId)}">${L('삭제', 'Delete')}</button>
+    </li>`;
+  }
+  function teacherStudentMaterialsHTML(s) {
+    const links = s.links || [], legacy = s.files || [];
+    const linkItems = links.map(l => {
+      const f = l.file || {};
+      const k = materialKindOf(f);
+      return `<li class="file-item" data-tf-link-row="${esc(l.linkId)}">
+        <span class="fi-ico">${tfIco(f)}</span>
+        <span class="fi-main"><b>${esc(f.name || L('자료', 'Material'))}</b>
+          <span class="fi-sub">${f.size ? fileBytesText(f.size) + ' · ' : ''}${l.note ? esc(l.note) + ' · ' : ''}${L('연결됨', 'Linked')}</span></span>
+        <button type="button" class="btn btn-primary btn-sm" ${tfOpenAttr(f)}>${k === 'pdf' ? L('📖 판서', 'Annotate') : (k === 'image' ? L('🖼️ 보기', 'View') : L('🔗 열기', 'Open'))}</button>
+        <button type="button" class="btn btn-line btn-sm" data-tf-unassign="${esc(l.linkId)}">${L('연결 해제', 'Unlink')}</button>
+      </li>`;
+    });
+    const legacyItems = legacy.map(f => {
+      const k = materialKindOf(f);
+      return `<li class="file-item" data-tf-legacy="${esc(f.fileId)}">
+        <span class="fi-ico">${tfIco(f)}</span>
+        <span class="fi-main"><b>${esc(f.name || L('자료', 'Material'))}</b>
+          <span class="fi-sub">${f.size ? fileBytesText(f.size) + ' · ' : ''}${fmtDate(String(f.createdAt || '').slice(0, 10))}${f.note ? ' · ' + esc(f.note) : ''}</span></span>
+        <button type="button" class="btn btn-primary btn-sm" ${tfOpenAttr(f)}>${k === 'pdf' ? L('📖 판서', 'Annotate') : (k === 'image' ? L('🖼️ 보기', 'View') : L('🔗 열기', 'Open'))}</button>
+        <button type="button" class="btn btn-line btn-sm" data-tf-del="${esc(f.fileId)}">${L('삭제', 'Delete')}</button>
+      </li>`;
+    });
+    const rows = linkItems.concat(legacyItems);
+    return `<div class="file-student" data-tf-student="${esc(s.contact)}">
+      <div class="fs-head"><b>${esc(s.name || L('학생', 'Student'))}</b><span>${esc(s.contact)}${s.enrollmentId ? ' · ' + esc(s.enrollmentId) : ''}</span>
+        <span class="badge badge-gray">${rows.length}${L('개', '')}</span></div>
+      ${rows.length ? `<ul class="file-list">${rows.join('')}</ul>` : `<div class="file-empty">${L('연결된 자료가 없습니다.', 'No materials linked yet.')}</div>`}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+        <button type="button" class="btn btn-line btn-sm" data-tf-add-from-lib="${esc(s.contact)}">📚 ${L('내 자료에서 추가', 'Add from library')}</button>
+        <button type="button" class="btn btn-line btn-sm" data-tf-direct="${esc(s.contact)}">📤 ${L('직접 업로드', 'Upload for this student')}</button>
+      </div>
+    </div>`;
+  }
+  function teacherFilesTabServer() {
+    if (!tfState.loaded) return `${teacherMaterialsGuideHTML()}<div class="panel panel-pad"><div class="empty">⏳ ${L('내 수업자료를 불러오는 중입니다…', 'Loading your teaching materials…')}</div></div>`;
+    if (tfState.error && tfState.error !== 'offline' && !tfState.library.length && !tfState.students.length) {
+      return `${teacherMaterialsGuideHTML()}<div class="panel panel-pad"><div class="empty">⚠️ ${esc(fileErrText({ error: tfState.error }))} <button type="button" class="btn btn-line btn-sm" data-tf-reload>${L('다시 불러오기', 'Reload')}</button></div></div>`;
+    }
+    const lib = tfState.library || [], stu = tfState.students || [];
+    return `
+      ${teacherMaterialsGuideHTML()}
+      <div class="panel panel-pad" id="tf-library">
+        <div class="tp-sec-head">
+          <div><h2>📚 ${L('내 수업자료 (자료함)', 'My teaching materials (library)')}</h2>
+            <p>${L('한 번 올리면 학생마다 다시 올리지 않고 연결만 해서 나눠 쓸 수 있습니다. 파일은 2MB까지, 큰 파일은 구글 드라이브 링크로 올려 주세요. PDF·이미지·문서(hwp 포함)·음원만 가능합니다.', 'Upload once and link it to any of your students without uploading again. Files up to 2MB; bigger files as a Google Drive link. PDF, images, documents and audio only.')}</p></div>
+          <span class="badge badge-mint">${lib.length}${L('개', ' items')}</span>
+        </div>
+        <form class="file-form" data-tf-lib-form>
+          <div class="ff-row">
+            <label class="ff-file"><input type="file" data-tf-file accept="${FILE_ACCEPT}" /><span>${L('파일 고르기', 'Choose file')}</span></label>
+            <input type="text" data-tf-note maxlength="120" placeholder="${L('메모 (선택) 예) 유닛 1~3 발음 연습', 'Note (optional)')}" />
+          </div>
+          <div class="ff-row">
+            <input type="url" data-tf-link-input placeholder="${L('또는 외부 링크 (드라이브·유튜브·폼 등)', 'or a link (Drive, YouTube, a form…)')}" />
+            <button type="submit" class="btn btn-primary btn-sm">📤 ${L('자료함에 올리기', 'Upload')}</button>
+          </div>
+          <p class="ff-hint">${L(`파일은 ${fileBytesText(FILE_MAX_BYTES)}까지 · PDF·이미지·문서(hwp 포함)·음원`, `Files up to ${fileBytesText(FILE_MAX_BYTES)} · PDF, images, documents (incl. hwp), audio`)}</p>
+        </form>
+        ${lib.length ? `<ul class="file-list">${lib.map(teacherLibraryRowHTML).join('')}</ul>` : `<div class="file-empty">${L('아직 자료함이 비어 있습니다. 위에서 첫 자료를 올려 보세요.', 'Your library is empty. Upload your first material above.')}</div>`}
+      </div>
+      <div class="panel panel-pad">
+        <div class="tp-sec-head">
+          <div><h2>👩‍🎓 ${L('학생별 자료 연결', 'Materials by student')}</h2>
+            <p>${L('담당 학생 목록입니다. [내 자료에서 추가]로 자료함의 자료를 연결하거나, 바로 올려 그 학생에게 연결할 수 있습니다. 연결 해제는 자료를 지우지 않고 학생 화면에서만 뺍니다.', 'Your students. Use [Add from library] to link an item, or upload directly for that student. Unlinking only hides it from the student — your library item stays.')}</p></div>
+        </div>
+        ${stu.length ? stu.map(teacherStudentMaterialsHTML).join('') : `<div class="empty">${L('아직 담당 학생이 없습니다.', 'No students assigned yet.')}</div>`}
+      </div>`;
+  }
+  async function uploadTeacherMaterial(opts) {
+    const cred = tfCreds();
+    if (!liveOn() || !cred) return { ok: false, error: 'offline' };
+    const file = opts.file || null, url = String(opts.url || '').trim();
+    if (!file && !url) { toast(L('파일을 고르거나 링크를 넣어 주세요.', 'Choose a file or paste a link.'), 'err'); return { ok: false }; }
+    if (file) {
+      if (file.size > FILE_MAX_BYTES) { toast(fileErrText({ error: 'file_too_large' }), 'err'); return { ok: false }; }
+      if (!fileTypeOk(file)) { toast(fileErrText({ error: 'type_not_allowed' }), 'err'); return { ok: false }; }
+    }
+    const payload = Object.assign({ name: file ? file.name : (opts.name || ''), mime: file ? (file.type || '') : '', size: file ? file.size : 0, note: String(opts.note || '').trim(), url, dataUrl: '' }, cred);
+    if (file) { try { payload.dataUrl = await readAsDataUrl(file); } catch (e) { toast(L('파일을 읽지 못했습니다.', 'Could not read the file.'), 'err'); return { ok: false }; } }
+    if (opts.contact) payload.studentContacts = [opts.contact];
+    try {
+      const res = await livePost('teacherUploadMaterial', payload, { timeout: 60000 });
+      if (res && res.ok) return res;
+      toast(fileErrText(res), 'err');
+      return res || { ok: false };
+    } catch (err) { toast(L('서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.', 'Could not reach the server. Please try again.'), 'err'); return { ok: false }; }
+  }
+  function openTfAssignModal(fileId) {
+    const f = tfFindLib(fileId);
+    if (!f) return;
+    const stu = tfState.students || [];
+    if (!stu.length) { toast(L('담당 학생이 없습니다.', 'No students assigned.'), 'err'); return; }
+    const root = openModal(`
+      <button class="modal-x" data-close aria-label="${L('닫기', 'Close')}">✕</button>
+      <h2>👥 ${L('학생에게 연결', 'Assign to students')}</h2>
+      <p class="modal-sub">${esc(f.name || '')} — ${L('여러 명을 한 번에 고를 수 있습니다. 자료는 다시 올리지 않고 연결만 합니다.', 'Pick one or more students — no file is uploaded again.')}</p>
+      <div style="display:grid;gap:8px;margin:12px 0">
+        ${stu.map(s => `<label class="check-line" style="font-weight:700"><input type="checkbox" data-tf-assign-cb value="${esc(s.contact)}" /> ${esc(s.name || L('학생', 'Student'))} <span style="color:#6b7891;font-weight:600">${esc(s.contact)}</span></label>`).join('')}
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-line" data-close>${L('취소', 'Cancel')}</button>
+        <button class="btn btn-primary" id="tf-assign-go">${L('연결하기', 'Assign')}</button>
+      </div>`, { center: true });
+    const go = $('#tf-assign-go', root);
+    if (go) go.addEventListener('click', async () => {
+      const cs = $$('[data-tf-assign-cb]:checked', root).map(x => x.value);
+      if (!cs.length) { toast(L('학생을 한 명 이상 골라 주세요.', 'Choose at least one student.'), 'err'); return; }
+      go.disabled = true;
+      try {
+        const res = await livePost('teacherAssignMaterial', Object.assign({ fileId, studentContacts: cs }, tfCreds() || {}), { timeout: 30000 });
+        if (res && res.ok) { closeModal(); toast(L('자료를 연결했습니다.', 'Material assigned.'), 'ok'); await liveLoadTeacherFiles(true); }
+        else { toast(fileErrText(res), 'err'); go.disabled = false; }
+      } catch (err) { toast(L('서버에 연결하지 못했습니다.', 'Could not reach the server.'), 'err'); go.disabled = false; }
+    });
+  }
+  function openTfPickModal(contact) {
+    const s = tfFindStudent(contact);
+    if (!s) return;
+    const linked = {}; (s.links || []).forEach(l => linked[l.fileId] = 1);
+    const lib = (tfState.library || []).filter(f => !linked[f.fileId]);
+    if (!lib.length) { toast(L('연결할 자료가 없습니다. 먼저 자료함에 올려 주세요.', 'No library items to add. Upload to your library first.'), 'err'); return; }
+    const root = openModal(`
+      <button class="modal-x" data-close aria-label="${L('닫기', 'Close')}">✕</button>
+      <h2>📚 ${L('내 자료에서 추가', 'Add from library')}</h2>
+      <p class="modal-sub">${esc(s.name || '')} — ${L('연결할 자료를 고르세요.', 'Choose the materials to link.')}</p>
+      <div style="display:grid;gap:8px;margin:12px 0">
+        ${lib.map(f => `<label class="check-line" style="font-weight:700"><input type="checkbox" data-tf-pick-cb value="${esc(f.fileId)}" /> ${esc(f.name || '')} <span style="color:#6b7891;font-weight:600">${f.size ? fileBytesText(f.size) : ''}</span></label>`).join('')}
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-line" data-close>${L('취소', 'Cancel')}</button>
+        <button class="btn btn-primary" id="tf-pick-go">${L('연결하기', 'Assign')}</button>
+      </div>`, { center: true });
+    const go = $('#tf-pick-go', root);
+    if (go) go.addEventListener('click', async () => {
+      const ids = $$('[data-tf-pick-cb]:checked', root).map(x => x.value);
+      if (!ids.length) { toast(L('자료를 하나 이상 골라 주세요.', 'Choose at least one material.'), 'err'); return; }
+      go.disabled = true;
+      try {
+        let okAll = true;
+        for (const fileId of ids) {
+          const res = await livePost('teacherAssignMaterial', Object.assign({ fileId, studentContacts: [contact] }, tfCreds() || {}), { timeout: 30000 });
+          if (!res || !res.ok) { okAll = false; toast(fileErrText(res), 'err'); break; }
+        }
+        if (okAll) { closeModal(); toast(L('자료를 연결했습니다.', 'Material linked.'), 'ok'); await liveLoadTeacherFiles(true); }
+        else go.disabled = false;
+      } catch (err) { toast(L('서버에 연결하지 못했습니다.', 'Could not reach the server.'), 'err'); go.disabled = false; }
+    });
+  }
+  function openTfDirectModal(contact) {
+    const s = tfFindStudent(contact);
+    const root = openModal(`
+      <button class="modal-x" data-close aria-label="${L('닫기', 'Close')}">✕</button>
+      <h2>📤 ${L('학생에게 직접 업로드', 'Upload for this student')}</h2>
+      <p class="modal-sub">${esc((s && s.name) || '')} — ${L('자료함에도 함께 저장되어 다른 학생에게 연결할 수 있습니다.', 'Saved to your library too, so you can link it to other students.')}</p>
+      <form class="file-form" id="tf-direct-form">
+        <div class="ff-row">
+          <label class="ff-file"><input type="file" id="tf-d-file" accept="${FILE_ACCEPT}" /><span>${L('파일 고르기', 'Choose file')}</span></label>
+          <input type="text" id="tf-d-note" maxlength="120" placeholder="${L('메모 (선택)', 'Note (optional)')}" />
+        </div>
+        <div class="ff-row">
+          <input type="url" id="tf-d-link" placeholder="${L('또는 외부 링크', 'or a link')}" />
+          <button type="submit" class="btn btn-primary btn-sm">${L('올리기', 'Upload')}</button>
+        </div>
+        <p class="ff-hint">${L(`파일은 ${fileBytesText(FILE_MAX_BYTES)}까지 · PDF·이미지·문서(hwp 포함)·음원`, `Files up to ${fileBytesText(FILE_MAX_BYTES)} · PDF, images, documents (incl. hwp), audio`)}</p>
+      </form>
+      <div class="modal-foot"><button class="btn btn-line" data-close>${L('닫기', 'Close')}</button></div>`, { center: true });
+    const form = $('#tf-direct-form', root);
+    if (form) form.addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const fi = $('#tf-d-file', form), f = fi && fi.files && fi.files[0] ? fi.files[0] : null;
+      const url = ($('#tf-d-link', form) || {}).value || '', note = ($('#tf-d-note', form) || {}).value || '';
+      const btn = form.querySelector('button[type=submit]');
+      if (btn) btn.disabled = true;
+      const res = await uploadTeacherMaterial({ file: f, url, note, contact });
+      if (btn) btn.disabled = false;
+      if (res && res.ok) { closeModal(); toast(L('자료를 올리고 학생에게 연결했습니다.', 'Uploaded and linked to the student.'), 'ok'); await liveLoadTeacherFiles(true); }
+    });
+  }
+  function wireTeacherFiles(t) {
+    const root = $('#view-teacher');
+    if (!root) return;
+    const form = $('[data-tf-lib-form]', root);
+    if (form) form.addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const fi = $('[data-tf-file]', form), f = fi && fi.files && fi.files[0] ? fi.files[0] : null;
+      const url = ($('[data-tf-link-input]', form) || {}).value || '', note = ($('[data-tf-note]', form) || {}).value || '';
+      const btn = form.querySelector('button[type=submit]');
+      if (btn) btn.disabled = true;
+      const res = await uploadTeacherMaterial({ file: f, url, note });
+      if (btn) btn.disabled = false;
+      if (res && res.ok) { toast(L('자료함에 올렸습니다. 학생에게 연결해 보세요.', 'Added to your library — now assign it to students.'), 'ok'); await liveLoadTeacherFiles(true); }
+    });
+    $$('[data-tf-reload]', root).forEach(b => b.addEventListener('click', () => liveLoadTeacherFiles(true)));
+    ['data-tf-pdf', 'data-tf-img', 'data-tf-link'].forEach(attr => $$('[' + attr + ']', root).forEach(b => b.addEventListener('click', () => { const f = tfFileById(b.getAttribute(attr)); if (f) openMaterialFile(f, { role: 'teacher' }); })));
+    $$('[data-tf-assign]', root).forEach(b => b.addEventListener('click', () => openTfAssignModal(b.dataset.tfAssign)));
+    $$('[data-tf-add-from-lib]', root).forEach(b => b.addEventListener('click', () => openTfPickModal(b.dataset.tfAddFromLib)));
+    $$('[data-tf-direct]', root).forEach(b => b.addEventListener('click', () => openTfDirectModal(b.dataset.tfDirect)));
+    $$('[data-tf-unassign]', root).forEach(b => b.addEventListener('click', async () => {
+      b.disabled = true;
+      try {
+        const res = await livePost('teacherUnassignMaterial', Object.assign({ linkId: b.dataset.tfUnassign }, tfCreds() || {}), { timeout: 20000 });
+        if (res && res.ok) { toast(L('연결을 해제했습니다. 자료함에는 그대로 남아 있습니다.', 'Unlinked. The library item stays.'), 'ok'); await liveLoadTeacherFiles(true); }
+        else { toast(fileErrText(res), 'err'); b.disabled = false; }
+      } catch (err) { toast(L('서버에 연결하지 못했습니다.', 'Could not reach the server.'), 'err'); b.disabled = false; }
+    }));
+    $$('[data-tf-del]', root).forEach(b => b.addEventListener('click', async () => {
+      const id = b.dataset.tfDel, f = tfFileById(id);
+      const ok = await confirmDialog({
+        title: L('자료를 삭제할까요?', 'Delete this material?'),
+        message: L(`<b>${esc((f && f.name) || '')}</b> 자료를 삭제하면 연결된 모든 학생의 목록에서도 사라집니다.`, `Deleting <b>${esc((f && f.name) || '')}</b> also removes it from every linked student.`),
+        okText: L('삭제', 'Delete'), tone: 'danger'
+      });
+      if (!ok) return;
+      try {
+        const res = await livePost('deleteStudentFile', Object.assign({ fileId: id }, tfCreds() || {}), { timeout: 20000 });
+        if (res && res.ok) { toast(L('자료를 삭제했습니다.', 'Material deleted.'), 'ok'); await liveLoadTeacherFiles(true); }
+        else toast(fileErrText(res), 'err');
+      } catch (err) { toast(L('서버에 연결하지 못했습니다.', 'Could not reach the server.'), 'err'); }
+    }));
   }
 
   function fileUploadFormHTML(e) {
@@ -9513,8 +9935,11 @@
         </div>`;
   }
 
-  /* 강사 포털 — 내 수강생별 학습자료 올리기 */
+  /* 강사 포털 — 내 수업자료. 서버 로그인이면 자료함·학생별 연결(서버 기준), 데모·로컬이면 예전 화면. */
   function teacherFilesTab(t) {
+    return (liveOn() && tfCreds()) ? teacherFilesTabServer() : teacherFilesTabLocal(t);
+  }
+  function teacherFilesTabLocal(t) {
     const enr = teacherEnrollments(t);
     return `
       ${teacherMaterialsGuideHTML()}
@@ -12526,7 +12951,7 @@
       id: b.bookingId,
       teacherId: b.matchedTeacherId,
       teacherType: b.teacherType,
-      student: { name: b.studentName || '' },
+      student: { name: b.studentName || '', phone: b.studentContact || (mine && mine.studentContact) || '' },
       days: b.days || (mine && mine.days) || '',
       time: b.time || (mine && mine.time) || '',
       minutes: Number(b.duration) || Number(mine && mine.duration) || 30,

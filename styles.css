@@ -1418,6 +1418,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px;min-width:720px}
 .file-form .ff-file:focus-within{outline:3px solid var(--brand-soft);outline-offset:2px}
 .file-form .ff-hint{font-size:11.5px;color:var(--muted);margin:0}
 .file-list{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
+.room-mat-list{max-height:58vh;overflow:auto;padding-right:2px}
 .file-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fff;flex-wrap:wrap}
 .file-item .fi-ico{font-size:18px}
 .file-item .fi-main{flex:1 1 180px;min-width:0;display:grid}

@@ -124,10 +124,18 @@ def _protected_names(src_text: str) -> set:
                 k = getattr(getattr(n, "key", None), "name", None)
                 if k:
                     keep.add(k)
-            if type(n).__name__ == "MemberExpression" and not n.computed:
+            if type(n).__name__ in ("MemberExpression", "StaticMemberExpression", "ComputedMemberExpression") and not n.computed:
                 p = getattr(n, "property", None)
                 if getattr(p, "name", None):
                     keep.add(p.name)
+            if type(n).__name__ == "Property":
+                k = getattr(getattr(n, "key", None), "name", None)
+                if k:
+                    keep.add(k)
+            if type(n).__name__ in ("LabeledStatement", "BreakStatement", "ContinueStatement"):
+                lab = getattr(n, "label", None)
+                if getattr(lab, "name", None):
+                    keep.add(lab.name)
             for k, v in vars(n).items():
                 if k in ("type", "range", "loc"):
                     continue
@@ -167,7 +175,7 @@ def mangle_names(text: str) -> str:
             continue
         prev = toks[i - 1].value if i > 0 else ""
         nxt = toks[i + 1].value if i + 1 < len(toks) else ""
-        if prev == "." or nxt == ":":
+        if prev == ".":
             bad.add(name)
         cnt[name] = cnt.get(name, 0) + 1
     names = [n for n in cnt if n not in bad]
@@ -264,11 +272,557 @@ def squeeze_lines(text: str) -> str:
     return "\n".join(out)
 
 
+def alias_globals(text: str) -> str:
+    """자주 쓰는 전역 이름(String·Number·Utilities 등)을 짧은 별칭으로 바꿉니다 (2026-12-28)."""
+    import esprima
+    import re as _re
+    ALIAS = {
+        'String':'S_A_','Number':'N_A_','undefined':'U_A_','Utilities':'UT_A_',
+        'PropertiesService':'PR_A_','CacheService':'CA_A_','ContentService':'CO_A_','GmailApp':'GM_A_',
+        'SpreadsheetApp':'SP_A_','Math':'MA_A_','Object':'OB_A_','Date':'DA_A_','JSON':'JS_A_',
+        'isNaN':'IN_A_','Boolean':'BO_A_','MailApp':'ML_A_','LockService':'LK_A_','Array':'AR_A_'
+    }
+    toks = esprima.tokenize(text, {'range': True, 'comment': True})
+    edits = []
+    used = set()
+    for i, tk in enumerate(toks):
+        if tk.type == 'Identifier' and tk.value in ALIAS:
+            prev = toks[i-1].value if i > 0 else ''
+            nxt = toks[i+1].value if i+1 < len(toks) else ''
+            if prev == '.' or nxt == ':':
+                continue
+            edits.append((tk.range[0], tk.range[1], ALIAS[tk.value]))
+            used.add(tk.value)
+    if not edits:
+        return text
+    out = []
+    pos = 0
+    for a, b, n in edits:
+        out.append(text[pos:a]); out.append(n); pos = b
+    out.append(text[pos:])
+    res = ''.join(out)
+    m = _re.search(r'function\s*\([^)]*\)\s*\{', res)
+    decl = 'var ' + ','.join(ALIAS[v] + '=' + v for v in sorted(used)) + ';'
+    res = res[:m.end()] + decl + res[m.end():]
+    esprima.parseScript('var __API=(' + res + ');')
+    return res
+
+
+def arrow_callbacks(text: str) -> str:
+    """콜백의 function(x){...} 를 x=>{...} 로 줄입니다 (this·arguments 를 쓰지 않는 것만, 2026-12-28)."""
+    import esprima
+    import re as _re
+    full = 'var __API=(' + text + ');'
+    off = len('var __API=(')
+    ast = esprima.parseScript(full, {'range': True})
+    allow = {'forEach', 'map', 'filter', 'some', 'every', 'sort', 'find'}
+    edits = []
+
+    def walk(n, pname=None, in_args=False):
+        if isinstance(n, list):
+            for x in n: walk(x, pname, in_args)
+            return
+        if not isinstance(n, esprima.nodes.Node):
+            return
+        t = type(n).__name__
+        if t == 'CallExpression':
+            cal = n.callee
+            p2 = None
+            if type(cal).__name__ in ('StaticMemberExpression', 'MemberExpression') and not getattr(cal, 'computed', False):
+                p2 = getattr(cal.property, 'name', None)
+            walk(n.callee, None, False)
+            walk(n.arguments, p2, True)
+            return
+        if t == 'FunctionExpression' and in_args and n.id is None:
+            ok = 0 < len(n.params) <= 3 and all(type(p).__name__ == 'Identifier' for p in n.params)
+            if ok:
+                body_text = text[n.body.range[0] - off:n.body.range[1] - off]
+                if not _re.search(r'\b(this|arguments)\b', body_text):
+                    params = [p.name for p in n.params]
+                    head = params[0] + '=>' if len(params) == 1 else '(' + ','.join(params) + ')=>'
+                    edits.append((n.range[0] - off, n.body.range[0] - off, head))
+        for k, v in vars(n).items():
+            if k in ('type', 'range', 'loc'):
+                continue
+            if isinstance(v, esprima.nodes.Node):
+                walk(v, None, False)
+            elif isinstance(v, list):
+                for x in v: walk(x, None, False)
+
+    walk(ast)
+    if not edits:
+        return text
+    edits.sort()
+    out = []
+    pos = 0
+    for a, b, n in edits:
+        out.append(text[pos:a]); out.append(n); pos = b
+    out.append(text[pos:])
+    res = ''.join(out)
+    esprima.parseScript('var __API=(' + res + ');')
+    return res
+
+
+def string_fragments(text: str) -> str:
+    """문자열 리터럴 안에서 반복되는 조각을 변수로 묶습니다 (2026-12-28)."""
+    import esprima
+    import re as _re
+    import collections
+    full = 'var __API=(' + text + ');'
+    off = len('var __API=(')
+    ast = esprima.parseScript(full, {'range': True})
+    key_pos = set()
+
+    def walk(n):
+        if isinstance(n, list):
+            for x in n: walk(x)
+            return
+        if not isinstance(n, esprima.nodes.Node):
+            return
+        if type(n).__name__ == 'Property' and not getattr(n, 'computed', False):
+            if type(n.key).__name__ == 'Literal':
+                key_pos.add(n.key.range[0] - off)
+        for k, v in vars(n).items():
+            if k in ('type', 'range', 'loc'):
+                continue
+            walk(v)
+
+    walk(ast)
+    toks = esprima.tokenize(text, {'range': True, 'comment': True})
+    strings = []
+    for tk in toks:
+        if tk.type == 'String':
+            a, b = tk.range
+            raw = text[a:b]
+            strings.append({'a': a, 'b': b, 'q': raw[0], 'inner': raw[1:-1], 'skip': a in key_pos})
+    SAFE = _re.compile(r"^[^'\"\\\n\r]+$")
+    ng = collections.Counter()
+    for s in strings:
+        if s['skip']:
+            continue
+        v = s['inner']
+        L = len(v)
+        if L < 6:
+            continue
+        seen = set()
+        for n in range(6, min(40, L) + 1):
+            for i in range(L - n + 1):
+                x = v[i:i+n]
+                if x in seen:
+                    continue
+                seen.add(x)
+                if SAFE.match(x):
+                    ng[x] += 1
+    items = sorted(ng.items(), key=lambda kv: -((kv[1]-1)*(len(kv[0])-5) - (len(kv[0]) + 12)))
+    chosen = []
+    assigned = {}
+    for x, c in items:
+        if c < 2:
+            continue
+        occ = []
+        for si, s in enumerate(strings):
+            if s['skip']:
+                continue
+            v = s['inner']
+            st = 0
+            while True:
+                p = v.find(x, st)
+                if p < 0:
+                    break
+                ok = True
+                for a0, b0, _ in assigned.get(si, []):
+                    if not (p + len(x) <= a0 or p >= b0):
+                        ok = False; break
+                if ok:
+                    occ.append((si, p))
+                st = p + 1
+        if len(occ) < 2:
+            continue
+        net = len(occ) * (len(x) - 5) - (len(x) + 14)
+        if net <= 12:
+            continue
+        idx = len(chosen)
+        chosen.append(x)
+        for si, p in occ:
+            assigned.setdefault(si, []).append((p, p + len(x), idx))
+        if len(chosen) >= 180:
+            break
+    if not chosen:
+        return text
+
+    def vname(i):
+        return 'SG' + str(i) + '_'
+
+    edits = []
+    for si, s in enumerate(strings):
+        parts = assigned.get(si)
+        if not parts:
+            continue
+        v = s['inner']; q = s['q']
+        parts.sort()
+        segs = []
+        pos = 0
+        for a0, b0, idx in parts:
+            if a0 > pos:
+                segs.append(('str', v[pos:a0]))
+            segs.append(('var', vname(idx)))
+            pos = b0
+        if pos < len(v):
+            segs.append(('str', v[pos:]))
+        expr = ''
+        for kind, val in segs:
+            if kind == 'var':
+                expr += (val + '+')
+            else:
+                expr += q + val + q + '+'
+        expr = expr.rstrip('+')
+        if not expr:
+            expr = q + q
+        edits.append((s['a'], s['b'], expr))
+    edits.sort()
+    out = []
+    pos = 0
+    for a, b, e in edits:
+        out.append(text[pos:a]); out.append(e); pos = b
+    out.append(text[pos:])
+    res = ''.join(out)
+    decls = 'var ' + ','.join(vname(i) + "='" + f + "'" for i, f in enumerate(chosen)) + ';'
+    m = _re.search(r'function\s*\([^)]*\)\s*\{', res)
+    res = res[:m.end()] + decls + res[m.end():]
+    esprima.parseScript('var __API=(' + res + ');')
+    return res
+
+
+def mangle_locals(text: str) -> str:
+    """함수 안 지역 변수·매개변수 이름을 짧게 바꿉니다 (2026-12-28 · P0-4 여유 확보).
+
+    · 스코프 분석(esprima AST)으로 지역 바인딩과 참조만 바꿉니다 — 객체 키·.속성은 건드리지 않습니다.
+    · 새 이름은 그 범위에서 보이는 상위 바인딩·자유(전역) 이름과 겹치지 않게 고릅니다.
+    · 이름 바꾸기 뒤 esprima 로 다시 파싱해 문법을 확인합니다.
+    """
+    import itertools
+    import esprima
+    from esprima import nodes as _N
+    RESERVED = {"break","case","catch","class","const","continue","debugger","default","delete","do","else","enum","export","extends","false","finally","for","function","if","implements","import","in","instanceof","interface","let","new","null","package","private","protected","public","return","static","super","switch","this","throw","true","try","typeof","var","void","while","with","yield","arguments","eval","undefined","NaN","Infinity"}
+    prefix = "var __API=("
+    code = prefix + text + ");"
+    ast = esprima.parseScript(code, {"range": True})
+    bindings = []
+    decl_ids = set()
+    node_scope = {}
+
+    class _Scope:
+        __slots__ = ("parent", "func", "bind", "free")
+        def __init__(self, parent=None):
+            self.parent = parent
+            self.func = self
+            self.bind = {}
+            self.free = set()
+
+    root = _Scope(None)
+
+    def add_bind(scope, name, node):
+        b = scope.bind.get(name)
+        if b is None:
+            b = {"name": name, "decls": [], "refs": [], "scope": scope, "final": name}
+            scope.bind[name] = b
+            bindings.append(b)
+        if node is not None:
+            decl_ids.add(id(node))
+            if node.range[0] >= len(prefix):
+                b["decls"].append(node)
+        return b
+
+    def p1(node, scope):
+        if isinstance(node, list):
+            for x in node: p1(x, scope)
+            return
+        if not isinstance(node, _N.Node):
+            return
+        node_scope[id(node)] = scope
+        t = type(node).__name__
+        if t in ("FunctionDeclaration", "FunctionExpression"):
+            if t == "FunctionDeclaration":
+                if node.id is not None:
+                    add_bind(scope.func, node.id.name, node.id)
+                fscope = _Scope(scope)
+            else:
+                fscope = _Scope(scope)
+                if node.id is not None:
+                    add_bind(fscope, node.id.name, node.id)
+            for p in node.params:
+                if isinstance(p, _N.Identifier):
+                    add_bind(fscope, p.name, p)
+                else:
+                    p1(p, fscope)
+            p1(node.body, fscope)
+            return
+        if t == "CatchClause":
+            cscope = _Scope(scope)
+            cscope.func = scope.func
+            if node.param is not None and isinstance(node.param, _N.Identifier):
+                add_bind(cscope, node.param.name, node.param)
+            elif node.param is not None:
+                p1(node.param, cscope)
+            p1(node.body, cscope)
+            return
+        if t == "VariableDeclarator":
+            if isinstance(node.id, _N.Identifier):
+                add_bind(scope.func, node.id.name, node.id)
+            else:
+                p1(node.id, scope)
+            if node.init is not None:
+                p1(node.init, scope)
+            return
+        if t == "Property":
+            if getattr(node, "computed", False):
+                p1(node.key, scope)
+            p1(node.value, scope)
+            return
+        if t == "LabeledStatement":
+            p1(node.body, scope)
+            return
+        if t in ("BreakStatement", "ContinueStatement"):
+            return
+        if t in ("StaticMemberExpression", "ComputedMemberExpression", "MemberExpression"):
+            p1(node.object, scope)
+            if t != "StaticMemberExpression" and getattr(node, "computed", False):
+                p1(node.property, scope)
+            return
+        for k, v in vars(node).items():
+            if k in ("type", "range", "loc"):
+                continue
+            if isinstance(v, _N.Node):
+                p1(v, scope)
+            elif isinstance(v, list):
+                for x in v: p1(x, scope)
+
+    p1(ast, root)
+
+    def resolve(scope, name):
+        sc = scope
+        while sc is not None:
+            b = sc.bind.get(name)
+            if b is not None:
+                return b
+            sc = sc.parent
+        return None
+
+    def p2(node):
+        if isinstance(node, list):
+            for x in node: p2(x)
+            return
+        if not isinstance(node, _N.Node):
+            return
+        scope = node_scope.get(id(node), root)
+        t = type(node).__name__
+        if t == "Identifier":
+            if id(node) in decl_ids:
+                return
+            b = resolve(scope, node.name)
+            if b is not None:
+                b["refs"].append(node)
+            else:
+                sc = scope
+                while sc is not None:
+                    sc.free.add(node.name)
+                    sc = sc.parent
+            return
+        if t == "Property":
+            if getattr(node, "computed", False):
+                p2(node.key)
+            p2(node.value)
+            return
+        if t == "LabeledStatement":
+            p2(node.body)
+            return
+        if t in ("BreakStatement", "ContinueStatement"):
+            return
+        if t in ("StaticMemberExpression", "ComputedMemberExpression", "MemberExpression"):
+            p2(node.object)
+            if t != "StaticMemberExpression" and getattr(node, "computed", False):
+                p2(node.property)
+            return
+        for k, v in vars(node).items():
+            if k in ("type", "range", "loc"):
+                continue
+            if isinstance(v, _N.Node):
+                p2(v)
+            elif isinstance(v, list):
+                for x in v: p2(x)
+
+    p2(ast)
+
+    alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ$"
+    pool = itertools.chain(alphabet, ("".join(p) for p in itertools.product(alphabet + "0123456789", repeat=2)))
+
+    by_scope = {}
+    for b in bindings:
+        by_scope.setdefault(b["scope"], []).append(b)
+
+    def depth(sc):
+        d = 0
+        while sc.parent is not None:
+            d += 1; sc = sc.parent
+        return d
+
+    scope_list = []
+    seen_sc = set()
+    for b in bindings:
+        sc = b["scope"]
+        if id(sc) not in seen_sc:
+            seen_sc.add(id(sc)); scope_list.append(sc)
+    scope_list.sort(key=depth)
+    ch_of = {}
+    for sc0 in scope_list:
+        if sc0.parent is not None:
+            ch_of.setdefault(id(sc0.parent), []).append(sc0)
+
+    edits = []
+    for sc in scope_list:
+        visible = set(RESERVED) | sc.free
+        a = sc.parent
+        while a is not None:
+            for bb in by_scope.get(a, []):
+                visible.add(bb["final"])
+            a = a.parent
+        own = by_scope.get(sc, [])
+        own_names = set(bb["name"] for bb in own)
+        # 자식 범위의 이름(섀도잉)과도 겹치지 않게 — 자식이 나중에 바꿀 이름의 원래 이름도 막습니다.
+        seen_sub = set()
+        stack = [sc]
+        desc_names = set()
+        while stack:
+            x = stack.pop()
+            for y in ch_of.get(id(x), []):
+                for bb in by_scope.get(y, []):
+                    desc_names.add(bb["name"]); desc_names.add(bb["final"])
+                stack.append(y)
+        cand = []
+        for b in own:
+            n = b["name"]
+            if len(n) <= 2:
+                continue
+            save = (len(n) - 1) * (len(b["refs"]) + len(b["decls"]))
+            if save <= 2:
+                continue
+            cand.append((save, b))
+        cand.sort(key=lambda x: (-x[0], x[1]["name"]))
+        taken = set(visible) | own_names | desc_names
+        for save, b in cand:
+            new = None
+            for c in pool:
+                if c not in taken:
+                    new = c
+                    break
+            if new is None:
+                break
+            b["final"] = new
+            taken.add(new)
+            for node in b["decls"] + b["refs"]:
+                edits.append((node.range[0] - len(prefix), node.range[1] - len(prefix), new))
+
+    edits.sort()
+    for i in range(1, len(edits)):
+        if edits[i][0] < edits[i-1][1]:
+            raise SystemExit("FAIL: 지역 이름 줄이기 편집이 겹칩니다 — 빌드를 멈춥니다.")
+    out = []
+    pos = 0
+    for s0, e0, new in edits:
+        out.append(text[pos:s0])
+        out.append(new)
+        pos = e0
+    out.append(text[pos:])
+    res = "".join(out)
+    esprima.parseScript(prefix + res + ");")
+    return res
+
+
+def bool_short(text: str) -> str:
+    """true/false 를 !0 / !1 로 줄입니다 (토큰 위치만 바꿈 — 멤버·키 이름은 건드리지 않음)."""
+    import esprima
+    toks = esprima.tokenize(text, {'range': True, 'comment': True})
+    edits = []
+    for i, tk in enumerate(toks):
+        if tk.type == 'Boolean':
+            prev = toks[i-1].value if i > 0 else ''
+            nxt = toks[i+1].value if i+1 < len(toks) else ''
+            if prev == '.' or nxt == ':':
+                continue
+            edits.append((tk.range[0], tk.range[1], '!0' if tk.value == 'true' else '!1'))
+    if not edits:
+        return text
+    out = []
+    pos = 0
+    for a, b, rep in edits:
+        out.append(text[pos:a]); out.append(rep); pos = b
+    out.append(text[pos:])
+    res = ''.join(out)
+    esprima.parseScript('var __API=(' + res + ');')
+    return res
+
+
+def merge_vars(text: str) -> str:
+    """같은 블록에 이어 붙은 var 문 두 개를 var a=1,b=2; 로 합칩니다 (2026-12-28)."""
+    import esprima
+    full = 'var __API=(' + text + ');'
+    off = len('var __API=(')
+    ast = esprima.parseScript(full, {'range': True})
+    lists = []
+
+    def walk(n):
+        if isinstance(n, list):
+            for x in n: walk(x)
+            return
+        if not isinstance(n, esprima.nodes.Node):
+            return
+        t = type(n).__name__
+        if t == 'BlockStatement':
+            lists.append(n.body)
+        elif t == 'SwitchCase':
+            lists.append(n.consequent)
+        for k, v in vars(n).items():
+            if k in ('type', 'range', 'loc'):
+                continue
+            walk(v)
+
+    walk(ast)
+    edits = []
+    for stmts in lists:
+        for i in range(1, len(stmts)):
+            a, b = stmts[i-1], stmts[i]
+            if type(a).__name__ == 'VariableDeclaration' and type(b).__name__ == 'VariableDeclaration':
+                a0 = a.range[0] - off
+                a1 = a.range[1] - off
+                b0 = b.range[0] - off
+                if a1 > a0 and text[a1-1] == ';' and text[b0:b0+3] == 'var':
+                    edits.append((a1-1, b0+3, ','))
+    if not edits:
+        return text
+    edits.sort()
+    out = []
+    pos = 0
+    for a, b, rep in edits:
+        if a < pos:
+            continue
+        out.append(text[pos:a]); out.append(rep); pos = b
+    out.append(text[pos:])
+    res = ''.join(out)
+    esprima.parseScript('var __API=(' + res + ');')
+    return res
+
+
 def build(src_text: str) -> str:
     body = strip_comments(src_text)
     try:
         body = compress_spaces(body)
+        body = alias_globals(body)
+        body = arrow_callbacks(body)
+        body = string_fragments(body)
         body = mangle_names(body)
+        body = mangle_locals(body)
+        body = merge_vars(body)
+        body = bool_short(body)
     except ImportError:
         print("경고: esprima 가 없어 공백 압축을 건너뜁니다(pip install esprima).")
     body = tighten_lines(body)

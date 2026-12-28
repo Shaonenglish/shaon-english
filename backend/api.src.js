@@ -54,7 +54,7 @@ var LEGACY_LT_ROOM_ = {
 /* 무료 Jitsi 방에는 대기실이 없습니다 — 앞 수업과 겹치지 않게 정시 입장 안내. */
 var OVL_KO_ = '앞 수업이 진행 중일 수 있으니 정시(또는 1~2분 전)에 입장해 주세요.';
 var OVL_EN_ = 'Another class may be in session right before yours — please join right on time (or 1–2 minutes early).';
-var VERSION = '2026-12-28-live-45';
+var VERSION = '2026-12-28-live-46';
 /* 수강료 표 — config.js 의 teacherTypes.rate · termOptions · rules.monthlyWeeks 와 같은 값입니다.
    서버에서도 같은 금액을 계산합니다(클라이언트가 보낸 금액을 그대로 믿지 않음).
    config.js 의 단가·기간 할인을 고치면 이 표도 함께 고쳐 주세요. */
@@ -166,8 +166,13 @@ var SHEETS = {
   ],
   Files: [
     'fileId', S_SC_, 'enrollmentId', 'name', 'mime', 'size', 'url', 'note', 'uploadedBy', S_CAT_, 'driveId',
-    'kind', 'bookId', 'emailSentAt', 'emailTo'
+    'kind', 'bookId', 'emailSentAt', 'emailTo',
+    /* 강사 자료함(P0-4) — 기존 열 뒤에 덧붙여 하위 호환 100%.
+       teacherId 소유 강사 · scope: teacher_library(개인 자료함) | student(학생 직접 자료) · deletedAt soft delete */
+    S_TID_, 'scope', 'deletedAt'
   ],
+  /* 자료함 항목 ↔ 학생 연결(P0-4) — 같은 파일을 다시 올리지 않고 참조로 배정·해제합니다. */
+  FileLinks: ['linkId', 'fileId', S_TID_, S_SC_, S_BID_, 'assignedAt', 'assignedBy', 'note', 'active'],
   Comments: [
     'commentId', S_TID_, 'teacherName', 'studentName', S_SC_, 'enrollmentId', S_BID_,
     'date', 'week', 'line1', 'line2', S_CAT_,
@@ -245,6 +250,11 @@ var ROUTES_ = {
   uploadStudentFile: uploadStudentFile_,
   deleteStudentFile: deleteStudentFile_,
   assignBook: uploadStudentFile_,
+  teacherFiles: teacherFiles_,
+  teacherUploadMaterial: teacherUploadMaterial_,
+  teacherAssignMaterial: teacherAssignMaterial_,
+  teacherUnassignMaterial: teacherUnassignMaterial_,
+  studentMaterialPdf: studentMaterialPdf_,
   bookCatalog: bookCatalog_,
   getBookPdf: getBookPdf_,
   sendLessonReview: sendLessonReview_,
@@ -2425,6 +2435,78 @@ function filesFolder_() {
   return DriveApp.createFolder(FILES_FOLDER);
 }
 
+/* 강사 개인 자료함(P0-4) — 파일은 드라이브 「샤온잉글리쉬 강사자료/{teacherId}」에 한 번만 올립니다. */
+var TEACHER_FILES_FOLDER = '샤온잉글리쉬 강사자료';
+var FILE_MAX_ = 2097152;
+var FILE_EXT_ = /\.(pdf|jpe?g|png|webp|gif|docx?|pptx?|xlsx?|txt|hwpx?|mp3|m4a|wav)$/i;
+var FILE_MIME_ = /^(application\/(pdf|msword|vnd\..*|x-hwp|x-hwpx|hwp\+zip)|image\/(jpe?g|png|webp|gif)|text\/plain|audio\/(mpeg|mp4|wav|x-wav|m4a|x-m4a))$/i;
+var STD_OK_ = { matched: 1, confirmed: 1, active: 1, teacher_confirmed: 1, invoiced: 1, paid: 1 };
+var BAD_TYPE_ = '허용되지 않는 형식입니다. PDF·이미지·문서(hwp·hwpx 포함)·음원만 올릴 수 있습니다.';
+var BIG_FILE_ = '파일은 2MB 이하만 가능합니다. 큰 파일은 드라이브 링크로 올려 주세요.';
+var FILE_AUTH_ = '강사 로그인 또는 관리자 확인이 필요합니다.';
+
+function teacherFolder_(tid) {
+  var it = DriveApp.getFoldersByName(TEACHER_FILES_FOLDER), root = it.hasNext() ? it.next() : DriveApp.createFolder(TEACHER_FILES_FOLDER), sub = root.getFoldersByName(tid);
+  return sub.hasNext() ? sub.next() : root.createFolder(tid);
+}
+function fileMimeOk_(name, mime) {
+  if (!FILE_EXT_.test(String(name || ''))) return '';
+  var m = String(mime || '').split(';')[0].trim().toLowerCase();
+  if (m && m !== 'application/octet-stream' && !FILE_MIME_.test(m)) return '';
+  return m;
+}
+function fileAuth_(p) {
+  if (p.login && p.pin) { var t = teacherAuth_(p); if (t) return { tid: t.teacherId, name: String(t.name || ''), t: t }; }
+  if (ck_(p)) return { tid: 'admin', name: '관리자', admin: true };
+  return null;
+}
+function studentList_(tid) {
+  var map = {}, out = [];
+  function add(c, n, b) {
+    var k = phoneKey_(c); if (!k) return;
+    var o = map[k];
+    if (!o) { o = map[k] = { contact: dg_(c), name: String(n || ''), enrollmentId: String(b || '') }; out.push(o); }
+    else { if (!o.name && n) o.name = n; if (!o.enrollmentId && b) o.enrollmentId = b; }
+  }
+  rd_(S_BK_).forEach(function (b) { if ((!tid || String(b.matchedTeacherId) === String(tid)) && STD_OK_[String(b.status)]) add(b.studentContact, b.studentName, b[S_BID_]); });
+  rd_('Files').forEach(function (f) { if (!f.deletedAt && String(f.scope) !== 'teacher_library' && f.studentContact && (!tid || String(f.teacherId) === String(tid))) add(f.studentContact, '', ''); });
+  rd_('FileLinks').forEach(function (l) { if (tr_(l.active) && (!tid || String(l.teacherId) === String(tid))) add(l.studentContact, '', l.bookingId); });
+  return out;
+}
+function myStudentsOk_(a, cs) {
+  if (a.admin) return true;
+  var ok = {};
+  studentList_(a.tid).forEach(function (s) { ok[phoneKey_(s.contact)] = 1; });
+  for (var i = 0; i < cs.length; i++) if (!ok[phoneKey_(cs[i])]) return false;
+  return true;
+}
+function legacyOwnerOk_(a, f) {
+  if (!f) return false;
+  if (a.admin) return true;
+  if (f.teacherId) return String(f.teacherId) === a.tid;
+  if (f.uploadedBy && String(f.uploadedBy).trim().toLowerCase() === String(a.name || '').trim().toLowerCase()) return true;
+  var ok = false;
+  rd_(S_BK_).forEach(function (b) { if (samePhone_(b.studentContact, f.studentContact) && STD_OK_[String(b.status)] && String(b.matchedTeacherId) === a.tid) ok = true; });
+  return ok;
+}
+function ownsFile_(a, row) { return !!row && !row.deletedAt && (a.admin || String(row.teacherId || '') === a.tid || (!row.teacherId && legacyOwnerOk_(a, row))); }
+function linkMaterial_(a, row, contacts, note, bid) {
+  var links = rd_('FileLinks'), out = [], owner = String(a.admin ? (row.teacherId || 'admin') : a.tid);
+  contacts.forEach(function (c) {
+    c = dg_(c); if (!c) return;
+    var hit = null;
+    for (var i = 0; i < links.length; i++) if (String(links[i].fileId) === String(row.fileId) && samePhone_(links[i].studentContact, c)) { hit = links[i]; break; }
+    if (hit) {
+      if (!tr_(hit.active)) updateById_('FileLinks', 'linkId', hit.linkId, { active: 'TRUE', assignedAt: nw_(), assignedBy: a.name, note: note || hit.note || '' });
+      out.push(hit.linkId);
+    } else {
+      var l = { linkId: 'L' + kstNow_(S_YY_) + rand_(4), fileId: row.fileId, teacherId: owner, studentContact: c, bookingId: String(bid || ''), assignedAt: nw_(), assignedBy: a.name, note: note || row.note || '', active: 'TRUE' };
+      append_('FileLinks', l); links.push(l); out.push(l.linkId);
+    }
+  });
+  return out;
+}
+
 function samePhone_(a, b) {
   var x = dg_(a), y = dg_(b);
   if (!x || !y) return false;
@@ -2435,86 +2517,79 @@ function samePhone_(a, b) {
 
 function fileRow_(r) {
   return {
-    fileId: r.fileId, name: r.name, mime: r.mime, size: Number(r.size || 0),
-    url: r.url, note: r.note, uploadedBy: r.uploadedBy, createdAt: r.createdAt,
-    enrollmentId: r.enrollmentId,
-    kind: r.kind || (r.bookId ? 'book' : (r.url ? 'link' : 'file')),
-    bookId: r.bookId || '', emailSentAt: r.emailSentAt || '', emailTo: r.emailTo || ''
+    fileId: r.fileId || '', name: r.name || '', mime: r.mime || '', size: Number(r.size || 0),
+    url: r.url || '', note: r.note || '', uploadedBy: r.uploadedBy || '', createdAt: r.createdAt || '',
+    enrollmentId: r.enrollmentId || '', kind: r.kind || (r.bookId ? 'book' : (r.url ? 'link' : 'file')),
+    bookId: r.bookId || '', emailSentAt: r.emailSentAt || '', emailTo: r.emailTo || '',
+    teacherId: r.teacherId || '', scope: r.scope || '', linkId: r.linkId || ''
   };
 }
 
-/* 학생 화면 — 내 연락처로 올라온 자료 목록 */
+/* 학생 화면 — 내 연락처에 연결된 자료 목록(FileLinks 연결 + 기존 직접 자료).
+   강사·관리자 자격으로 부르면 그 강사 범위(관리자는 전체)의 자료를 내려줍니다. */
 function studentFiles_(p) {
+  var a = fileAuth_(p);
+  if (a) {
+    var tf = teacherFiles_(p);
+    if (!tf.ok) return tf;
+    var flat = p.studentContact ? [] : tf.library.slice();
+    tf.students.forEach(function (s) {
+      if (p.studentContact && !samePhone_(s.contact, p.studentContact)) return;
+      s.links.forEach(function (l) { l.file.linkId = l.linkId; l.file.note = l.note || l.file.note; flat.push(l.file); });
+      s.files.forEach(function (f) { flat.push(f); });
+    });
+    return { ok: true, files: flat };
+  }
   var contact = dg_(p.studentContact);
   if (!contact) return NF_(S_SCR_);
-  var rows = rd_('Files').filter(function (r) { return samePhone_(r.studentContact, contact); });
-  rows.sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
-  return { ok: true, files: rows.map(fileRow_) };
+  if (p.studentPin && dg_(p.studentPin) !== pinOf_(contact)) return NFM_('auth', 'PIN이 맞지 않습니다.');
+  var out = [], seen = {};
+  rd_('FileLinks').forEach(function (l) {
+    if (!tr_(l.active) || !samePhone_(l.studentContact, contact)) return;
+    var f = findRow_('Files', 'fileId', l.fileId);
+    if (!f || f.deletedAt) return;
+    var o = fileRow_(f); o.linkId = l.linkId; o.note = o.note || l.note; o.assignedAt = l.assignedAt;
+    seen[f.fileId] = 1; out.push(o);
+  });
+  rd_('Files').forEach(function (r) {
+    if (!r.deletedAt && String(r.scope) !== 'teacher_library' && samePhone_(r.studentContact, contact) && !seen[r.fileId]) out.push(fileRow_(r));
+  });
+  return { ok: true, files: out.sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); }) };
 }
 
-/* 강사·관리자 화면 — 파일·링크·교재 하나를 학생에게 올리기
-   · p.bookId 가 있으면 대표님 교재(비공개 드라이브)를 배정합니다. (원본 링크는 내보내지 않음)
-   · p.notify 가 켜져 있고 결제 확인된 학생이면 등록된 이메일로 안내 메일을 함께 보냅니다. */
+/* 강사·관리자 화면 — 파일·링크·교재 하나를 학생에게 올리기 (권한 검증 · 2MB · 화이트리스트) */
 function uploadStudentFile_(p) {
+  var a = fileAuth_(p);
+  if (!a) return NFM_('auth', FILE_AUTH_);
   var contact = dg_(p.studentContact);
   if (!contact) return NF_(S_SCR_);
-  var bookId = String(p.bookId || '').trim();
-  var book = bookId ? bookById_(bookId) : null;
+  if (!a.admin && !myStudentsOk_(a, [contact])) return NFM_('not_your_student', '담당 수강생에게만 올릴 수 있습니다.');
+  var bookId = String(p.bookId || '').trim(), book = bookId ? bookById_(bookId) : null;
   if (bookId && !book) return NF_('unknown book: ' + bookId);
-  var name = String(book ? book.title : (p.name || 'material')).slice(0, 120);
-  var note = String(p.note || '').slice(0, 200);
-  var who = String(p.uploadedBy || '').slice(0, 40);
-  var fileId = 'F' + kstNow_(S_YY_) + rand_(4);
-  var row = null;
-
-  if (book) {
-    /* 교재 배정 — 학생은 사이트 ‘내 수업 → 학습자료’에서 화면으로만 열람합니다. */
-    row = {
-      fileId: fileId, studentContact: contact, enrollmentId: String(p.enrollmentId || ''),
-      name: name, mime: 'application/pdf', size: 0, url: '', note: note, uploadedBy: who, createdAt: nw_(),
-      kind: 'book', bookId: book.id
-    };
-  } else if (!p.dataUrl && p.url) {
-    /* 링크만 올리는 경우 — 파일 저장 없이 주소만 남깁니다. */
-    row = {
-      fileId: fileId, studentContact: contact, enrollmentId: String(p.enrollmentId || ''),
-      name: name, mime: '', size: 0, url: String(p.url), note: note, uploadedBy: who, createdAt: nw_(),
-      kind: 'link'
-    };
-  } else {
-    var dataUrl = String(p.dataUrl || '');
-    var m = /^data:([^;]*);base64,([\s\S]*)$/.exec(dataUrl);
-    if (!m) return NF_('dataUrl required');
-    try {
-      var bytes = Utilities.base64Decode(m[2]);
-      if (bytes.length > 5 * 1024 * 1024) return NF_('file too large (max 5MB)');
-      var mime = String(p.mime || m[1] || 'application/octet-stream');
-      var blob = Utilities.newBlob(bytes, mime, name);
-      var folder = filesFolder_();
-      var file = folder.createFile(blob);
-      file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-      row = {
-        fileId: fileId, studentContact: contact, enrollmentId: String(p.enrollmentId || ''),
-        name: name, mime: mime, size: bytes.length,
-        url: 'https://drive.google.com/uc?export=download&id=' + file.getId(),
-        note: note, uploadedBy: who, createdAt: nw_(), driveId: file.getId(),
-        kind: 'file'
-      };
-    } catch (err) {
-      return NF_(eMsg_(err));
+  var name = String(book ? book.title : (p.name || 'material')).slice(0, 120), note = String(p.note || '').slice(0, 200);
+  var row = { fileId: 'F' + kstNow_(S_YY_) + rand_(4), studentContact: contact, enrollmentId: String(p.enrollmentId || ''), name: name, mime: book ? 'application/pdf' : '', size: 0, url: '', note: note, uploadedBy: String(p.uploadedBy || a.name || '').slice(0, 40), createdAt: nw_(), driveId: '', kind: book ? 'book' : 'file', bookId: book ? book.id : '', teacherId: a.tid, scope: 'student', deletedAt: '' };
+  if (!book) {
+    if (!p.dataUrl && p.url) {
+      var linkUrl = String(p.url).trim();
+      if (!/^https?:\/\//i.test(linkUrl) || linkUrl.length > 2000) return NFM_('bad_url', 'http:// 또는 https:// 주소만 넣을 수 있습니다.');
+      row.url = linkUrl; row.kind = 'link';
+    } else {
+      var m = /^data:([^;]*);base64,([\s\S]*)$/.exec(String(p.dataUrl || ''));
+      if (!m) return NF_('dataUrl required');
+      var mime = fileMimeOk_(name, p.mime || m[1]);
+      if (!mime) return NFM_('type_not_allowed', BAD_TYPE_);
+      try {
+        var bytes = Utilities.base64Decode(m[2]);
+        if (bytes.length > FILE_MAX_) return NFM_('file_too_large', BIG_FILE_);
+        var file = filesFolder_().createFile(Utilities.newBlob(bytes, mime, name));
+        file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+        row.mime = mime; row.size = bytes.length; row.url = 'https://drive.google.com/uc?export=download&id=' + file.getId(); row.driveId = file.getId(); row.kind = 'file';
+      } catch (err) { return NF_(eMsg_(err)); }
     }
   }
   append_('Files', row);
   var res = { ok: true, file: fileRow_(row) };
-
-  /* 결제 확인된 학생에게만 안내 메일 — 미결제(pending)에게는 보내지 않습니다. */
-  if (tr_(p.notify)) {
-    if (!tr_(p.paid)) {
-      res.email = { sent: false, reason: 'not_paid' };
-    } else {
-      res.email = sendMaterialMail_(p, row, book);
-    }
-  }
+  if (tr_(p.notify)) res.email = tr_(p.paid) ? sendMaterialMail_(p, row, book) : { sent: false, reason: 'not_paid' };
   return res;
 }
 
@@ -2586,22 +2661,124 @@ function esc_(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-/* 링크가 없는 교재 배정 행은 학생 목록에서 bookId 로 찾습니다. */
+/* 자료 삭제 — 권한 확인(소유 강사·관리자) 후 soft delete(deletedAt) + 연결 해제 + 드라이브 정리. */
 function deleteStudentFile_(p) {
-  var id = String(p.fileId || '');
-  if (!id) return NF_('fileId required');
-  var rows = rd_('Files');
-  var hit = null;
-  for (var i = 0; i < rows.length; i++) { if (String(rows[i].fileId) === id) { hit = rows[i]; break; } }
-  if (!hit) return NF_('not found');
+  var a = fileAuth_(p);
+  if (!a) return NFM_('auth', FILE_AUTH_);
+  var id = String(p.fileId || ''), hit = id ? findRow_('Files', 'fileId', id) : null;
+  if (!hit || hit.deletedAt) return NF_('not found');
+  if (!ownsFile_(a, hit)) return NFM_('forbidden', '이 자료를 삭제할 권한이 없습니다.');
+  updateById_('Files', 'fileId', id, { deletedAt: nw_() });
+  rd_('FileLinks').forEach(function (l) { if (String(l.fileId) === id && tr_(l.active)) updateById_('FileLinks', 'linkId', l.linkId, { active: 'FALSE' }); });
   try {
-    if (hit.url) {
-      var mm = /[?&]id=([^&]+)/.exec(String(hit.url));
-      if (mm) { try { DriveApp.getFileById(mm[1]).setTrashed(true); } catch (e1) {} }
-    }
-  } catch (e2) {}
-  deleteById_('Files', 'fileId', id);
+    var did = String(hit.driveId || ''), mm = !did && /[?&]id=([^&]+)/.exec(String(hit.url || ''));
+    if (mm) did = mm[1];
+    if (did && !rd_('Files').some(function (r) { return String(r.fileId) !== id && !r.deletedAt && String(r.driveId) === did; })) DriveApp.getFileById(did).setTrashed(true);
+  } catch (e1) {}
   return { ok: true };
+}
+
+/* 강사 자료함 + 담당 학생별 연결 목록 (teacherFiles) — 관리자는 전체 조회 */
+function teacherFiles_(p) {
+  var a = fileAuth_(p);
+  if (!a) return NFM_('auth', FILE_AUTH_);
+  var lib = rd_('Files').filter(function (r) { return !r.deletedAt && String(r.scope) === 'teacher_library' && (a.admin || String(r.teacherId) === a.tid); });
+  var links = rd_('FileLinks').filter(function (l) { return tr_(l.active) && (a.admin || String(l.teacherId) === a.tid); });
+  var libMap = {}, cnt = {};
+  lib.forEach(function (r) { libMap[r.fileId] = r; });
+  links.forEach(function (l) { cnt[l.fileId] = (cnt[l.fileId] || 0) + 1; });
+  var library = lib.map(function (r) { var o = fileRow_(r); o.linkCount = cnt[r.fileId] || 0; return o; }).sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
+  var legacyAll = rd_('Files').filter(function (r) { return !r.deletedAt && String(r.scope) !== 'teacher_library'; });
+  var students = studentList_(a.admin ? '' : a.tid).map(function (s) {
+    var sl = links.filter(function (l) { return samePhone_(l.studentContact, s.contact); }).map(function (l) {
+      var f = libMap[l.fileId];
+      if (!f) return null;
+      var fo = fileRow_(f); fo.linkId = l.linkId; fo.note = l.note || fo.note; fo.assignedAt = l.assignedAt;
+      return { linkId: l.linkId, fileId: l.fileId, note: l.note || '', assignedAt: l.assignedAt || '', assignedBy: l.assignedBy || '', file: fo };
+    }).filter(Boolean);
+    var legacy = legacyAll.filter(function (f) { return samePhone_(f.studentContact, s.contact) && (a.admin || legacyOwnerOk_(a, f)); }).map(fileRow_);
+    return { contact: s.contact, name: s.name, enrollmentId: s.enrollmentId, links: sl, files: legacy };
+  });
+  return { ok: true, admin: !!a.admin, library: library, students: students };
+}
+
+/* 내 자료함에 파일·링크 한 번만 올리기 (강사 로그인 필수) — 같은 URL은 중복 저장하지 않음 */
+function teacherUploadMaterial_(p) {
+  var a = fileAuth_(p);
+  if (!a) return NF_('teacher_login');
+  var name = String(p.name || '').slice(0, 120), note = String(p.note || '').slice(0, 200), url = String(p.url || '').trim(), tid = a.admin ? 'admin' : a.tid;
+  var cs = list_(p.studentContacts || p.studentContact);
+  if (!myStudentsOk_(a, cs)) return NFM_('not_your_student', '담당 수강생에게만 배정할 수 있습니다.');
+  var libs = rd_('Files').filter(function (r) { return !r.deletedAt && String(r.scope) === 'teacher_library' && String(r.teacherId) === tid; });
+  var row = null, isNew = true;
+  if (!p.dataUrl && url) {
+    if (!/^https?:\/\//i.test(url) || url.length > 2000) return NFM_('bad_url', 'http:// 또는 https:// 주소만 넣을 수 있습니다.');
+    for (var i = 0; i < libs.length; i++) if (String(libs[i].url) === url) { row = libs[i]; isNew = false; break; }
+    if (isNew) row = { fileId: 'F' + kstNow_(S_YY_) + rand_(4), name: name || url.slice(0, 120), url: url, note: note, uploadedBy: a.name, createdAt: nw_(), kind: 'link', teacherId: tid, scope: 'teacher_library' };
+  } else {
+    var m = /^data:([^;]*);base64,([\s\S]*)$/.exec(String(p.dataUrl || ''));
+    if (!m) return NF_('dataUrl required');
+    if (!name) name = 'material';
+    var mime = fileMimeOk_(name, p.mime || m[1]);
+    if (!mime) return NFM_('type_not_allowed', BAD_TYPE_);
+    var bytes;
+    try { bytes = Utilities.base64Decode(m[2]); } catch (e0) { return NF_('file_decode'); }
+    if (bytes.length > FILE_MAX_) return NFM_('file_too_large', BIG_FILE_);
+    row = { fileId: 'F' + kstNow_(S_YY_) + rand_(4), name: name, mime: mime, size: bytes.length, note: note, uploadedBy: a.name, createdAt: nw_(), kind: 'file', teacherId: tid, scope: 'teacher_library' };
+    try {
+      var file = teacherFolder_(tid).createFile(Utilities.newBlob(bytes, mime, name));
+      file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+      row.driveId = file.getId(); row.url = 'https://drive.google.com/uc?export=download&id=' + row.driveId;
+    } catch (e1) { return NF_(eMsg_(e1)); }
+  }
+  if (isNew) append_('Files', row);
+  var res = { ok: true, file: fileRow_(row) };
+  if (cs.length) res.linkIds = linkMaterial_(a, row, cs, note, p.bookingId);
+  return res;
+}
+
+/* 자료 1개를 담당 학생 여러 명에게 연결(재업로드 없음) */
+function teacherAssignMaterial_(p) {
+  var a = fileAuth_(p);
+  if (!a) return NF_('teacher_login');
+  var fileId = String(p.fileId || ''), row = fileId ? findRow_('Files', 'fileId', fileId) : null;
+  if (!row || row.deletedAt) return NF_('not_found');
+  if (!a.admin && (String(row.scope) !== 'teacher_library' || String(row.teacherId) !== a.tid)) return NFM_('forbidden', '내 자료만 배정할 수 있습니다.');
+  var cs = list_(p.studentContacts || p.studentContact);
+  if (!cs.length) return NF_(S_SCR_);
+  if (!myStudentsOk_(a, cs)) return NFM_('not_your_student', '담당 수강생에게만 배정할 수 있습니다.');
+  return { ok: true, fileId: fileId, linkIds: linkMaterial_(a, row, cs, String(p.note || '').slice(0, 200), p.bookingId) };
+}
+
+/* 연결만 해제 — 자료함 항목·드라이브 파일은 그대로 둡니다. */
+function teacherUnassignMaterial_(p) {
+  var a = fileAuth_(p);
+  if (!a) return NF_('teacher_login');
+  var id = String(p.linkId || ''), hit = id ? findRow_('FileLinks', 'linkId', id) : null;
+  if (!hit) return NF_('not_found');
+  if (!a.admin && String(hit.teacherId) !== a.tid) return NFM_('forbidden', '내 연결만 해제할 수 있습니다.');
+  updateById_('FileLinks', 'linkId', id, { active: 'FALSE' });
+  return { ok: true, linkId: id };
+}
+
+/* 배정된 학생이 수업방에서 PDF 열기 — PIN 확인 후 드라이브 바이트를 내려줍니다. */
+function studentMaterialPdf_(p) {
+  var fileId = String(p.fileId || ''), row = fileId ? findRow_('Files', 'fileId', fileId) : null;
+  if (!row || row.deletedAt) return NF_('not_found');
+  var a = fileAuth_(p), ok = !!a && (a.admin || String(row.teacherId) === a.tid || String(row.scope) !== 'teacher_library'), who = a ? (a.admin ? 'admin' : 'teacher') : '';
+  if (!ok) {
+    var contact = dg_(p.studentContact), pin = dg_(p.studentPin || ''), name = String(p.studentName || '').replace(/\s/g, '');
+    if (!contact || pin !== pinOf_(contact)) return NFM_('auth', 'PIN 확인에 실패했습니다.');
+    var owns = rd_('FileLinks').some(function (l) { return String(l.fileId) === fileId && tr_(l.active) && samePhone_(l.studentContact, contact); }) || (String(row.scope) !== 'teacher_library' && samePhone_(row.studentContact, contact));
+    var inBk = rd_(S_BK_).some(function (b) { return samePhone_(b.studentContact, contact) && String(b.studentPin) === pin && (!name || String(b.studentName).replace(/\s/g, '') === name); });
+    if (!owns || !inBk) return NFM_('auth', '이 자료를 열 권한이 없습니다.');
+    who = 'student';
+  }
+  if (!row.driveId) return NFM_('external', '링크로 열어야 하는 자료입니다.');
+  try {
+    var bytes = DriveApp.getFileById(row.driveId).getBlob().getBytes();
+    return { ok: true, fileId: fileId, name: row.name, mime: row.mime || 'application/octet-stream', total: bytes.length, base64: Utilities.base64Encode(bytes), who: who };
+  } catch (err) { return NF_(eMsg_(err)); }
 }
 
 /* ------------------------------------------------------------------ */
