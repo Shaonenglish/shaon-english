@@ -393,10 +393,13 @@ function append_(name, obj) {
   });
   /* appendRow 는 값을 사용자가 입력한 것처럼 해석해 '0023'·'0225' 같은 앞자리 0 PIN 을
      숫자로 바꿔 저장하고, 그 행의 셀 서식도 지웁니다(서식을 미리 잡아 둬도 소용없음).
-     그래서 다음 빈 행에 setValues 로 해석 없이(문자열 그대로) 쓰고, PIN 칸은 쓴 뒤에
-     텍스트(@) 서식으로 잡아 둡니다. */
+     그래서 다음 빈 행의 PIN 칸을 텍스트(@)로 잡아 두고 → setValues 로 해석 없이 쓰고
+     → 쓴 뒤에도 다시 텍스트(@) 서식으로 확실히 잡아 둡니다. */
   var at = sh.getLastRow() + 1;
   if (at > sh.getMaxRows()) sh.insertRowAfter(sh.getMaxRows());
+  if (obj && obj.pin !== undefined) textCell_(sh, 'pin', at);
+  if (obj && obj.payoutAccount !== undefined) textCell_(sh, S_PA_, at);
+  if (obj && obj.studentPin !== undefined) textCell_(sh, 'studentPin', at);
   sh.getRange(at, 1, 1, head.length).setValues([row]);
   if (obj && obj.pin !== undefined) textCell_(sh, 'pin', at);
   if (obj && obj.payoutAccount !== undefined) textCell_(sh, S_PA_, at);
