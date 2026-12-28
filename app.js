@@ -10248,7 +10248,7 @@
                 <span>👩‍🏫 ${esc(teacherOf(l.teacherType || CFG.defaultTeacherType).name)}</span>
               </div>
               ${(l.prefStart || (l.prefDays || []).length || l.prefTime || (l.confirmedDays || []).length || l.confirmedTime) ? `<div class="lt-sched">
-                ${((l.prefDays || []).length || l.prefTime) ? `<span>📅 희망 정규 수업: <b>${regularWhen(l.prefDays, l.prefTime)}</b></span>` : ''}
+                ${((l.prefDays || []).length || l.prefTime) ? `<span>📅 희망 정규 수업: <b>${regularWhen(l.prefDays, l.prefTime)}</b>${l.prefWeekly ? ` · 주 ${l.prefWeekly}회` : ''}${l.prefMinutes ? ` · ${l.prefMinutes}분` : ''}</span>` : ''}
                 ${l.prefStart ? `<span>🚀 희망 수업 시작일: <b>${fmtDate(l.prefStart)}</b></span>` : ''}
                 ${((l.confirmedDays || []).length || l.confirmedTime) ? `<span>✅ 확정 희망 시간: <b>${regularWhen(l.confirmedDays, l.confirmedTime)}</b></span>` : ''}
               </div>` : ''}
@@ -10971,6 +10971,10 @@
     let ltPickTime = String(preset.pickTime || '');
     let ltStart = String(preset.prefStart || '');
     const ltReg = { days: (preset.prefDays || []).map(Number), time: String(preset.prefTime || '') };
+    /* ④ 주당 횟수 · 수업 길이 — 수강료 정산 참고(2026-12-28 대표님 지시). 요일을 고르면 그 수로 자동 맞춤 */
+    let ltWeekly = Number(preset.prefWeekly) || 0;
+    let ltMinutes = Number(preset.prefMinutes) === 50 ? 50 : 30;
+    let ltWeeklyManual = !!ltWeekly;
     function regTimesForDays() {
       const cands = candidates();
       const days = ltReg.days.length ? ltReg.days : [1, 2, 3, 4, 5];
@@ -11019,7 +11023,15 @@
         <div class="lt-daychips">${CFG.weekdays.map(w => `<button type="button" class="lt-daychip ${ltReg.days.indexOf(Number(w.value)) >= 0 ? 'on' : ''}${daySet && !daySet[String(w.value)] ? ' dim' : ''}" data-lt-reg-day="${w.value}">${isEn() ? w.labelEn : w.label}</button>`).join('')}</div>
         <div class="field" style="margin-top:10px"><label>${L('시작 시간 (KST)', 'Start time (KST)')}</label>
           <select id="lt-reg-time"><option value="">${L('— 선택 —', '— Select —')}</option>${times.map(t => `<option value="${t}" ${t === ltReg.time ? 'selected' : ''}>${fmtTime(t)}</option>`).join('')}</select></div>
-        <p class="lt-pick-summary">${(ltReg.days.length || ltReg.time) ? `${L('희망 정규 수업', 'Regular classes')}: <b>${regularWhen(ltReg.days, ltReg.time)}</b>` : L('요일과 시간을 골라 주세요.', 'Please choose the days and time.')}</p>
+        <div class="lt-first-label" style="margin-top:14px"><b>${L('④ 희망 주당 횟수 · 수업 시간', '④ Weekly frequency · class length')}</b>
+          <span class="hint">${L('수강료 정산에 쓰입니다. 요일을 고르면 고른 요일 수(주 N회)로 자동으로 맞춰지고, 필요하면 바꿀 수 있습니다.', 'Used for tuition settlement — it follows the number of days you pick, and you can change it.')}</span></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <div class="field"><label>${L('주 몇 회', 'Classes per week')}</label>
+            <select id="lt-weekly"><option value="0">${L('— 선택 —', '— Select —')}</option>${CFG.weeklyOptions.map(w => `<option value="${w}" ${w === ltWeekly ? 'selected' : ''}>${L(`주 ${w}회`, `${w}× a week`)}</option>`).join('')}</select></div>
+          <div class="field"><label>${L('수업 시간', 'Class length')}</label>
+            <select id="lt-minutes">${[30, 50].map(m => `<option value="${m}" ${m === ltMinutes ? 'selected' : ''}>${L(`${m}분`, `${m} min`)}</option>`).join('')}</select></div>
+        </div>
+        <p class="lt-pick-summary">${(ltReg.days.length || ltReg.time) ? `${L('희망 정규 수업', 'Regular classes')}: <b>${regularWhen(ltReg.days, ltReg.time)}</b>${ltWeekly ? ` · ${L(`주 ${ltWeekly}회`, `${ltWeekly}×/week`)}` : ''}${ltMinutes ? ` · ${L(`${ltMinutes}분`, `${ltMinutes} min`)}` : ''}` : L('요일과 시간을 골라 주세요.', 'Please choose the days and time.')}</p>
       </div>`;
     }
 
@@ -11224,6 +11236,7 @@
           learnerSame, learnerName: val('#lt-learner-name'), learnerRelation: val('#lt-learner-rel'),
           note: val('#lt-note'), focusCustom: val('#lt-focus-custom'),
           pickDate: ltPickDate, pickTime: ltPickTime, prefStart: ltStart, prefDays: ltReg.days.slice(), prefTime: ltReg.time,
+          prefWeekly: ltWeekly, prefMinutes: ltMinutes,
           /* 한국어 상담에서 영어 분야로 돌아오면 유형은 기본값부터 다시 고르게 합니다. */
           teacherType: koreanFocus ? (CFG.defaultTeacherType || curType) : curType,
           chosenTeacherId: chosenId
@@ -11326,6 +11339,7 @@
         const i = ltReg.days.indexOf(v);
         if (i >= 0) ltReg.days.splice(i, 1); else ltReg.days.push(v);
         ltReg.days.sort((a, b) => a - b);
+        if (!ltWeeklyManual) ltWeekly = ltReg.days.length;
         paint();
         return;
       }
@@ -11354,6 +11368,8 @@
       }
       if (id === 'lt-start') { ltStart = String(el.value || ''); return; }
       if (id === 'lt-reg-time') { ltReg.time = String(el.value || ''); paint(); return; }
+      if (id === 'lt-weekly') { ltWeekly = Number(el.value) || 0; ltWeeklyManual = true; paint(); return; }
+      if (id === 'lt-minutes') { ltMinutes = Number(el.value) === 50 ? 50 : 30; return; }
       const m = /^lt-date-(\d+)$/.exec(id);
       if (!m) return;
       const tSel = $(`#lt-time-${m[1]}`, root);
@@ -11454,6 +11470,8 @@
           prefStart: ltStart,
           prefDays: ltReg.days,
           prefTime: ltReg.time,
+          prefWeekly: ltWeekly,
+          prefMinutes: ltMinutes,
           learnerSame: learnerSame ? 'Y' : 'N',
           learnerName: learnerNameVal,
           learnerRelation: learnerRelVal,
@@ -12721,7 +12739,7 @@
       const regularWanted = [daysEnOf(l.prefDays), String(l.prefTime || '')].filter(Boolean).join(' ');
       const regularLine = ((l.prefDays || []).length || l.prefTime || l.prefStart || (l.confirmedDays || []).length || l.confirmedTime)
         ? `<span class="sub" style="display:block;font-size:11.5px;color:#41506b;margin-top:5px">${[
-          regularWanted ? `Preferred regular: ${esc(regularWanted)}${l.prefTime ? ' (KST)' : ''}` : '',
+          regularWanted ? `Preferred regular: ${esc(regularWanted)}${l.prefTime ? ' (KST)' : ''}${l.prefWeekly ? ` · ${l.prefWeekly}×/week` : ''}${l.prefMinutes ? ` · ${l.prefMinutes} min` : ''}` : '',
           l.prefStart ? `Start ${esc(ltDateEnShort(l.prefStart))}` : '',
           ((l.confirmedDays || []).length || l.confirmedTime) ? `✅ confirmed ${esc([daysEnOf(l.confirmedDays), String(l.confirmedTime || '')].filter(Boolean).join(' '))}${l.confirmedTime ? ' (KST)' : ''}${l.confirmedStartDate ? ' · start ' + esc(ltDateEnShort(l.confirmedStartDate)) : ''}` : ''
         ].filter(Boolean).join(' · ')}</span>`
@@ -13444,7 +13462,7 @@
                 <span class="sub">✉️ ${esc(l.email || L('없음', 'none'))}</span>
                 ${l.email ? `<button type="button" class="btn btn-line btn-sm" data-copy-text="${esc(l.email)}">📋</button>` : ''}
                 <span class="sub" style="display:block">${esc(l.program || '')}${l.reportSentAt ? ' · 📄 ' + L('결과지 전송', 'result sent') : ''}</span>
-                ${((l.prefDays || []).length || l.prefTime || l.prefStart || (l.confirmedDays || []).length || l.confirmedTime || l.confirmedStartDate) ? `<span class="sub" style="display:block;color:#41506b">${[((l.prefDays || []).length || l.prefTime) ? `${L('희망 정규 수업', 'Wanted regular')} <b>${esc(regularWhen(l.prefDays, l.prefTime))}</b>` : '', l.prefStart ? `${L('희망 수업 시작일', 'start')} <b>${fmtDate(l.prefStart)}</b>` : '', ((l.confirmedDays || []).length || l.confirmedTime) ? `✅ ${L('확정 희망 시간', 'confirmed')} <b>${esc(regularWhen(l.confirmedDays, l.confirmedTime))}</b>` : '', l.confirmedStartDate ? `${L('확정 시작일', 'start')} <b>${fmtDate(l.confirmedStartDate)}</b>` : ''].filter(Boolean).join(' · ')}</span>` : ''}</div>
+                ${((l.prefDays || []).length || l.prefTime || l.prefStart || (l.confirmedDays || []).length || l.confirmedTime || l.confirmedStartDate) ? `<span class="sub" style="display:block;color:#41506b">${[((l.prefDays || []).length || l.prefTime) ? `${L('희망 정규 수업', 'Wanted regular')} <b>${esc(regularWhen(l.prefDays, l.prefTime))}</b>${l.prefWeekly ? ` · ${L(`주 ${l.prefWeekly}회`, `${l.prefWeekly}×/week`)}` : ''}${l.prefMinutes ? ` · ${L(`${l.prefMinutes}분`, `${l.prefMinutes} min`)}` : ''}` : '', l.prefStart ? `${L('희망 수업 시작일', 'start')} <b>${fmtDate(l.prefStart)}</b>` : '', ((l.confirmedDays || []).length || l.confirmedTime) ? `✅ ${L('확정 희망 시간', 'confirmed')} <b>${esc(regularWhen(l.confirmedDays, l.confirmedTime))}</b>` : '', l.confirmedStartDate ? `${L('확정 시작일', 'start')} <b>${fmtDate(l.confirmedStartDate)}</b>` : ''].filter(Boolean).join(' · ')}</span>` : ''}</div>
               <div>${l.status === 'merged' || l.status === 'auto_cleared'
                   ? `<span class="badge badge-blue">${L('자동 정리 · 시간 확정', 'Auto-cleared · time confirmed')}</span>`
                   : (l.status === 'cancelled'
