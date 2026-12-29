@@ -54,7 +54,7 @@ var LEGACY_LT_ROOM_ = {
 /* 무료 Jitsi 방에는 대기실이 없습니다 — 앞 수업과 겹치지 않게 정시 입장 안내. */
 var OVL_KO_ = '앞 수업이 진행 중일 수 있으니 정시(또는 1~2분 전)에 입장해 주세요.';
 var OVL_EN_ = 'Another class may be in session right before yours — please join right on time (or 1–2 minutes early).';
-var VERSION = '2026-12-29-live-48';
+var VERSION = '2026-12-29-live-49';
 /* 수강료 표 — config.js 의 teacherTypes.rate · termOptions · rules.monthlyWeeks 와 같은 값입니다.
    서버에서도 같은 금액을 계산합니다(클라이언트가 보낸 금액을 그대로 믿지 않음).
    config.js 의 단가·기간 할인을 고치면 이 표도 함께 고쳐 주세요. */
@@ -418,10 +418,13 @@ function updateById_(name, key, id, patch) {
   head.forEach(function (h) { merged[h] = hit[h]; });
   Object.keys(patch).forEach(function (k) { if (head.indexOf(k) >= 0) merged[k] = patch[k]; });
   merged.updatedAt = nw_();
-  /* PIN 을 함께 저장할 때는 그 칸을 텍스트(@)로 바꿉니다 — 앞자리 0 보존. */
-  if (patch && patch.pin !== undefined) textCell_(sh, 'pin', hit._row);
-  if (patch && patch.payoutAccount !== undefined) textCell_(sh, S_PA_, hit._row);
-  if (patch && patch.studentPin !== undefined) textCell_(sh, 'studentPin', hit._row);
+  /* 행 전체를 setValues 로 다시 쓰면 patch 에 없는 칸도 함께 저장됩니다 — 그 칸이 텍스트(@) 서식이 아니면
+     setValues 가 '0919' 같은 값을 숫자 919 로 바꿔 앞자리 0 이 또 사라집니다(2026-12-29 Hannah Molina).
+     그래서 어떤 칸을 고치든 PIN·계좌·학생PIN 칸의 텍스트 서식을 먼저 잡아 둡니다. */
+  ['pin', S_PA_, 'studentPin'].forEach(function (c) {
+    var ci = head.indexOf(c);
+    if (ci >= 0) { try { sh.getRange(hit._row, ci + 1).setNumberFormat('@'); } catch (err) {} }
+  });
   sh.getRange(hit._row, 1, 1, head.length).setValues([head.map(function (h) { return merged[h]; })]);
   return merged;
 }
