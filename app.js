@@ -810,6 +810,29 @@
   let bestTeachers = null;   // null = 아직 불러오지 않음
   let bestTeachersAt = 0;
   let bestLoading = false;
+  let bestFailed = false;    // 서버에 닿지 못해 명부를 받지 못한 상태(보여 줄 목록도 없을 때)
+
+  /* 2026-12-29 — 직전에 성공적으로 받은 강사 목록을 브라우저에 캐시합니다.
+     · 다음 방문·재로딩 때는 캐시로 바로 그려 주고, 백그라운드에서 최신 목록으로 갱신합니다.
+     · 저장 공간 초과·차단은 try/catch 로 조용히 넘어갑니다(캐시 없이도 그대로 동작). */
+  const BEST_TEACHERS_CACHE_KEY = 'shaon_best_teachers_cache_v1';
+  function readBestTeachersCache() {
+    try {
+      const raw = localStorage.getItem(BEST_TEACHERS_CACHE_KEY);
+      if (!raw) return null;
+      const j = JSON.parse(raw);
+      const arr = Array.isArray(j) ? j : (j && Array.isArray(j.teachers) ? j.teachers : null);
+      if (!arr) return null;
+      const list = arr.filter(t => t && typeof t === 'object' && t.id && t.name);
+      return list.length ? list : null;
+    } catch (e) { return null; }
+  }
+  function saveBestTeachersCache(list) {
+    try {
+      if (!Array.isArray(list)) return;
+      localStorage.setItem(BEST_TEACHERS_CACHE_KEY, JSON.stringify({ at: Date.now(), teachers: list }));
+    } catch (e) { /* 저장 공간 부족·차단 → 캐시 없이 동작 */ }
+  }
 
   /* 연속된 30분 칸을 ‘19:00~21:00’처럼 묶어 보여 줍니다. */
   function slotRanges(slots) {
@@ -1023,10 +1046,12 @@
     if (!liveOn() || bestLoading) return;
     if (!force && bestTeachersAt && Date.now() - bestTeachersAt < 30000) return;
     bestLoading = true;
-    liveCall('publicTeachers', {}, { timeout: 12000 }).then(res => {
+    /* 2026-12-29 — 응답이 10초 넘게 걸리는 일이 있어 timeout 12s → 25s 로 늘립니다. */
+    liveCall('publicTeachers', {}, { timeout: 25000 }).then(res => {
       bestLoading = false;
       bestTeachersAt = Date.now();
-      if (!res || !res.ok || !Array.isArray(res.teachers)) return;
+      if (!res || !res.ok || !Array.isArray(res.teachers)) { bestTeachersLoadFailed(); return; }
+      bestFailed = false;
       const server = res.teachers.map(t => bestModelFromTeacher({
         id: t.teacherId, name: t.name, type: t.type, subjects: t.subjects, strengths: t.strengths, photo: t.photo,
         appeal: t.appeal, place: t.place, availability: t.availability, busy: t.busy, login: t.login
@@ -1034,6 +1059,8 @@
       /* 서버에 아직 없는(권한 승인 전 등록한) 이 브라우저의 강사도 함께 보여 줍니다. */
       const local = localBestTeachers().filter(l => !server.some(s => s.id === l.id || (s.name.ko && s.name.ko === l.name.ko)));
       const merged = server.concat(local);
+      /* 다음 방문·재로딩 때 바로 그릴 수 있게 직전 목록을 저장합니다. */
+      saveBestTeachersCache(merged);
       /* 레벨테스트 시간 중복 방지(2026-12-28) — 서버가 내려준 활성 레벨테스트 날짜·시간(일회성). */
       const oldLt = JSON.stringify(ltBusyDates);
       if (Array.isArray(res.ltBusy)) ltBusyDates = res.ltBusy;
@@ -1044,7 +1071,14 @@
         /* 레벨테스트 신청서가 열려 있으면 강사 이름·레벨테스트 예약 시간을 채워 다시 그립니다. */
         if (typeof ltRepaint === 'function') ltRepaint();
       }
-    }).catch(() => { bestLoading = false; bestTeachersAt = Date.now(); });
+    }).catch(() => { bestLoading = false; bestTeachersAt = Date.now(); bestTeachersLoadFailed(); });
+  }
+  /* 명부를 받지 못했을 때 — 이미 보여 주는 목록(캐시·이전 응답)이 있으면 그대로 두고,
+     아무것도 없으면 빈 화면 대신 안내 + [다시 시도]를 보여 줍니다. */
+  function bestTeachersLoadFailed() {
+    if (bestTeachers && bestTeachers.length) return;
+    bestFailed = true;
+    if (currentRoute() === 'home') renderBestTeachers();
   }
 
   /* ------------------------------------------------------------------ */
@@ -2336,15 +2370,11 @@
   function goScroll(target) {
     if (!target) return;
     if (target.startsWith('#/')) { location.hash = target; return; }
-    let tries = 0;
     const doScroll = () => {
       const el = $(target);
-      if (el && !el.hidden) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
-      /* 첫화면 강사 소개(#best-teacher)는 명부를 불러온 뒤에 열립니다 — 도착할 때까지 잠깐 기다렸다가 내려갑니다. */
-      if (target === '#best-teacher' && tries++ < 24) {
-        refreshBestTeachers(tries === 1);
-        setTimeout(doScroll, 350);
-      }
+      /* 2026-12-29 — #best-teacher 는 로딩 중에도 항상 보이므로(skeleton) 기다리지 않고 바로 내려갑니다. */
+      if (target === '#best-teacher') refreshBestTeachers();
+      if (el && !el.hidden) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
     if (currentRoute() !== 'home') {
       location.hash = '#/home';
@@ -2443,19 +2473,78 @@
       : `${CFG.bank.bank} ${CFG.bank.account} (예금주: ${CFG.bank.holder}${CFG.bank.biz ? ` · ${CFG.bank.biz}` : ''}) · 입금자명과 희망 시작일을 신청서에 적어 주세요.`;
   }
 
+  /* 첫화면 Best Teacher — 로딩 중 스켈레톤 · 0명/실패 안내 (2026-12-29) */
+  function bestSkeletonHTML() {
+    const card = `
+      <div class="bt-skel" aria-hidden="true">
+        <div class="bt-skel-photo"></div>
+        <div class="bt-skel-body">
+          <span class="bt-skel-line w55"></span>
+          <span class="bt-skel-line w95"></span>
+          <span class="bt-skel-line w80"></span>
+          <span class="bt-skel-pill"></span>
+          <span class="bt-skel-btn"></span>
+        </div>
+      </div>`;
+    return `<p class="bt-loading-note" role="status">${L('👩‍🏫 선생님 정보를 불러오는 중입니다… 잠시만 기다려 주세요.', '👩‍🏫 Loading teacher profiles… one moment, please.')}</p>`
+      + card + card + card + card + card;
+  }
+  function bestStateHTML(failed) {
+    return `<div class="bt-state">
+        <span class="bt-state-ico" aria-hidden="true">${failed ? '😥' : '👩‍🏫'}</span>
+        <p class="bt-state-msg">${failed
+          ? L('선생님 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.', 'Could not load the teacher profiles. Please try again in a moment.')
+          : L('지금 소개할 선생님이 없습니다. 잠시 후 다시 확인해 주세요.', 'No teachers to show right now. Please check back shortly.')}</p>
+        ${liveOn() ? `<button type="button" class="btn btn-line btn-sm bt-retry" id="bt-retry">${L('다시 시도', 'Try again')}</button>` : ''}
+      </div>`;
+  }
+  function bindBestRetry(grid) {
+    const retry = $('#bt-retry', grid);
+    if (!retry) return;
+    retry.addEventListener('click', () => {
+      bestFailed = false;
+      bestTeachersAt = 0;
+      renderBestTeachers();
+      refreshBestTeachers(true);
+    });
+  }
+  /* 섹션 제목 옆 인원수 배지 — 실제로 그려진 카드 수 기준 (예: 5명 / 5 teachers) */
+  function setBestCount(n) {
+    const el = $('#best-count');
+    if (!el) return;
+    if (!n) { el.hidden = true; el.textContent = ''; return; }
+    el.hidden = false;
+    el.textContent = isEn() ? (n === 1 ? '1 teacher' : `${n} teachers`) : `${n}명`;
+  }
+
   /* 첫화면 Best Teacher — 사진 · 강점 · 가능 시간 · [무료 레벨테스트] */
   function renderBestTeachers() {
     const sec = $('#best-teacher');
     const grid = $('#best-grid');
     if (!sec || !grid) return;
+    /* 2026-12-29 — 로딩 중에도 섹션을 숨기지 않습니다. ‘강사 소개’ 버튼이 기다림 없이 바로 내려옵니다. */
+    sec.hidden = false;
+    const loaded = !!bestTeachers;
     const list = (bestTeachers || localBestTeachers()).filter(teacherVisible);
+    ['bt-n1', 'bt-n2', 'bt-n3', 'bt-n4', 'bt-n5', 'bt-loading', 'bt-state-grid'].forEach(c => grid.classList.remove(c));
     if (!list.length) {
-      sec.hidden = true;
-      grid.innerHTML = '';
+      setBestCount(0);
+      if (loaded || bestFailed || !liveOn()) {
+        grid.classList.add('bt-state-grid');
+        grid.innerHTML = bestStateHTML(bestFailed);
+        bindBestRetry(grid);
+        grid.setAttribute('aria-busy', 'false');
+      } else {
+        grid.classList.add('bt-n5', 'bt-loading');
+        grid.innerHTML = bestSkeletonHTML();
+        grid.setAttribute('aria-busy', 'true');
+      }
       refreshBestTeachers();
       return;
     }
-    sec.hidden = false;
+    grid.classList.add('bt-n' + Math.min(list.length, 5));
+    grid.setAttribute('aria-busy', 'false');
+    setBestCount(list.length);
     grid.innerHTML = list.map(t => {
       const nm = bestTeacherName(t);
       const times = teacherTimesText(t);
@@ -2468,6 +2557,13 @@
         ? `<img src="${esc(t.photo)}" alt="${esc(nm)}" loading="lazy" />`
         : `<span class="bt-initials"><span>${esc(initial)}</span></span>`;
       const enName = isEn() ? '' : (t.name.en && t.name.en !== t.name.ko ? `<small>${esc(t.name.en)}</small>` : '');
+      /* 2026-12-29 — 5열 컴팩트 카드: 가능 시간은 접어 두고(누르면 펼침) 5명 카드가 한 화면에 다 들어오게 */
+      const timesHtml = times.length
+        ? `<details class="bt-times-d">
+              <summary><b>${L('가능 시간 (KST)', 'AVAILABLE TIMES (KST)')}</b><i class="bt-times-n">${isEn() ? `${times.length}` : `${times.length}개`}</i></summary>
+              <div class="bt-times-list">${times.map(l => `<span>${esc(l)}</span>`).join('')}</div>
+            </details>`
+        : `<span class="bt-times-none">${L('가능 시간은 확정 후 안내드립니다.', 'Times are confirmed with you first.')}</span>`;
       return `
         <article class="bt-card" data-bt-card="${esc(t.id)}" tabindex="0"
           aria-label="${esc(nm)} · ${L('선생님 상세 소개 보기', 'See this teacher’s profile')}">
@@ -2478,10 +2574,7 @@
             ${enOrigHtml(strengths, bestTeacherStrengthsEn(t), 'bt-orig')}
             ${rateText ? `<div class="bt-rate"><span>${L('수강료', 'Tuition')}</span><b>${rateText}</b></div>` : ''}
             <div class="bt-times">
-              <b>${L('가능 시간 (KST)', 'AVAILABLE TIMES (KST)')}</b>
-              ${times.length
-                ? times.map(l => `<span>${esc(l)}</span>`).join('')
-                : `<span>${L('가능 시간은 확정 후 안내드립니다.', 'Times are confirmed with you first.')}</span>`}
+              ${timesHtml}
               ${placeText ? `<em>${esc(placeText)}</em>` : ''}
             </div>
             <button type="button" class="bt-more" data-bt-detail="${esc(t.id)}">${L('자세히 보기', 'View profile')} →</button>
@@ -2493,14 +2586,14 @@
     $$('#best-grid [data-bt-card]').forEach(card => {
       card.addEventListener('click', ev => {
         if (ev.target.closest('[data-bt-request]')) return;
-        /* 영문 원문 접기 토글은 카드 상세창을 열지 않고 그 자리에서 펼쳐집니다. */
-        if (ev.target.closest('.en-orig')) return;
+        /* 영문 원문 접기 토글·가능 시간 펼치기 토글은 카드 상세창을 열지 않고 그 자리에서 펼쳐집니다. */
+        if (ev.target.closest('.en-orig') || ev.target.closest('.bt-times-d')) return;
         openTeacherDetail(card.dataset.btCard);
       });
       card.addEventListener('keydown', ev => {
         if (ev.key !== 'Enter' && ev.key !== ' ') return;
         if (ev.target.closest('[data-bt-request]') || ev.target.closest('[data-bt-detail]')) return;
-        if (ev.target.closest('.en-orig')) return;
+        if (ev.target.closest('.en-orig') || ev.target.closest('.bt-times-d')) return;
         ev.preventDefault();
         openTeacherDetail(card.dataset.btCard);
       });
@@ -15587,6 +15680,8 @@
 
   function boot() {
     state = loadState();
+    /* 2026-12-29 — 직전에 받은 강사 목록이 있으면 먼저 보여 주고(즉시 표시) 최신 목록은 뒤에서 갱신 */
+    bestTeachers = readBestTeachersCache();
     teacherLang = lang;
     document.documentElement.setAttribute('lang', lang);
     applyStaticLang();

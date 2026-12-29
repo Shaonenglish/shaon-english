@@ -127,13 +127,13 @@ a.nav-link{display:inline-block;line-height:1.4}
 }
 
 /* ---------------- 홈: 히어로 ---------------- */
-.hero{position:relative;padding:64px 0 0;background:linear-gradient(180deg,#fffaf6 0%,#fff 62%);overflow:hidden}
+.hero{position:relative;padding:44px 0 0;background:linear-gradient(180deg,#fffaf6 0%,#fff 62%);overflow:hidden}
 .hero-bg{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 .blob{position:absolute;border-radius:50%;filter:blur(60px);opacity:.55}
 .blob.b1{width:420px;height:420px;background:#ffd9cb;top:-140px;right:-60px}
 .blob.b2{width:360px;height:360px;background:#cdeef7;top:120px;right:290px;opacity:.45}
 .blob.b3{width:300px;height:300px;background:#ffe9b8;bottom:-120px;left:-100px;opacity:.4}
-.hero-grid{position:relative;display:grid;grid-template-columns:1.05fr .95fr;gap:48px;align-items:center;padding-bottom:56px}
+.hero-grid{position:relative;display:grid;grid-template-columns:minmax(0,1fr);gap:0;align-items:center;padding-bottom:40px;max-width:860px;margin-left:auto;margin-right:auto}
 .eyebrow{
   display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;
   background:#fff;border:1px solid #ffe0d5;color:var(--brand-d);font-size:13px;font-weight:700;
@@ -148,45 +148,6 @@ a.nav-link{display:inline-block;line-height:1.4}
 .hero-notes{display:flex;flex-wrap:wrap;gap:8px 18px;color:var(--muted);font-size:13.5px}
 .hero-notes li{position:relative;padding-left:20px}
 .hero-notes li::before{content:"✓";position:absolute;left:0;color:var(--mint);font-weight:900}
-
-.hero-visual{position:relative;min-height:400px;display:grid;place-items:center}
-.class-window{width:min(100%,430px);background:#111a2e;border-radius:22px;padding:10px;box-shadow:0 40px 70px -40px rgba(13,23,48,.7);transform:rotate(-1.4deg)}
-.cw-bar{display:flex;align-items:center;gap:8px;padding:2px 6px 9px;color:#9aa7c2;font-size:11px}
-.cw-dots{display:flex;gap:4px}
-.cw-dots i{width:7px;height:7px;border-radius:50%;background:#38445e}
-.cw-title{font-weight:600;color:#c8d2e6}
-.cw-time{margin-left:auto;background:#1c2740;padding:2px 8px;border-radius:6px;font-variant-numeric:tabular-nums}
-.cw-stage{position:relative;border-radius:14px;overflow:hidden;background:linear-gradient(160deg,#2c3a5c,#1a2542)}
-.cw-main{aspect-ratio:4/3;display:grid;place-items:center;position:relative;padding:12px}
-.cw-avatar{
-  width:112px;height:112px;border-radius:50%;display:grid;place-items:center;font-size:44px;font-weight:900;color:#fff;
-  background:linear-gradient(150deg,#ff9a76,#ff5d3d);box-shadow:0 20px 40px -20px rgba(0,0,0,.6);
-  font-family:Georgia,serif;
-}
-.cw-name{position:absolute;left:14px;top:14px;background:rgba(9,15,28,.6);color:#fff;font-size:11.5px;padding:4px 10px;border-radius:7px;backdrop-filter:blur(4px)}
-.cw-caption{
-  position:absolute;left:14px;right:14px;bottom:14px;background:rgba(255,255,255,.94);color:var(--ink);
-  font-size:13px;font-weight:700;padding:10px 14px;border-radius:12px;box-shadow:0 10px 24px -16px #000;
-}
-.cw-caption::before{content:"💬";margin-right:6px}
-.cw-self{
-  position:absolute;right:14px;bottom:76px;width:88px;height:64px;border-radius:10px;
-  background:linear-gradient(150deg,#3b6df6,#2547b8);display:grid;place-items:center;color:#fff;
-  font-size:12px;font-weight:700;border:2px solid rgba(255,255,255,.25);
-}
-.cw-foot{display:flex;align-items:center;gap:12px;padding:8px 8px 3px;color:#9aa7c2;font-size:11px}
-.cw-rec{margin-left:auto;color:#ff7b6b}
-.float-card{
-  position:absolute;display:flex;gap:10px;align-items:center;background:#fff;border-radius:16px;
-  padding:12px 16px;box-shadow:0 24px 40px -26px rgba(15,27,51,.55);border:1px solid var(--line2);
-  animation:floaty 5.5s ease-in-out infinite;
-}
-.float-card strong{display:block;font-size:13px}
-.float-card p{font-size:12.5px;color:var(--muted);margin-top:2px}
-.fc-ico{font-size:20px}
-.fc-1{left:-20%;top:-4%}
-.fc-2{right:-16%;bottom:-4%;animation-delay:1.6s}
-@keyframes floaty{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
 
 .stat-strip{
   position:relative;z-index:3;display:grid;grid-template-columns:repeat(4,1fr);gap:12px;
@@ -859,11 +820,7 @@ body.has-modal .toast-wrap{top:calc(env(safe-area-inset-top,0px) + 14px);bottom:
   .mp-side{position:static}
 }
 @media (max-width:960px){
-  .hero-grid{grid-template-columns:1fr;gap:40px}
-  .hero-visual{min-height:340px;order:2;margin-bottom:10px}
-  .class-window{transform:none;width:min(100%,380px)}
-  .fc-1{left:0;top:-4%}
-  .fc-2{right:0;bottom:0}
+  .hero-grid{gap:0}
   .stat-strip{grid-template-columns:repeat(2,1fr);gap:16px;margin-bottom:-30px}
   .stat-strip li:nth-child(2){border-right:0}
   .section{padding:72px 0}
@@ -874,9 +831,7 @@ body.has-modal .toast-wrap{top:calc(env(safe-area-inset-top,0px) + 14px);bottom:
 }
 @media (max-width:720px){
   .wrap{width:calc(100% - 32px)}
-  .fc-1,.fc-2{display:none}
   .plan-card{padding:22px 18px}
-  .hero-visual{min-height:auto}
   .hero{padding-top:44px}
   .hero h1{font-size:2.4rem}
   .hero-sub{font-size:15.5px}
@@ -914,8 +869,7 @@ body.has-modal .toast-wrap{top:calc(env(safe-area-inset-top,0px) + 14px);bottom:
 
 /* ---------------- 수업 분야 5종 · 30/50분 요금표 · 희망시간 순위 ---------------- */
 @media (max-width:1180px){
-  .float-card{display:none}
-  .hero-grid{gap:28px}
+  .hero-grid{gap:0}
 }
 .curr-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:14px}
 .plan-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:18px;max-width:840px}
@@ -1582,11 +1536,20 @@ body.has-modal .toast-wrap{top:calc(env(safe-area-inset-top,0px) + 14px);bottom:
 
 /* ---------------- Best Teacher (첫화면 선생님 카드) ---------------- */
 .best-teacher[hidden]{display:none}
-.best-teacher{background:linear-gradient(180deg,#fffdfb 0%,#fff7f1 100%)}
-.best-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,350px));gap:20px;justify-content:center}
+.best-teacher{background:linear-gradient(180deg,#fffdfb 0%,#fff7f1 100%);padding:44px 0 60px}
+.best-teacher .sec-head{margin-bottom:20px}
+.best-teacher .sec-head h2{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+/* 섹션 제목 옆 인원수 배지 — 실제로 그리는 카드 수 기준 (예: 5명 / 5 teachers) */
+.bt-count{display:inline-flex;align-items:center;padding:2px 12px;border-radius:999px;background:var(--brand-soft);border:1px solid #ffd3c6;color:var(--brand-d);font-size:.5em;font-weight:900;letter-spacing:-.01em;line-height:1.6;white-space:nowrap}
+/* 2026-12-29 — PC 에서 필리핀 원어민 5명이 한 줄로 한눈에 (5열) */
+.best-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;align-items:stretch;justify-content:center}
+.best-grid.bt-n1{grid-template-columns:minmax(0,340px)}
+.best-grid.bt-n2{grid-template-columns:repeat(2,minmax(0,340px))}
+.best-grid.bt-n3{grid-template-columns:repeat(3,minmax(0,360px))}
+.best-grid.bt-n4{grid-template-columns:repeat(4,minmax(0,1fr))}
 .bt-card{
   display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);
-  border-radius:var(--r-lg);box-shadow:var(--shadow-sm);overflow:hidden;
+  border-radius:18px;box-shadow:var(--shadow-sm);overflow:hidden;
   transition:transform .2s ease,box-shadow .2s ease;
 }
 .bt-card:hover{transform:translateY(-4px);box-shadow:var(--shadow)}
@@ -1597,29 +1560,56 @@ body.has-modal .toast-wrap{top:calc(env(safe-area-inset-top,0px) + 14px);bottom:
   background:radial-gradient(120% 120% at 30% 15%,#fff8f4 0%,#ffeadf 55%,#ffd9c9 100%);
 }
 .bt-initials span{
-  display:flex;align-items:center;justify-content:center;width:104px;height:104px;border-radius:50%;
-  background:rgba(255,255,255,.78);color:var(--brand-d);font-size:44px;font-weight:800;letter-spacing:-.02em;
+  display:flex;align-items:center;justify-content:center;width:70px;height:70px;border-radius:50%;
+  background:rgba(255,255,255,.78);color:var(--brand-d);font-size:30px;font-weight:800;letter-spacing:-.02em;
   box-shadow:0 10px 24px -16px rgba(180,55,31,.6);
 }
 .bt-type{
-  position:absolute;left:12px;top:12px;background:rgba(15,27,51,.82);color:#fff;
-  font-size:11.5px;font-weight:800;letter-spacing:.01em;padding:5px 11px;border-radius:999px;
+  position:absolute;left:8px;top:8px;background:rgba(15,27,51,.82);color:#fff;
+  font-size:10px;font-weight:800;letter-spacing:.01em;padding:3px 8px;border-radius:999px;
   backdrop-filter:blur(2px);
 }
-.bt-body{padding:18px 20px 20px;display:flex;flex-direction:column;gap:8px;flex:1}
-.bt-name{font-size:19px;letter-spacing:-.02em;display:flex;align-items:baseline;gap:7px;flex-wrap:wrap}
-.bt-name small{font-size:12.5px;font-weight:700;color:var(--muted);letter-spacing:0}
-.bt-strength{font-size:13.8px;line-height:1.65;color:var(--ink2);min-height:2.6em}
-.bt-times{border-top:1px dashed var(--line);padding-top:10px;margin-top:2px}
-.bt-times b{display:block;font-size:11px;font-weight:800;letter-spacing:.08em;color:var(--brand-d);margin-bottom:4px}
-.bt-times span{display:block;font-size:13px;font-weight:700;color:#22304a;line-height:1.6}
-.bt-times em{display:block;font-style:normal;font-size:11.5px;color:var(--muted);margin-top:3px}
+.bt-body{padding:10px 11px 11px;display:flex;flex-direction:column;gap:4px;flex:1}
+.bt-name{font-size:15.5px;letter-spacing:-.02em;display:flex;align-items:baseline;gap:5px;flex-wrap:wrap;line-height:1.3}
+.bt-name small{font-size:11px;font-weight:700;color:var(--muted);letter-spacing:0}
+.bt-strength{font-size:12px;line-height:1.45;color:var(--ink2)}
+.bt-times{border-top:1px dashed var(--line);padding-top:6px;margin-top:0}
+/* 가능 시간은 카드안에서 접어 두고 누르면 펼칩니다 — 5명이 한 화면에 들어오도록 (2026-12-29) */
+.bt-times-d>summary{display:flex;align-items:center;gap:4px;list-style:none;cursor:pointer;user-select:none}
+.bt-times-d>summary::-webkit-details-marker{display:none}
+.bt-times-d>summary::before{content:'▸';font-size:9px;line-height:1;color:var(--brand-d);transition:transform .15s}
+.bt-times-d[open]>summary::before{transform:rotate(90deg)}
+.bt-times-d>summary b{font-size:10px;font-weight:800;letter-spacing:.05em;color:var(--brand-d)}
+.bt-times-n{font-style:normal;font-size:9.5px;font-weight:800;color:var(--brand-d);background:var(--brand-soft);border-radius:999px;padding:0 5px;line-height:1.55}
+.bt-times-list{margin-top:3px;display:grid;gap:1px}
+.bt-times-list span{display:block;font-size:11.2px;font-weight:700;color:#22304a;line-height:1.42}
+.bt-times-none{display:block;font-size:10.8px;font-weight:700;color:#22304a;line-height:1.42}
+.bt-times em{display:block;font-style:normal;font-size:10.5px;color:var(--muted);margin-top:2px}
 .bt-cta{margin-top:auto;width:100%}
 .bt-cta .btn,button.bt-cta{width:100%}
+button.bt-cta{padding:8px 8px;font-size:12.5px;line-height:1.25;box-shadow:0 8px 16px -12px rgba(255,106,77,.9)}
 /* 첫화면 카드 — 강사 수강료(30분·50분) */
-.bt-rate{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#fff8f4;border:1px solid #ffe0d3;border-radius:10px;padding:7px 10px}
-.bt-rate span{font-size:11px;font-weight:800;letter-spacing:.04em;color:#a4442a}
-.bt-rate b{font-size:13.5px;color:#8b3a22;font-weight:900;letter-spacing:-.01em}
+.bt-rate{display:flex;align-items:center;gap:2px 5px;flex-wrap:wrap;background:#fff8f4;border:1px solid #ffe0d3;border-radius:9px;padding:4px 7px}
+.bt-rate span{font-size:9.5px;font-weight:800;letter-spacing:.04em;color:#a4442a}
+.bt-rate b{font-size:11px;color:#8b3a22;font-weight:900;letter-spacing:-.01em;line-height:1.4}
+/* 로딩 중 스켈레톤 · 0명/실패 안내 (2026-12-29) */
+.best-grid.bt-loading{gap:12px}
+.bt-loading-note{grid-column:1/-1;margin:0 0 2px;text-align:center;font-size:13px;font-weight:700;color:var(--muted)}
+.bt-skel{background:#fff;border:1px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:var(--shadow-sm)}
+.bt-skel-photo{aspect-ratio:1/1;background:linear-gradient(100deg,#f1f4fa 20%,#fafbfd 45%,#f1f4fa 70%);background-size:220% 100%;animation:bt-shimmer 1.4s linear infinite}
+.bt-skel-body{padding:11px 12px 12px;display:flex;flex-direction:column;gap:7px}
+.bt-skel-line{display:block;height:11px;border-radius:6px;background:#eef1f7}
+.bt-skel-line.w55{width:55%}
+.bt-skel-line.w95{width:95%}
+.bt-skel-line.w80{width:80%}
+.bt-skel-pill{display:block;height:30px;border-radius:9px;background:#fff3ee}
+.bt-skel-btn{display:block;height:34px;border-radius:999px;background:#ffd9cf;margin-top:2px}
+@keyframes bt-shimmer{0%{background-position:120% 0}100%{background-position:-120% 0}}
+@media (prefers-reduced-motion:reduce){.bt-skel-photo{animation:none}}
+.best-grid.bt-state-grid{display:block}
+.bt-state{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;padding:30px 16px;background:#fff;border:1px dashed #ffd3c6;border-radius:18px}
+.bt-state-ico{font-size:30px;line-height:1}
+.bt-state-msg{font-size:14px;font-weight:700;color:var(--ink2)}
 /* 상세 소개창 — 수강료 */
 .td-rate{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#fff8f4;border:1px solid #ffe0d3;border-radius:12px;padding:10px 14px;margin:14px 0 0}
 .td-rate span{font-size:11.5px;font-weight:800;letter-spacing:.04em;color:#a4442a}
@@ -1645,8 +1635,8 @@ body.has-modal .toast-wrap{top:calc(env(safe-area-inset-top,0px) + 14px);bottom:
 .bt-card[data-bt-card]{cursor:pointer}
 .bt-card:focus-visible{outline:2px solid var(--brand);outline-offset:3px}
 button.bt-more{
-  align-self:flex-start;background:none;border:0;padding:0;margin:0 0 2px;
-  color:var(--brand-d);font-size:12.8px;font-weight:800;letter-spacing:-.01em;cursor:pointer;
+  align-self:flex-start;background:none;border:0;padding:0;margin:0 0 1px;
+  color:var(--brand-d);font-size:11.5px;font-weight:800;letter-spacing:-.01em;cursor:pointer;
 }
 button.bt-more:hover{text-decoration:underline}
 
@@ -1695,9 +1685,9 @@ button.bt-more:hover{text-decoration:underline}
   white-space:pre-line;word-break:break-word;
 }
 /* 첫화면 카드 안 — 한 줄 강점 바로 아래 작게 */
-.bt-body > .en-orig{margin-top:-3px}
-.bt-orig summary{font-size:11px;font-weight:700}
-.bt-orig .en-orig-body{font-size:11.5px;line-height:1.55}
+.bt-body > .en-orig{margin-top:-2px;line-height:1.3}
+.bt-orig summary{font-size:10px;font-weight:700;line-height:1.35}
+.bt-orig .en-orig-body{font-size:11px;line-height:1.5}
 /* 상세 프로필 — 강점 태그 아래 · 자기어필 아래 */
 .td-orig{margin-top:8px}
 .td-orig summary{font-size:12px}
@@ -1718,14 +1708,35 @@ button.bt-more:hover{text-decoration:underline}
   .td-name{justify-content:center}
   .td-appeal{font-size:13.8px}
 }
+/* 태블릿(~1023px)은 3열 · 작은 화면(~767px)은 2열 — 가로 오버플로 없이 컴팩트하게 */
+@media (max-width:1023px){
+  .best-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+  .best-grid.bt-n1{grid-template-columns:minmax(0,340px)}
+  .best-grid.bt-n2{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .best-grid.bt-n4{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media (max-width:767px){
+  .best-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .best-grid.bt-n1{grid-template-columns:minmax(0,340px)}
+  .best-grid.bt-n2,.best-grid.bt-n4{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .bt-skel:nth-child(n+5){display:none}
+}
 @media (max-width:640px){
-  .best-grid{grid-template-columns:1fr;gap:14px}
+  .best-grid,.best-grid.bt-n1,.best-grid.bt-n2,.best-grid.bt-n3,.best-grid.bt-n4{grid-template-columns:1fr;gap:14px}
   /* 휴대폰 한 칸 카드 — 16/9 로 두면 세로 사진의 턱 아래가 잘려 얼굴이 반만 나옴 → 4/3 */
   .bt-photo{aspect-ratio:4/3}
-  .bt-body{padding:16px 18px 18px}
+  .bt-body{padding:14px 16px 16px;gap:6px}
   .bt-initials span{width:78px;height:78px;font-size:32px}
-  .bt-name{font-size:18px}
-  .bt-strength{min-height:0;font-size:13.4px}
+  .bt-name{font-size:17.5px}
+  .bt-strength{font-size:13px}
+  .bt-times-d>summary b{font-size:11px}
+  .bt-times-list span,.bt-times-none{font-size:12.5px}
+  .bt-times em{font-size:11px}
+  .bt-rate b{font-size:12.5px}
+  .bt-count{font-size:.46em}
+  button.bt-cta{padding:10px;font-size:13.5px}
+  button.bt-more{font-size:12px}
+  .bt-orig summary{font-size:11px}
 }
 
 /* ---------------- 기본 샘플(데모) 학생 표시 ---------------- */
@@ -2602,7 +2613,7 @@ button.bt-more:hover{text-decoration:underline}
 .lt-trust-for{margin:7px 0 0;font-size:12px;font-weight:700;color:var(--ink2)}
 .lt-trust-for b{display:inline-block;margin-right:4px;padding:1px 7px;border-radius:999px;background:var(--mint-soft);color:#0a8d78;font-size:11px;font-weight:900}
 /* 히어로 상단 오른쪽 — 강사 소개 바로가기 (배지와 같은 줄, 2026-12-28) */
-.hero-toprow{display:flex;align-items:center;justify-content:flex-start;gap:10px;margin:0}
+.hero-toprow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0}
 .hero-toprow .eyebrow{flex:0 1 auto;min-width:0}
 .hero-teacher-btn{
   display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:0 0 auto;white-space:nowrap;
