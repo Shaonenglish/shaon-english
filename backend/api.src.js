@@ -54,7 +54,7 @@ var LEGACY_LT_ROOM_ = {
 /* 무료 Jitsi 방에는 대기실이 없습니다 — 앞 수업과 겹치지 않게 정시 입장 안내. */
 var OVL_KO_ = '앞 수업이 진행 중일 수 있으니 정시(또는 1~2분 전)에 입장해 주세요.';
 var OVL_EN_ = 'Another class may be in session right before yours — please join right on time (or 1–2 minutes early).';
-var VERSION = '2026-12-29-live-49';
+var VERSION = '2026-12-29-live-50';
 /* 수강료 표 — config.js 의 teacherTypes.rate · termOptions · rules.monthlyWeeks 와 같은 값입니다.
    서버에서도 같은 금액을 계산합니다(클라이언트가 보낸 금액을 그대로 믿지 않음).
    config.js 의 단가·기간 할인을 고치면 이 표도 함께 고쳐 주세요. */
@@ -267,6 +267,7 @@ var ROUTES_ = {
   monthlyReview: monthlyReview_,
   warmup: warmup_,
   adminCheck: adminCheck_,
+  adminSetStatus: adminSetStatus_,
   adminSetAdminPin: adminSetAdminPin_,
   adminState: adminState_,
   adminRegisterTeacher: adminRegisterTeacher_,
@@ -3152,6 +3153,35 @@ function adminCheck_(p) {
   if (!adminPin_()) return NFM_('admin_pin_unset', '서버 속성 ADMIN_PIN 이 설정되지 않았습니다.');
   if (!ck_(p)) return NP_();
   return { ok: true, version: VERSION };
+}
+
+/* 통합 관리판(미니앱) — 해당 행의 status 칸 1칸만 변경 (2026-12-29).
+   · 관리자 PIN 확인(adminCheck_) 통과 필수.
+   · sheet 는 Bookings·LevelTests 만, status 는 각 시트의 허용값만.
+   · status 칸 하나만 setValue — PIN·studentPin·계좌 등 다른 칸·서식은 건드리지 않고,
+     어떤 메일도 보내지 않습니다. */
+function adminSetStatus_(p) {
+  /* 미니앱은 pin 으로 보냅니다 — adminCheck_ 는 adminPin 칸을 봅니다. */
+  var ac = adminCheck_({ adminPin: p.pin || p.adminPin });
+  if (!ac.ok) return ac;
+  var st = String(p.status || '');
+  var sh = String(p.sheet || '');
+  var id = String(p.id || '');
+  var c = String({
+    Bookings: 'bookingId waiting matched confirmed paid active paused done cancelled',
+    LevelTests: 'testId waiting matched confirmed done merged auto_cleared removed cancelled'
+  }[sh] || '').split(' ');
+  if (c.length < 2) return NF_('sheet');
+  if (!id) return NF_('id');
+  if (c.indexOf(st) < 1) return NF_('status');
+  return locked_(function () {
+    var hit = findRow_(sh, c[0], id);
+    if (!hit) return NF_('not found');
+    var s = sheet_(sh);
+    var col = headerOf_(s).indexOf('status') + 1;
+    s.getRange(hit._row, col).setValue(st);
+    return { ok: true, id: id, status: st, sheet: sh };
+  });
 }
 
 /* 관리자 비밀번호 변경 — 지금 비밀번호(adminPin)를 확인한 뒤 ScriptProperties 의 ADMIN_PIN 을
