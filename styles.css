@@ -1456,6 +1456,8 @@ body.has-modal .toast-wrap{top:calc(env(safe-area-inset-top,0px) + 14px);bottom:
 .tp-lt-cheer strong{display:block;font-size:14.5px;color:#7a5200;letter-spacing:-.01em}
 .tp-lt-cheer p{margin:4px 0 0;font-size:13px;line-height:1.65;color:#6b5320}
 .tp-lt-cheerline{margin:12px 0 0;padding:10px 12px;background:#fffbeb;border:1px solid #f0d98a;border-radius:10px;font-size:12.5px;line-height:1.65;color:#6b5320}
+.tp-lt-tip{margin:12px 0 0;padding:10px 12px;background:#fff4d6;border:1.5px solid #f0c24e;border-left:5px solid #e0a021;border-radius:10px;font-size:12.8px;line-height:1.65;color:#6b4a00;font-weight:600}
+.tp-lt-tip b{color:#a85700;font-weight:800}
 .tp-lt-cheerline b{color:#7a5200}
 
 /* 수업이 있는 날 응원 공지 */
@@ -2451,6 +2453,7 @@ button.bt-more:hover{text-decoration:underline}
 .must-read-fig figcaption{margin-top:6px;font-size:12px;color:#7a6a45;text-align:center}
 .tp-body .must-read{margin-bottom:14px}
 .sched-tip{margin:8px 0 12px;padding:9px 12px;border-radius:10px;background:#fff8ea;border:1px solid #f3d79a;font-size:13px;line-height:1.6;color:#7a5410;font-weight:700}
+.tp-manual .tp-lt-tip{margin:10px 0 8px}
 .must-read-tip{margin:8px 0 0;font-size:12.5px;line-height:1.65;color:#41506b;background:#f6f8fc;border-radius:9px;padding:8px 10px}
 .must-read-tip b{color:#0f2547}
 /* 📚 학생별 수업 교재 업로드 — 필독사항 안 강조 박스 + 강사 포털 상단 공지 (2026-12-23) */
@@ -2770,6 +2773,7 @@ details.must-read[open] .must-read-more{display:none}
 
 /* 결과지 모달 — 하단 고정 전송 버튼과 스크롤 여유 */
 .modal.rpt .modal-form{padding-bottom:2px}
+.rpt-tip{grid-column:1/-1;margin:0;padding:10px 12px;border-radius:10px;background:#fff4d6;border:1.5px solid #f0c24e;border-left:5px solid #e0a021;font-size:13px;line-height:1.55;color:#6b4a00;font-weight:700;letter-spacing:-.01em}
 
 /* 강사 포털 — 고정 수업방 링크 한 줄 바 (2026-12-29) */
 .tp-room-bar{padding:10px 14px;margin:0 0 12px;border:1px solid var(--line);border-radius:12px;background:#fff;box-shadow:var(--shadow-sm)}

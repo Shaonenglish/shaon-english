@@ -7624,9 +7624,10 @@
       </div>
       <ul class="tp-lt-steps">
         <li><b>1. ${L('연령별 질문지', 'Age-band questions')}</b>${L('📁 수업 자료의 ‘Free Level Test Guide & Question Bank (10–15 min)’에서 학생 나이에 맞는 질문과 체크 포인트를 열어 쓰세요. (유아 5~7 · 초등 1~3 · 4~6 · 중등 · 고등 · 성인)', 'Open “Free Level Test Guide & Question Bank (10–15 min)” in 📁 Teaching materials and use the band for the student’s age (Pre-K 5–7 · Grades 1–3 · 4–6 · Middle · High · Adult).')}</li>
-        <li><b>2. ${L('마칠 때 꼭 확인', 'Before you say goodbye')}</b>${L('희망 시작일 · 주당 횟수(1~7회)와 수업 길이(30·50분) · 선호 요일·시간대 1·2순위(KST)를 확인하고 [✅ 시간 확정]으로 바로 잡아 주세요.', 'Agree the start date, classes per week (1–7) and length (30/50 min), and the first and second choice of days and times (KST), then lock it in with [✅ Confirm time].')}</li>
+        <li><b>2. ${L('마칠 때 꼭 확인', 'Before you say goodbye')}</b>${L('희망 시작일 · 주당 횟수(1~7회)와 수업 길이(30·50분) · 선호 요일·시간대 1·2순위(KST)를 확인하고 [✅ 시간 확정]으로 바로 잡아 주세요. 확인한 첫 수업 가능 일정은 결과지의 확정 요일·시작 시간 칸에도 비워 두지 말고 함께 입력해 제출하세요(학생 이탈 방지).', 'Agree the start date, classes per week (1–7) and length (30/50 min), and the first and second choice of days and times (KST), then lock it in with [✅ Confirm time]. When the test ends, do not leave the schedule blank — enter those days and start time in the result sheet too (prevents drop-offs).')}</li>
         <li><b>3. ${L('통화 후 15분 안에 결과지', 'Result within 15 minutes')}</b>${L('테스트가 끝나면 수업방에서 [✓ End class]를 누르면 [📝 결과지 작성 및 전송] 창이 자동으로 바로 열립니다([대기·매칭]에서 직접 열어도 됩니다). 영역별 평가·추천 과정·수업시간·확정 요일·시작 시간을 골라 보내 주세요. 학생은 결과지를 받은 뒤 7일 안에 결제합니다.', 'When the test ends, [✓ End class] in the classroom opens the [📝 Write & send result] sheet automatically right away ([Standby & matches] still opens it too). Send it with the areas, course, length, days and start time. The student enrols within 7 days of receiving it.')}</li>
       </ul>
+      <p class="tp-lt-tip" role="note">💡 <b>${L('첫 수업 일정은 테스트 중에 먼저 확인!', 'Confirm the first-class schedule during the test!')}</b> ${L('테스트 중 학생의 첫 수업 가능 일정(요일·시간·희망 시작일)을 먼저 확인하고, 테스트 종료 직후 결과지([📝 결과지 작성 및 전송])의 일정 칸을 비워 두지 말고 함께 입력해 제출하세요. 학생 이탈을 막는 가장 좋은 방법입니다.', 'Ask the student’s first-class availability (days, time and preferred start date) during the test, then fill the schedule fields in the result sheet ([📝 Write & send result]) and send it right after the test — do not leave them blank. It is the best way to prevent drop-offs.')}</p>
       <p class="tp-lt-cheerline">💡 <b>${L('무료 레벨테스트에 대한 한마디', 'A note on free level tests')}</b> — ${L('무료 레벨테스트가 바로 등록으로 이어지지 않을 수 있지만, 모든 학생은 소중한 예상 고객입니다. 따뜻하고 좋은 첫인상을 남길 수 있도록 최선을 다해 주세요!', 'A free level test may not always lead to immediate enrollment, but every student is a potential regular student. Please do your very best to make a warm, great first impression!')}</p>
       <div class="tp-lt-actions">
         <button type="button" class="btn btn-primary btn-sm" data-open-teach-guide="free-level-test-guide" data-guide-lang="${isEn() ? 'en' : 'ko'}">🎓 ${L('레벨테스트 가이드 열기', 'Open the level test guide')}</button>
@@ -8884,8 +8885,8 @@
       },
       {
         t: L('2) 레벨테스트 10~15분 · 희망 시간 확인 → 첫 정규 수업까지 잡기', '2) Test in 10–15 minutes · confirm the schedule, book the first regular class'),
-        b: L('테스트는 10~15분입니다. 마칠 때 수업방 상단 [📅 스케줄 / 달력]의 질문(“무슨 요일, 어느 시간이 좋으세요?”)을 학생과 함께 보며 희망 시작일 · 주당 횟수(1~7회)와 수업 길이(30·50분) · 선호 요일·시간 1·2순위(KST)를 확인하고, 최대한 그 자리에서 첫 정규 수업 일정까지 잡아 확정해 주세요.',
-          'The test runs 10–15 minutes. At the end, open [📅 Schedule / calendar] in the classroom and go through it with the student: the start date, classes per week (1–7) and length (30/50 min), and the first and second choice of days and times (KST). Then lock in the first regular class on the spot wherever possible.')
+        b: L('테스트는 10~15분입니다. 마칠 때 수업방 상단 [📅 스케줄 / 달력]의 질문(“무슨 요일, 어느 시간이 좋으세요?”)을 학생과 함께 보며 희망 시작일 · 주당 횟수(1~7회)와 수업 길이(30·50분) · 선호 요일·시간 1·2순위(KST)를 확인하고, 최대한 그 자리에서 첫 정규 수업 일정까지 잡아 확정해 주세요. 테스트가 끝나면 결과지의 확정 요일·시작 시간 칸을 비워 두지 말고, 확인한 첫 수업 가능 일정을 함께 입력해 제출하세요(학생 이탈 방지).',
+          'The test runs 10–15 minutes. At the end, open [📅 Schedule / calendar] in the classroom and go through it with the student: the start date, classes per week (1–7) and length (30/50 min), and the first and second choice of days and times (KST). Then lock in the first regular class on the spot wherever possible. When the test ends, do not leave the confirmed days and start time blank — enter the first-class schedule you confirmed in the result sheet and send it with the result (prevents drop-offs).')
       },
       {
         t: L('3) 결과지 즉시 전송 — 7일 내 결제 안내', '3) Send the result at once — payment within 7 days'),
@@ -8939,6 +8940,7 @@
       <ol>
         ${steps.map(s => `<li><b>${esc(s.t)}</b><p>${esc(s.b)}</p></li>`).join('')}
       </ol>
+      <p class="tp-lt-tip" role="note">💡 <b>${L('첫 수업 일정은 테스트 중에 확인 → 결과지에 함께 입력!', 'Confirm the first-class schedule during the test → enter it in the result sheet!')}</b> ${L('테스트 중 학생의 첫 수업 가능 일정(요일·시간·희망 시작일)을 먼저 확인하고, 테스트 종료 직후 결과지([📝 결과지 작성 및 전송])의 일정 칸을 비워 두지 말고 함께 입력해 제출하세요. 학생 이탈을 막는 가장 좋은 방법입니다.', 'Confirm the student’s first-class availability (days, time and preferred start date) during the test, then fill the schedule fields in the result sheet ([📝 Write & send result]) and send it right after the test — do not leave them blank. It is the best way to prevent drop-offs.')}</p>
       <p class="tp-manual-note">${L('※ 결과지 전송 후 7일 이내 미등록 시 재신청은 유료 테스트(5,000원)로 진행됩니다.', '※ If you do not enroll within 7 days after receiving your level test result, re-application requires a paid test (KRW 5,000).')}</p>
     </div>`;
   }
@@ -12890,8 +12892,8 @@
       k: 'four steps flow process first class enrolment',
       q: 'What are the four steps from level test to the first regular class?',
       qKo: '레벨테스트에서 첫 정규 수업까지 네 단계는 무엇인가요?',
-      a: '1) A student books a free level test with you — an email arrives, confirm the time within 6 hours in [Standby & matches].\n2) Run the test for 10–15 minutes using the Free Level Test Guide.\n3) When the test ends, press [✓ End class] in the classroom — the result sheet window ([📝 Write & send result]) opens automatically right away (or open it in [Standby & matches]). Send it — the student enrols within 7 days.\n4) Once payment is confirmed, the first regular class is booked and you receive a congratulations email with the Class Agreement. Upload the student’s textbook right away (see the next question).',
-      aKo: '1) 학생이 선생님의 무료 레벨테스트를 신청합니다 — 메일이 오면 [Standby & matches]에서 6시간 이내에 시간을 확정합니다.\n2) Free Level Test Guide를 열고 10~15분 동안 테스트를 진행합니다.\n3) 테스트가 끝나면 수업방에서 [✓ End class]를 누르세요 — 결과지 창([📝 Write & send result])이 자동으로 바로 열립니다([Standby & matches]에서 직접 열어도 됩니다). 결과지를 보내면 학생은 7일 안에 등록합니다.\n4) 입금이 확인되면 첫 정규 수업이 잡히고 Class Agreement와 함께 축하 메일이 갑니다. 학생의 교재를 바로 올려 주세요(다음 질문 참고).'
+      a: '1) A student books a free level test with you — an email arrives, confirm the time within 6 hours in [Standby & matches].\n2) Run the test for 10–15 minutes using the Free Level Test Guide.\n3) When the test ends, press [✓ End class] in the classroom — the result sheet window ([📝 Write & send result]) opens automatically right away (or open it in [Standby & matches]). Send it — the student enrols within 7 days. Confirm the student’s first-class schedule (days, time, start date) during the test and enter it in the result sheet instead of leaving it blank.\n4) Once payment is confirmed, the first regular class is booked and you receive a congratulations email with the Class Agreement. Upload the student’s textbook right away (see the next question).',
+      aKo: '1) 학생이 선생님의 무료 레벨테스트를 신청합니다 — 메일이 오면 [Standby & matches]에서 6시간 이내에 시간을 확정합니다.\n2) Free Level Test Guide를 열고 10~15분 동안 테스트를 진행합니다.\n3) 테스트가 끝나면 수업방에서 [✓ End class]를 누르세요 — 결과지 창([📝 Write & send result])이 자동으로 바로 열립니다([Standby & matches]에서 직접 열어도 됩니다). 결과지를 보내면 학생은 7일 안에 등록합니다. 테스트 중에 학생의 첫 수업 가능 일정(요일·시간·희망 시작일)을 확인해 결과지 일정 칸을 비워 두지 말고 함께 입력해 제출하세요.\n4) 입금이 확인되면 첫 정규 수업이 잡히고 Class Agreement와 함께 축하 메일이 갑니다. 학생의 교재를 바로 올려 주세요(다음 질문 참고).'
     },
     {
       g: 'books',
@@ -12903,11 +12905,11 @@
     },
     {
       g: 'result',
-      k: 'result sheet schedule not decided blank time empty',
+      k: 'result sheet schedule first class first class schedule preferred schedule start date confirmed days time not decided blank time empty 첫 수업 일정 첫수업 일정 첫 수업 첫수업 희망 시작일 시작일 일정 입력 요일',
       q: 'The student has not decided the regular schedule yet. What do I put in the result sheet?',
       qKo: '학생이 아직 정규 시간표를 정하지 않았어요. 결과지에는 무엇을 적나요?',
-      a: 'Choose “Not decided yet (leave blank)” for the confirmed days and time. Leave both fields as they are and send the result. The director fills the schedule in after payment. Never write a made-up time — the time in the result sheet is what the student sees.',
-      aKo: '확정 요일과 시간은 “아직 미정(비워 두기)”을 고르세요. 두 칸을 그대로 두고 결과지를 보내면 됩니다. 원장님이 입금 후 시간표를 채웁니다. 지어낸 시간은 절대 적지 마세요 — 결과지에 적은 시간이 학생에게 보입니다.'
+      a: 'First, confirm the student’s first-class availability (days, time and preferred start date) during the test — ask before you say goodbye. If the student can choose, do not leave the schedule fields blank: tap the confirmed days and select the start time in the result sheet right after the test and send it together. Filling the schedule in the result sheet is the best way to prevent drop-offs. Only when the schedule truly cannot be decided after asking, choose “Not decided yet (leave blank)” for the confirmed days and time, leave both fields as they are and send the result. The director fills the schedule in after payment. Never write a made-up time — the time in the result sheet is what the student sees.',
+      aKo: '테스트 중에 학생의 첫 수업 가능 일정(요일·시간·희망 시작일)을 먼저 확인하세요 — 마치기 전에 꼭 물어보세요. 학생이 정할 수 있으면 일정 칸을 비워 두지 말고, 테스트 종료 직후 결과지에서 확정 요일을 누르고 시작 시간을 골라 함께 입력해 제출하세요. 결과지에 일정을 함께 적어 보내는 것이 학생 이탈을 막는 가장 좋은 방법입니다. 물어봤는데도 정말 정할 수 없을 때만 확정 요일과 시간을 “아직 미정(비워 두기)”으로 두고 두 칸을 그대로 둔 채 결과지를 보내면 됩니다. 원장님이 입금 후 시간표를 채웁니다. 지어낸 시간은 절대 적지 마세요 — 결과지에 적은 시간이 학생에게 보입니다.'
     },
     {
       g: 'pay',
@@ -13855,6 +13857,7 @@
           </div>
           <div class="field"><label>${L('추천 수업시간', 'Recommended length')}</label>
             <select data-rpt-minutes><option value="30" ${Number(rep.minutes) === 50 ? '' : 'selected'}>${L('30분', '30 min')}</option><option value="50" ${Number(rep.minutes) === 50 ? 'selected' : ''}>${L('50분', '50 min')}</option></select></div>
+          <p class="rpt-tip" role="note">💡 ${L('테스트 중 학생의 첫 수업 가능 일정(요일·시간·희망 시작일)을 먼저 확인하고, 결과지의 일정 칸을 비워 두지 말고 함께 입력해 제출하세요! (학생 이탈 방지)', 'Tip: Confirm the student’s preferred first class schedule during the test and fill it in here to prevent drop-offs!')}</p>
           <div class="field full">
             <label>${L('확정 수업 요일 (Confirmed class days)', 'Confirmed class days')}</label>
             <div class="lt-daychips" id="rpt-days">${CFG.weekdays.map(w => `<button type="button" class="lt-daychip ${(rep.confirmedDays || []).map(Number).indexOf(Number(w.value)) >= 0 ? 'on' : ''}" data-rpt-day="${w.value}">${isEn() ? w.labelEn : w.label}</button>`).join('')}</div>
@@ -13863,7 +13866,7 @@
           <div class="field">
             <label>${L('확정 시작 시간 (KST)', 'Confirmed start time (KST)')}</label>
             <select data-rpt-time>${rptTimeOptions(rep.confirmedTime || '')}</select>
-            <span class="hint">${L('학생과 정한 시작 시간입니다. 결과지 메일과 관리자 레벨테스트 목록에 함께 표시됩니다. 아직 정하지 않았다면 그대로 ‘아직 미정’으로 두세요(그때는 요일도 비워 둡니다).', 'The start time you agreed on — it also appears in the result email and the director’s level-test list. If it is not decided yet, leave it on “Not decided yet” (and leave the days empty too).')}</span>
+            <span class="hint">${L('학생과 정한 시작 시간입니다. 결과지 메일과 관리자 레벨테스트 목록에 함께 표시됩니다. 테스트 중에 정하지 못했을 때만 그대로 ‘아직 미정’으로 두세요(그때는 요일도 비워 둡니다).', 'The start time you agreed on — it also appears in the result email and the director’s level-test list. Only if it cannot be decided during the test, leave it on “Not decided yet” (and leave the days empty too).')}</span>
           </div>
           <div class="field full"><label>${L('학생 이메일 (결과지 받을 주소)', 'Student email (where the result goes)')} ${lt.hasEmail ? '' : '<span class="req">*</span>'}</label>
             ${lt.hasEmail
@@ -15147,17 +15150,19 @@
       t: { ko: '레벨테스트 직후에는 무엇을 하나요? (결과지·등록)', en: 'What do I do right after a level test? (Result sheet)' },
       k: ['result sheet', 'result', 'results', 'write result', 'send result', 'after level test', 'after the test', 'right after',
         'end class', 'end class button', 'finish class', 'room end', 'test end',
+        'first class schedule', 'first class', 'preferred first class', 'start date', 'confirmed schedule', 'schedule input',
         'report', 'feedback', 'enrollment', 'enrolment', 'enrol', 'enroll', 'register student', 'not decided yet', 'leave blank',
         '결과지', '결과지 작성', '결과지 전송', '레벨테스트 후', '레테 후', '수업 후', '등록', '수강', '미정', '비워', '작성',
+        '첫 수업 일정', '첫수업 일정', '첫 수업', '첫수업', '희망 시작일', '시작일', '확정 일정', '일정 입력',
         '수업 종료', '수업종료', '종료 버튼', '레테 종료', '레벨테스트 종료'],
       a: {
         ko: ['테스트가 끝나면 수업방에서 **[✓ End class]**를 누르세요. 그러면 **[📝 Write & send result]** 결과지 작성 창이 자동으로 바로 열립니다. (예전처럼 **🎯 Standby & matches**에서 [📝 Write & send result]를 눌러 열어도 됩니다.)',
-          '결과지 작성 창에서 영역별 평가·추천 과정·수업시간·한 줄 코멘트를 보내 주세요. **15분 안에** 보내는 것을 권장합니다.',
-          '정규 스케줄이 아직 정해지지 않았으면 **“Not decided yet (leave blank)”**를 고르세요. 학생은 결과지를 받은 뒤 **7일 이내** 스스로 결정해 등록하므로, 강사님이 따로 등록을 재촉하거나 수강료를 안내하지 않으셔도 됩니다.',
+          '결과지 작성 창에서 영역별 평가·추천 과정·수업시간·한 줄 코멘트를 보내 주세요. **15분 안에** 보내는 것을 권장합니다. **확정 요일·시작 시간**도 비워 두지 말고 함께 골라 주세요 — 테스트 중에 학생의 **첫 수업 가능 일정(요일·시간·희망 시작일)**을 먼저 확인해 그대로 입력하면 학생 이탈을 막을 수 있습니다.',
+          '물어봤는데도 정규 스케줄이 아직 정해지지 않았으면 **“Not decided yet (leave blank)”**를 고르세요. 학생은 결과지를 받은 뒤 **7일 이내** 스스로 결정해 등록하므로, 강사님이 따로 등록을 재촉하거나 수강료를 안내하지 않으셔도 됩니다.',
           '정규 수업방에서 **[✓ End class]**를 누르면 기존대로 필수 수업 코멘트 창이 열립니다. 결과지 작성 창이 자동으로 열리는 것은 무료 레벨테스트 수업방뿐입니다.'],
         en: ['When the test ends, press **[✓ End class]** in the classroom. The **[📝 Write & send result]** sheet opens automatically right away. (You can still open it in **🎯 Standby & matches** by pressing [📝 Write & send result], as before.)',
-          'In the result sheet, send the area scores, recommended course, class length and a one-line comment — within **15 minutes** is recommended.',
-          'If the regular schedule is not decided yet, choose **“Not decided yet (leave blank)”**. The student decides and enrols by themselves **within 7 days** of receiving it, so you do not need to push enrolment or quote tuition.',
+          'In the result sheet, send the area scores, recommended course, class length and a one-line comment — within **15 minutes** is recommended. **Confirm the student’s first-class schedule (days, time, preferred start date) during the test, and enter the confirmed days and start time in the result sheet instead of leaving them blank — it prevents drop-offs.**',
+          'Only if the regular schedule is still not decided after asking, choose **“Not decided yet (leave blank)”**. The student decides and enrols by themselves **within 7 days** of receiving it, so you do not need to push enrolment or quote tuition.',
           'In a regular class room, **[✓ End class]** still opens the mandatory class comment window. The result sheet opens automatically only in a free level test room.']
       },
       acts: [{ type: 'tab', v: 'live', primary: true, label: { ko: '🎯 Standby & matches에서 결과지 쓰기', en: '🎯 Write it in Standby & matches' } }]
