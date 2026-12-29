@@ -2358,7 +2358,15 @@
   }
 
   function router() {
-    const route = currentRoute();
+    let route = currentRoute();
+    /* #/leveltest — 레벨테스트 신청 화면(홈의 신청 모달)으로 자연 연결 (2026-12-29 P2-1) */
+    if (route === 'leveltest') {
+      if (location.hash !== '#/home') history.replaceState(null, '', location.pathname + location.search + '#/home');
+      route = 'home';
+      setTimeout(() => { try { openLevelTest(); } catch (e) { /* ignore */ } }, 80);
+    }
+    /* 강사 포털에서는 학생용 헤더 메뉴·하단 CTA 바를 숨깁니다 (2026-12-29 P0-1) */
+    document.body.classList.toggle('is-teacher', route === 'teacher');
     /* 관리자 화면을 떠나면 ‘새 강사 승인’ 집중 화면은 풀립니다 — 다시 들어오면 평소 대시보드. */
     if (route !== 'admin') adminFocus = false;
     autoComplete();
@@ -3336,7 +3344,7 @@
               <div class="sum-row"><span>${L('계좌', 'Account')}</span><b>${esc(isEn() ? CFG.bank.bankEn : CFG.bank.bank)} ${esc(CFG.bank.account)}</b></div>
               <div class="sum-row"><span>${L('상태', 'Status')}</span><b><span class="badge badge-yellow">${L('입금 대기', 'Awaiting payment')}</span></b></div>
             </div>` : ''}
-            ${liveMatchBox(e)}
+            ${liveMatchBox(e, { pending: !!(e && e.status === 'pending') })}
             ${e && isPhonicsEnrollment(e) ? `<div style="margin:18px 0 0;text-align:left">${phonicsBuyCard()}</div>` : ''}
             <div class="done-actions">
               <a class="btn btn-primary" href="#/mypage" id="done-mypage">${L('내 강의실에서 확인', 'Open My Classroom')}</a>
@@ -3939,6 +3947,7 @@
           const id = $('#lt-login').value.trim().toLowerCase();
           const pin = $('#lt-pin').value.trim();
           if (!id || !pin) { toast(L('강사 ID 또는 PIN이 맞지 않습니다.', 'Teacher ID or PIN is incorrect.'), 'err'); return; }
+          let netErr = false;
           if (liveOn()) {
             try {
               const res = await liveCall('teacherLogin', { login: id, pin });
@@ -3954,11 +3963,18 @@
                 toast(res.message || L('원장님 승인 대기 중인 강사입니다. 승인되면 홈페이지·시간표에 노출되고 수업용 교재가 열립니다.', 'This teacher is awaiting the director’s approval. Once approved, the site listing and textbooks open.'), 'err');
                 return;
               }
+              /* 서버가 ‘네트워크 오류’로 답한 경우 — PIN 오류와 구분해 안내합니다 (2026-12-29 P1-7). */
+              if (res && (res.error === 'network' || res.error === 'timeout')) netErr = true;
               /* 아이디·PIN이 없다는 답이거나 서버 오류면, 아래 테스트 계정으로 다시 확인합니다. */
-            } catch (err) { /* 백엔드에 닿지 않으면 아래 계정으로 확인 */ }
+            } catch (err) { netErr = true; /* 백엔드에 닿지 않으면 아래 계정으로 확인 */ }
           }
           const t = state.teachers.find(x => x.pin && String(x.login).toLowerCase() === id && String(x.pin) === pin);
-          if (!t) { toast(L('강사 ID 또는 PIN이 맞지 않습니다.', 'Teacher ID or PIN is incorrect.'), 'err'); return; }
+          if (!t) {
+            toast(netErr
+              ? L('서버에 연결하지 못했습니다. 인터넷 연결을 확인하고 잠시 후 다시 시도해 주세요.', 'Could not reach the server. Check your connection and try again in a moment.')
+              : L('강사 ID 또는 PIN이 맞지 않습니다.', 'Teacher ID or PIN is incorrect.'), 'err');
+            return;
+          }
           /* 이 브라우저에만 저장된 초대 강사면, 지금 실시간 명부로 올려 보고 그 계정으로 들어갑니다. */
           if (t.registeredVia === 'invite' && !t.live) {
             const pushed = await pushLocalInviteTeacher(t);
@@ -5451,14 +5467,18 @@
   /* ------------------------------------------------------------------ */
   /* 내 강의실                                                           */
   /* ------------------------------------------------------------------ */
-  /* 📌 학생 필독사항 — 매월 30일까지 출결표 상호 확인 (2026-12-20 대표님 지시) */
+  /* 📌 학생 필독사항 — 매월 30일까지 출결표 상호 확인 (2026-12-20 대표님 지시)
+     · 2026-12-29 P1-4: 기본 접힘(details)으로 바꿔 대시보드가 첫 화면에 바로 오게 합니다. */
   function studentMustReadNotice() {
     const img = `assets/attendance-example-${isEn() ? 'en' : 'kr'}.png`;
-    return `<div class="panel panel-pad must-read must-read-student" id="student-must-read">
-      <div class="must-read-head">
+    let open = false;
+    try { open = sessionStorage.getItem('talktalk.mustread_student_open') === '1'; } catch (e) { /* ignore */ }
+    return `<details class="panel panel-pad must-read must-read-student" id="student-must-read"${open ? ' open' : ''}>
+      <summary class="must-read-head">
         <span class="must-read-badge">📌 ${L('필독사항', 'Must-Read Notice')}</span>
         <h2>${L('매월 30일까지 — 담당 강사와 수업 출결표를 함께 확인해 주세요', 'By the 30th of every month — confirm the attendance sheet with your teacher')}</h2>
-      </div>
+        <span class="must-read-more">${L('자세히 보기 ▾', 'Read more ▾')}</span>
+      </summary>
       <p class="must-read-lead">${L('매월 <b>30일까지</b> 마지막 수업 시간에 담당 강사와 <b>수업 출결표(출석·결석·보강·당일취소)</b>를 함께 확인해 주세요. <b>학생이 출결표 확인을 마쳐야 강사료 정산·지급이 진행</b>됩니다.',
         'By the <b>30th of every month</b>, please review and confirm the <b>Attendance &amp; Make-up Sheet</b> (completed, absent, make-up, same-day cancellations) together with your teacher during the last class of the month. <b>Monthly payout is released after you confirm the attendance sheet.</b>')}</p>
       <figure class="must-read-fig">
@@ -5467,7 +5487,7 @@
         </a>
         <figcaption>${L('눌러서 크게 보기 — 학생과 강사가 함께 확인하는 출결표 예시', 'Tap to enlarge — the attendance sheet example you check together')}</figcaption>
       </figure>
-    </div>`;
+    </details>`;
   }
 
   function renderMyPage() {
@@ -5518,6 +5538,8 @@
       myTab = b.dataset.tab;
       renderMyPage();
     }));
+    const sr = $('#student-must-read');
+    if (sr) sr.addEventListener('toggle', () => { try { sessionStorage.setItem('talktalk.mustread_student_open', sr.open ? '1' : '0'); } catch (e) { /* ignore */ } });
 
     const body = $('#mp-body');
     if (e.status === 'pending') {
@@ -5575,7 +5597,7 @@
           <div class="sum-row"><span>${L('입금 금액', 'Amount')}</span><b style="color:var(--brand-d)">${won(e.totalPrice)}</b></div>
           <div class="sum-row"><span>${L('입금 계좌', 'Account')}</span><b>${esc(isEn() ? CFG.bank.bankEn : CFG.bank.bank)} ${esc(CFG.bank.account)}</b></div>
         </div>
-        <p class="note-line">${L('입금자명이 다르면', 'If the transfer comes from another name, write to')} <a href="mailto:${esc(CFG.business.email)}">${esc(CFG.business.email)}</a>${L('-으로 알려 주세요.', '.')}</p>
+        <p class="note-line">${L('입금자명이 다르면', 'If the transfer comes from another name, write to')} <a href="mailto:${esc(CFG.business.email)}">${esc(CFG.business.email)}</a>${L('으로 알려 주세요.', '.')}</p>
       </div>`;
   }
 
@@ -7271,14 +7293,19 @@
   function renderTeacher() {
     const view = $('#view-teacher');
     const t = currentTeacher();
-    if (!t) { view.innerHTML = loginPrompt('teacher'); return; }
+    if (!t) { view.innerHTML = loginPrompt('teacher'); const mb0 = $('#tp-mobile-bar'); if (mb0) mb0.hidden = true; return; }
     ensureSettlements();
     if (!teacherMonth) teacherMonth = todayISO().slice(0, 7);
 
-    /* 원장님 승인 전에는 ‘수업용 교재(잠금)’와 ‘강사 약관’만 열립니다. */
+    /* 원장님 승인 전에는 ‘수업용 교재(잠금)’와 ‘강사 약관’만 열립니다(도움말 FAQ·1:1 문의는 열림). */
     const pending = teacherPending(t);
-    const pendingTabs = ['books', 'policy'];
+    const pendingTabs = ['books', 'policy', 'help', 'ask'];
     if (pending && pendingTabs.indexOf(teacherTab) < 0) teacherTab = 'books';
+    const liveSt = teacherLivePill(t);
+    const askWait = tpAskWaiting();
+    const askBadge = askWait
+      ? `<span class="tp-help-dot" title="${askWait} waiting">${askWait}</span>`
+      : (qnaState.newReply ? '<span class="tp-help-dot arrived" title="Answer arrived">✓</span>' : '');
 
     view.innerHTML = `
       ${kstBanner(true)}
@@ -7288,10 +7315,12 @@
             <div class="tp-avatar">${t.photo ? `<img src="${esc(t.photo)}" alt="" />` : esc((t.name.en || t.name.ko).slice(0, 1))}</div>
             <div>
               <h1>${T('portal')} ${pending ? `<span class="badge badge-yellow" style="vertical-align:middle;margin-left:6px">⏳ ${L('승인 대기', 'Awaiting approval')}</span>` : ''}${(t.registeredVia === 'invite' && !t.live) ? `<span class="badge badge-red" style="vertical-align:middle;margin-left:6px">⛔ ${L('서버 미연결 · 로컬 임시 저장', 'Not on server · local only')}</span>` : ''}</h1>
-              <p>${esc([teacherDisplayName(t), teacherTypeLabel(t), (isEn() ? (t.place.en || t.place.ko) : t.place.ko)].filter(Boolean).join(' · '))} · ${T('loggedInAs')} ${esc(t.login)}</p>
+              <p>${esc([teacherDisplayName(t), teacherTypeLabel(t), (isEn() ? (t.place.en || t.place.ko) : t.place.ko)].filter(Boolean).join(' · '))} · ${T('loggedInAs')} ${esc(t.login)} <span class="tp-live-pill ${liveSt.cls}"${liveSt.retry ? ' data-tp-retry="1" role="button" tabindex="0"' : ''} title="${esc(liveSt.title || liveSt.label)}">${esc(liveSt.label)}</span></p>
             </div>
           </div>
           <div class="tp-tools">
+            <button type="button" class="btn btn-ghost-light btn-sm tp-help-btn ${teacherTab === 'help' ? 'on' : ''}" data-ttab-go="help">❓ ${L('FAQ', 'FAQ')}</button>
+            <button type="button" class="btn btn-ghost-light btn-sm tp-help-btn ${teacherTab === 'ask' ? 'on' : ''}" data-ttab-go="ask">💬 ${L('1:1 문의', 'Ask the director')}${askBadge}</button>
             <div class="lang-switch" role="group" aria-label="Language">
               <button type="button" data-tlang="ko" class="${lang === 'ko' ? 'on' : ''}">한국어</button>
               <button type="button" data-tlang="en" class="${lang === 'en' ? 'on' : ''}">English</button>
@@ -7311,8 +7340,6 @@
               ${teacherTabBtn('avail', '🕒', T('tabAvail'))}
               ${teacherTabBtn('pay', '💰', T('tabPay'))}
               ${teacherTabBtn('files', '📁', L('수업 자료', 'Teaching materials'))}
-              ${teacherTabBtn('help', '❓', L('FAQ', 'FAQ'))}
-              ${teacherTabBtn('ask', '💬', L('1:1 문의', '1:1 inquiry'))}
               ${teacherTabBtn('agree', '📝', L('수업 협약서', 'Class agreement'))}
               ${teacherTabBtn('policy', '📄', T('tabPolicy'))}`}
           </div>
@@ -7322,13 +7349,67 @@
         <div class="wrap" id="tp-body">
           ${pending ? '' : '<div id="tp-wait-banner"></div>'}
           ${pending ? '' : withTeacherEn(() => teacherCommentBanner(t))}
-          ${pending ? teacherPendingNotice(t) : `${withTeacherEn(() => teacherAgreementNotice(t))}\n          ${withTeacherEn(() => teacherRoomBar(t))}\n          ${teacherTab === 'pay' ? '' : teacherMustRead()}\n          ${teacherTab === 'pay' ? '' : teacherMaterialNotice()}\n          ${teacherPrincipleNotice()}\n          ${teacherLevelTestNotice()}\n          ${teacherCheerNotice(t)}`}
+          ${pending ? teacherPendingNotice(t) : `
+          ${(teacherTab === 'help' || teacherTab === 'ask') ? '' : withTeacherEn(() => teacherRoomBar(t))}
+          ${teacherNoticesBlock(t)}
+          ${(teacherTab === 'help' || teacherTab === 'ask') ? '' : teacherCheerNotice(t)}`}
+          <div id="tp-tab-start"></div>
           ${teacherTabBody(t)}
         </div>
       </div>`;
 
     wireTeacher(t);
+    syncTeacherMobileBar(pending);
+    /* 미답변 배지 — 강사 문의 목록을 60초마다 한 번만 조용히 받아 옵니다 (2026-12-29). */
+    if (!pending && liveOn() && liveCache.cred && !qnaState.busy) {
+      if (qnaState.kind !== 'teacher') { qnaState.kind = 'teacher'; qnaState.list = []; qnaState.at = 0; qnaState.mode = 'form'; qnaState.view = null; }
+      if (Date.now() - qnaState.at > 60000) liveLoadInquiries();
+    }
     if (!pending) startWaitWatch(t); else stopWaitWatch();
+  }
+
+  /* 강사 포털 실시간 연결 상태 — Live / Offline(로컬 저장) / Connecting… (2026-12-29 P1-7) */
+  function teacherLivePill(t) {
+    const me = liveMe();
+    if (liveOn() && me) return { cls: 'on', label: L('실시간 연결됨', 'Live') };
+    if (t && t.registeredVia === 'invite' && !t.live) return { cls: 'off', label: L('서버 미연결 · 이 브라우저에 저장', 'Offline — saved in this browser') };
+    return { cls: 'wait', label: L('연결 중… · 다시 시도', 'Connecting… · tap to retry'), retry: true, title: L('눌러서 서버에 다시 연결합니다', 'Tap to reconnect to the server') };
+  }
+  function tpAskWaiting() {
+    if (qnaState.kind !== 'teacher') return 0;
+    return (qnaState.list || []).filter(r => r.status !== 'done').length;
+  }
+  function syncTeacherMobileBar(pending) {
+    const bar = $('#tp-mobile-bar');
+    if (!bar) return;
+    const onTeacher = currentRoute() === 'teacher' && !!currentTeacher();
+    bar.hidden = !!pending || !onTeacher;
+    $$('[data-ttab-go]', bar).forEach(b => b.classList.toggle('on', b.dataset.ttabGo === teacherTab));
+    const dot = $('#tp-mb-ask-dot', bar);
+    if (dot) {
+      const n = tpAskWaiting();
+      dot.hidden = !(n || qnaState.newReply);
+      dot.textContent = n ? String(n) : (qnaState.newReply ? '✓' : '');
+    }
+  }
+  /* 탭을 누르면 모바일에서 본문이 바로 보이게 스크롤 (#tp-tab-start) */
+  function tpScrollToTabs() {
+    requestAnimationFrame(() => {
+      const el = document.getElementById('tp-tab-start');
+      if (!el) return;
+      const top = el.getBoundingClientRect().top;
+      const need = window.innerWidth <= 960 ? top > 120 : top > window.innerHeight - 120;
+      if (need) { try { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { el.scrollIntoView(); } }
+    });
+  }
+  async function retryTeacherStatus() {
+    if (!liveOn() || !liveCache.cred) { toast(L('실시간 서버에 연결되지 않았습니다. 잠시 후 다시 시도해 주세요.', 'The live server is unreachable. Please try again shortly.'), 'err'); return; }
+    try {
+      const res = await liveCall('teacherStatus', { login: liveCache.cred.login, pin: liveCache.cred.pin });
+      if (res && res.ok) { setLiveMe(res); liveUpsertTeacher(res.teacher); toast(L('서버에 연결되었습니다.', 'Connected to the server.'), 'ok'); }
+      else toast(L('서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.', 'Could not reach the server — please try again in a moment.'), 'err');
+    } catch (e) { toast(L('서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.', 'Could not reach the server — please try again in a moment.'), 'err'); }
+    if (currentRoute() === 'teacher') renderTeacher();
   }
 
   /* 승인 대기 강사에게 보이는 안내 — 승인되면 무엇이 열리는지 한 번에 알려 줍니다. */
@@ -7401,6 +7482,27 @@
     if (teacherTab === 'agree') return withTeacherEn(() => teacherAgreeTab(t));
     if (teacherTab === 'policy') return teacherPolicyTab(t);
     return teacherTodayTab(t);
+  }
+
+  /* 강사 포털 상단 공지 — 한 줄 <details>로 접어 오늘 수업·배정 카드가 첫 화면에 바로 오게 합니다.
+     FAQ·Ask 탭에서는 공지를 숨겨 바로 본문이 보이게 합니다 (2026-12-29 P0-2). */
+  function teacherNoticesBlock(t) {
+    if (teacherTab === 'help' || teacherTab === 'ask') return '';
+    const parts = [];
+    const ag = withTeacherEn(() => teacherAgreementNotice(t));
+    if (ag) parts.push({ id: 'agreement', label: L('수업 협약서 서명', 'Class agreement'), html: ag });
+    if (teacherTab !== 'pay') {
+      parts.push({ id: 'mustread', label: L('필독사항', 'Must-read'), html: teacherMustRead() });
+      parts.push({ id: 'textbook', label: L('교재 업로드', 'Textbook upload'), html: teacherMaterialNotice() });
+    }
+    parts.push({ id: 'principle', label: L('기본원칙', 'Principles'), html: teacherPrincipleNotice() });
+    parts.push({ id: 'leveltest', label: L('레벨테스트 안내', 'Level-test guide'), html: teacherLevelTestNotice() });
+    let open = false;
+    try { open = sessionStorage.getItem('talktalk.tp_notices_open') === '1'; } catch (e) { /* ignore */ }
+    return `<details class="tp-notices" id="tp-notices"${open ? ' open' : ''}>
+      <summary><span aria-hidden="true">📌</span> <b>${L('공지', 'Notices')} (${parts.length})</b> — ${parts.map(p => esc(p.label)).join(' · ')} · <em>${L('눌러서 펼치기', 'tap to open')}</em></summary>
+      <div class="tp-notices-body">${parts.map(p => `<div class="tp-notice-item" data-notice="${p.id}">${p.html}</div>`).join('')}</div>
+    </details>`;
   }
 
   /* 강사 포털 맨 위 — 항상 보이는 기본원칙 */
@@ -7594,6 +7696,35 @@
       </div>`;
   }
 
+  /* ❓ FAQ 검색 — 입력한 글자가 질문·답변에 있는 항목만 남기고, 빈 묶음은 숨깁니다 (2026-12-29 P0-1/P1-9). */
+  function wireTeacherFaq() {
+    const input = $('#tp-faq-search');
+    const box = $('#tp-faq');
+    if (!input || !box) return;
+    const items = $$('.tp-faq-item', box);
+    const groups = $$('.tp-faq-group', box);
+    const empty = $('#tp-faq-empty');
+    const count = $('#tp-faq-count');
+    const paint = () => {
+      const q = String(input.value || '').trim().toLowerCase();
+      let shown = 0;
+      items.forEach(it => {
+        const ok = !q || ((it.textContent || '') + ' ' + (it.dataset.k || '')).toLowerCase().indexOf(q) >= 0;
+        it.hidden = !ok;
+        if (ok) shown += 1;
+      });
+      groups.forEach(g => {
+        const n = $$('.tp-faq-item', g).filter(x => !x.hidden).length;
+        g.hidden = !n;
+        const c = $('.tfg-n', g); if (c) c.textContent = String(n);
+      });
+      if (count) count.textContent = q ? `${shown} / ${items.length}` : `${items.length} Q&A`;
+      if (empty) empty.hidden = shown > 0;
+    };
+    input.addEventListener('input', paint);
+    paint();
+  }
+
   function wireTeacher(t) {
     /* 승인 대기 중에는 승인 여부를 계속 확인합니다(8초) — 승인되는 순간 화면이 열립니다. */
     if (teacherPending(t)) liveStartTeacherPoll();
@@ -7607,13 +7738,35 @@
       wireTeacherFiles(t);
       if (liveOn() && tfCreds() && !tfState.loaded && !tfState.busy) liveLoadTeacherFiles(false);
     }
-    $$('[data-tteacher-tab]').forEach(b => b.addEventListener('click', () => { teacherTab = b.dataset.tteacherTab; renderTeacher(); }));
-    $$('[data-tlang]').forEach(b => b.addEventListener('click', () => {
+    const tpView = $('#view-teacher');
+    $$('[data-tteacher-tab]', tpView).forEach(b => b.addEventListener('click', () => { teacherTab = b.dataset.tteacherTab; if (teacherTab !== 'ask') qnaState.prefillTitle = ''; renderTeacher(); tpScrollToTabs(); }));
+    $$('[data-tlang]', tpView).forEach(b => b.addEventListener('click', () => {
       try { sessionStorage.setItem('talktalk.teacher_lang_manual', '1'); } catch (e) {}
       setLang(b.dataset.tlang === 'en' ? 'en' : 'ko');
     }));
-    /* ‘가능 시간 열기·고치기’ 버튼 — 어느 탭에 있든 눌리도록 모두 연결합니다. */
-    $$('[data-ttab-go]').forEach(b => b.addEventListener('click', () => { teacherTab = b.dataset.ttabGo; renderTeacher(); }));
+    /* ‘가능 시간 열기·고치기’ · 상단 FAQ/Ask 버튼 — 어느 탭에 있든 눌리도록 모두 연결합니다. */
+    $$('[data-ttab-go]', tpView).forEach(b => b.addEventListener('click', () => { teacherTab = b.dataset.ttabGo; if (teacherTab !== 'ask') qnaState.prefillTitle = ''; renderTeacher(); tpScrollToTabs(); }));
+    /* 모바일 강사 하단 바 — 정적 요소라 한 번만 연결합니다. */
+    const mb = $('#tp-mobile-bar');
+    if (mb && !mb.dataset.wired) {
+      mb.dataset.wired = '1';
+      $$('[data-ttab-go]', mb).forEach(b => b.addEventListener('click', () => { teacherTab = b.dataset.ttabGo; if (teacherTab !== 'ask') qnaState.prefillTitle = ''; renderTeacher(); tpScrollToTabs(); }));
+    }
+    /* 공지 접힘 상태 기억 */
+    const nt = $('#tp-notices', tpView);
+    if (nt) nt.addEventListener('toggle', () => { try { sessionStorage.setItem('talktalk.tp_notices_open', nt.open ? '1' : '0'); } catch (e) { /* ignore */ } });
+    /* Connecting… 배지 — 누르면 서버에 다시 연결 */
+    $$('[data-tp-retry]', tpView).forEach(b => b.addEventListener('click', () => retryTeacherStatus()));
+    /* FAQ‘Ask the director about this’ — Ask 탭으로 넘어가 제목 프리필 */
+    $$('[data-faq-ask]', tpView).forEach(b => b.addEventListener('click', () => {
+      const idx = Number(b.dataset.faqAsk);
+      const f = TEACHER_FAQ[idx];
+      qnaState.prefillTitle = f ? `Question about: ${lang === 'ko' ? (f.qKo || f.q) : f.q}` : '';
+      qnaState.mode = 'form';
+      teacherTab = 'ask';
+      renderTeacher(); tpScrollToTabs();
+    }));
+    if (teacherTab === 'help') wireTeacherFaq();
     /* 승인 대기 → [승인 확인] 버튼 */
     $$('[data-check-approval]').forEach(b => b.addEventListener('click', () => checkTeacherApproval(t)));
     /* 이 브라우저에만 저장된 계정 → [실시간 명부에 올리기] */
@@ -7911,6 +8064,7 @@
           <div class="tpl-main">
             <strong>${esc(b.studentName)}</strong>
             <span>${esc(b.subject || b.program || '')} · ${fmtDateLang(x.date)}</span>
+            ${b.note ? `<span class="tp-note-line" title="${esc(b.note)}">📝 ${esc(b.note)}</span>` : ''}
             ${roomLinkRow(b.roomName)}
           </div>
           <span class="badge ${b.status === 'confirmed' ? 'badge-mint' : 'badge-blue'}">${b.status === 'confirmed' ? L('확정', 'Confirmed') : L('자동 배정', 'Auto-matched')}</span>
@@ -12254,6 +12408,8 @@
     if (!opts.stack) root.innerHTML = '';
     root.appendChild(layer);
     document.body.style.overflow = 'hidden';
+    /* 모달이 떠 있으면 토스트를 화면 상단으로 — 저장 버튼을 가리지 않게 (2026-12-29 P0-4) */
+    document.body.classList.add('has-modal');
     const back = layer;
     back.addEventListener('click', e => { if (e.target === back) closeModal(); });
     $$('[data-close]', layer).forEach(b => b.addEventListener('click', closeModal));
@@ -12267,6 +12423,7 @@
     if (layers.length > 1) { layers[layers.length - 1].remove(); return; }
     root.innerHTML = '';
     document.body.style.overflow = '';
+    document.body.classList.remove('has-modal');
     document.removeEventListener('keydown', escClose);
   }
   function confirmDialog({ title, message, okText = L('확인', 'OK'), cancelText = L('취소', 'Cancel'), tone = 'primary' }) {
@@ -12339,7 +12496,16 @@
   const qnaState = {
     kind: 'student', list: [], at: 0, busy: false, error: '', msg: '',
     mode: 'list',        // list | form | open
-    openId: '', view: null, pwError: '', reply: {}, busyId: ''
+    openId: '', view: null, pwError: '', reply: {}, busyId: '',
+    /* 2026-12-29 — 강사 1:1 Ask 인라인 폼: FAQ에서 넘어온 제목 프리필 · 답변 도착 표시 */
+    prefillTitle: '', newReply: false, seenDone: null
+  };
+  /* 1:1 Ask 주제별 제목 템플릿 (2026-12-29) */
+  const QNA_TOPIC_TPL = {
+    schedule: 'I need to change a class time: [student] [date/time] → [new time]',
+    pay: 'Question about my [month] payout',
+    student: 'About my student [name]: ',
+    other: ''
   };
   function qnaErrText(code) {
     const map = {
@@ -12409,26 +12575,35 @@
   }
 
   function qnaFormHtml(t) {
+    /* 2026-12-29 — 강사 Ask 탭은 문의 폼을 처음부터 바로 보여 주고, 주제 칩으로 제목 템플릿을 채웁니다. */
+    const preTitle = t ? esc(qnaState.prefillTitle || '') : '';
+    const tName = t ? (typeof teacherDisplayName === 'function' ? teacherDisplayName(t) : '') : '';
     return `
       <form class="qna-form" id="qna-form">
         <div class="qna-form-head">
-          <h3>✍️ ${L('1:1 비밀 문의', '1:1 private inquiry')}</h3>
-          <button type="button" class="qna-x" data-qna-cancel aria-label="${L('닫기', 'Close')}">✕</button>
+          <h3>${t ? (lang === 'ko' ? '✍️ 새 1:1 문의' : '✍️ New inquiry') : `✍️ ${L('1:1 비밀 문의', '1:1 private inquiry')}`}</h3>
+          ${t ? '' : `<button type="button" class="qna-x" data-qna-cancel aria-label="${L('닫기', 'Close')}">✕</button>`}
         </div>
         <div class="qna-grid">
-          <label>${L('이름', 'Name')} *<input name="name" maxlength="40" value="${esc(t ? t.name : '')}" ${t ? 'readonly' : ''} required /></label>
+          <label>${L('이름', 'Name')} *<input name="name" maxlength="40" value="${esc(t ? tName : '')}" ${t ? 'readonly' : ''} required /></label>
           ${t ? '' : `<label>${L('휴대폰', 'Phone')}<input name="phone" inputmode="tel" maxlength="40" placeholder="010-0000-0000" /></label>
           <label>${L('이메일 (선택)', 'Email (optional)')}<input name="email" type="email" maxlength="120" placeholder="you@example.com" /></label>`}
-          <label>${L('제목', 'Title')} *<input name="title" maxlength="80" required /></label>
+          ${t ? `<div class="qna-topics" role="group" aria-label="Topic">
+            <button type="button" class="qna-topic" data-qna-topic="schedule">📅 ${lang === 'ko' ? '시간 변경' : 'Schedule'}</button>
+            <button type="button" class="qna-topic" data-qna-topic="pay">💰 ${lang === 'ko' ? '페이' : 'Pay'}</button>
+            <button type="button" class="qna-topic" data-qna-topic="student">👤 ${lang === 'ko' ? '학생' : 'Student'}</button>
+            <button type="button" class="qna-topic" data-qna-topic="other">✏️ ${lang === 'ko' ? '기타' : 'Other'}</button>
+          </div>` : ''}
+          <label>${L('제목', 'Title')} *<input name="title" maxlength="80" required value="${preTitle}" /></label>
           <label class="qna-wide">${L('문의 내용', 'Your question')} *<textarea name="body" rows="5" maxlength="2000" required placeholder="${L('예) 3월 수강료와 시간 변경 가능 여부가 궁금합니다.', 'e.g. I would like to know the tuition and whether I can change my time.')}"></textarea></label>
           ${t ? '' : `<label>${L('비밀번호 (숫자 4자리)', 'Password (4 digits)')} *<input name="pw" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="0000" required /></label>`}
         </div>
         <div class="qna-form-foot">
-          <button type="submit" class="btn btn-primary" ${qnaState.busy ? 'disabled' : ''}>${L('등록하기', 'Submit')}</button>
-          <button type="button" class="btn btn-line" data-qna-cancel>${L('취소', 'Cancel')}</button>
+          <button type="submit" class="btn btn-primary" ${qnaState.busy ? 'disabled' : ''}>${t ? (lang === 'ko' ? '원장님께 보내기' : 'Send to the director') : L('등록하기', 'Submit')}</button>
+          ${t ? '' : `<button type="button" class="btn btn-line" data-qna-cancel>${L('취소', 'Cancel')}</button>`}
           ${qnaState.error ? `<span class="qna-flash err">${esc(qnaState.error)}</span>` : ''}
         </div>
-        <p class="note-line">${t ? L('답변은 이 화면에서 바로 확인할 수 있습니다.', 'You can read the answer here in the portal.')
+        <p class="note-line">${t ? L('원장님만 볼 수 있고, 답변은 이 화면에 바로 뜹니다. 보통 24시간 안에 답변합니다.', 'The director answers here — nobody else sees your message. Usually answered within 24h.')
           : L('등록하면 대표님께 알림 메일이 바로 갑니다. 답변은 이 목록에서 비밀번호로 확인하세요.', 'We are notified by email right away. Read the answer here with your password.')}</p>
       </form>`;
   }
@@ -12482,6 +12657,18 @@
         qnaState.list = res.inquiries || [];
         qnaState.at = Date.now();
         qnaState.error = '';
+        /* 강사 — 새로 답변이 달린 문의가 있으면 Ask 배지 + 토스트로 알려 줍니다 (2026-12-29). */
+        if (kind === 'teacher') {
+          const doneIds = qnaState.list.filter(x => x.status === 'done').map(x => x.inquiryId);
+          if (qnaState.seenDone) {
+            const fresh = doneIds.filter(id => qnaState.seenDone.indexOf(id) < 0);
+            if (fresh.length) {
+              qnaState.newReply = true;
+              toast(L('원장님이 답변했습니다. 💬 1:1 문의에서 확인하세요.', 'The director answered your inquiry — open 💬 Ask to read it.'), 'ok');
+            }
+          }
+          qnaState.seenDone = doneIds;
+        }
       } else {
         qnaState.error = qnaErrText((res && res.error) || 'network');
       }
@@ -12507,6 +12694,14 @@
   function wireQnaBoard(root, t) {
     $$('[data-qna-new]', root).forEach(b => b.addEventListener('click', () => {
       qnaState.mode = 'form'; qnaState.error = ''; qnaState.msg = ''; paintQna();
+    }));
+    /* 강사 1:1 Ask — 주제 칩을 누르면 제목 템플릿을 채워 줍니다 (2026-12-29). */
+    $$('[data-qna-topic]', root).forEach(b => b.addEventListener('click', () => {
+      const form = $('#qna-form', root); if (!form) return;
+      const tpl = QNA_TOPIC_TPL[b.dataset.qnaTopic] || '';
+      const ti = form.elements && form.elements['title'];
+      if (ti) { ti.value = tpl; ti.focus(); try { ti.setSelectionRange(ti.value.length, ti.value.length); } catch (e) { /* ignore */ } }
+      $$('[data-qna-topic]', root).forEach(x => x.classList.toggle('on', x === b));
     }));
     $$('[data-qna-refresh]', root).forEach(b => b.addEventListener('click', () => { qnaState.at = 0; liveLoadInquiries(); }));
     $$('[data-qna-cancel]', root).forEach(b => b.addEventListener('click', () => {
@@ -12557,6 +12752,7 @@
       const res = await liveCall('submitInquiry', payload, { timeout: 25000 });
       if (res && res.ok) {
         qnaState.mode = 'list';
+        if (t) { qnaState.prefillTitle = ''; qnaState.newReply = false; }
         qnaState.msg = t
           ? L('문의를 접수했습니다. 답변이 달리면 이 화면에서 볼 수 있습니다.', 'Your inquiry was sent. The answer appears here.')
           : L('문의를 접수했습니다. 비밀번호로 이 목록에서 확인하실 수 있습니다.', 'Your inquiry was sent — read it here with your password.');
@@ -12571,59 +12767,132 @@
   }
 
   /* ---------------- 강사 포털: FAQ · 협약서 · 문의 ---------------- */
+  const TEACHER_FAQ_GROUPS = [
+    { id: 'free', icon: '🎫', t: { en: 'Free level test', ko: '무료 레벨테스트' } },
+    { id: 'result', icon: '📝', t: { en: 'Result sheet & first class', ko: '결과지 · 첫 정규 수업' } },
+    { id: 'books', icon: '📚', t: { en: 'Textbooks & materials', ko: '교재 · 자료' } },
+    { id: 'pay', icon: '💰', t: { en: 'Pay & rules', ko: '페이 · 규칙' } }
+  ];
+  /* 2026-12-29 — 10문항 그대로(영문 원문 유지) + 묶음(g) + 한국어(qKo/aKo) 추가.
+     한글 모드(lang === 'ko')에서는 한국어 FAQ를 보여 줍니다. */
   const TEACHER_FAQ = [
     {
+      g: 'free',
+      k: 'difference trial regular class free test',
       q: 'What is the difference between a free level test and a regular class?',
-      a: 'The free level test is a 10–15 minute first meeting with a new student — you check level, goal and schedule. A regular class is the paid 30 or 50 minute class that runs every week. The free test leads to the regular class; it is not a paid class.'
+      qKo: '무료 레벨테스트와 정규 수업은 어떻게 다른가요?',
+      a: 'The free level test is a 10–15 minute first meeting with a new student — you check level, goal and schedule. A regular class is the paid 30 or 50 minute class that runs every week. The free test leads to the regular class; it is not a paid class.',
+      aKo: '무료 레벨테스트는 새 학생과의 10~15분 첫 만남입니다 — 레벨·목표·시간표를 확인합니다. 정규 수업은 매주 진행하는 유료 30분 또는 50분 수업입니다. 무료 테스트는 정규 수업으로 이어지는 첫 단계이고 유료 수업은 아닙니다.'
     },
     {
+      g: 'free',
+      k: 'trial standby matches today where find free test',
       q: 'I can’t see my free level test (trial). Where can I find it?',
-      a: '1) The 📅 Today tab — the tab that opens when you sign in — shows only paid regular classes (📘 Regular class). A free level test is not listed there, so an empty 📅 Today does not mean you have no test.\n2) Open the first tab, 🎯 Standby & matches, and scroll down to the “Classes assigned to me” section. Every free level test is there with a yellow 🎫 Free level test badge — a 10–15 minute test with a new student. Confirm the time there within 6 hours of the request email.\n3) If something is still unclear, leave a message in the 💬 1:1 inquiry tab rather than KakaoTalk. The director answers there.'
+      qKo: '무료 레벨테스트(체험)가 보이지 않아요. 어디에서 찾나요?',
+      a: '1) The 📅 Today tab — the tab that opens when you sign in — shows only paid regular classes (📘 Regular class). A free level test is not listed there, so an empty 📅 Today does not mean you have no test.\n2) Open the first tab, 🎯 Standby & matches, and scroll down to the “Classes assigned to me” section. Every free level test is there with a yellow 🎫 Free level test badge — a 10–15 minute test with a new student. Confirm the time there within 6 hours of the request email.\n3) If something is still unclear, leave a message in the 💬 1:1 inquiry tab rather than KakaoTalk. The director answers there.',
+      aKo: '1) 로그인하면 바로 열리는 📅 Today 탭에는 결제된 정규 수업(📘 Regular class)만 보입니다. 무료 레벨테스트는 Today에 나오지 않으니, Today가 비어 있어도 테스트가 없는 것은 아닙니다.\n2) 첫 번째 탭 🎯 Standby & matches를 열고 아래 “Classes assigned to me” 목록을 보세요. 모든 무료 레벨테스트가 노란 🎫 Free level test 배지와 함께 있습니다 — 새 학생과의 10~15분 테스트입니다. 신청 알림 메일을 받으면 6시간 이내에 그곳에서 시간을 확정해 주세요.\n3) 그래도 궁금한 점이 있으면 카카오톡 대신 💬 1:1 inquiry 탭에 남겨 주세요. 원장님이 그곳에서 답합니다.'
     },
     {
+      g: 'free',
+      k: 'four steps flow process first class enrolment',
       q: 'What are the four steps from level test to the first regular class?',
-      a: '1) A student books a free level test with you — an email arrives, confirm the time within 6 hours in [Standby & matches].\n2) Run the test for 10–15 minutes using the Free Level Test Guide.\n3) When the test ends, press [✓ End class] in the classroom — the result sheet window ([📝 Write & send result]) opens automatically right away (or open it in [Standby & matches]). Send it — the student enrols within 7 days.\n4) Once payment is confirmed, the first regular class is booked and you receive a congratulations email with the Class Agreement. Upload the student’s textbook right away (see the next question).'
+      qKo: '레벨테스트에서 첫 정규 수업까지 네 단계는 무엇인가요?',
+      a: '1) A student books a free level test with you — an email arrives, confirm the time within 6 hours in [Standby & matches].\n2) Run the test for 10–15 minutes using the Free Level Test Guide.\n3) When the test ends, press [✓ End class] in the classroom — the result sheet window ([📝 Write & send result]) opens automatically right away (or open it in [Standby & matches]). Send it — the student enrols within 7 days.\n4) Once payment is confirmed, the first regular class is booked and you receive a congratulations email with the Class Agreement. Upload the student’s textbook right away (see the next question).',
+      aKo: '1) 학생이 선생님의 무료 레벨테스트를 신청합니다 — 메일이 오면 [Standby & matches]에서 6시간 이내에 시간을 확정합니다.\n2) Free Level Test Guide를 열고 10~15분 동안 테스트를 진행합니다.\n3) 테스트가 끝나면 수업방에서 [✓ End class]를 누르세요 — 결과지 창([📝 Write & send result])이 자동으로 바로 열립니다([Standby & matches]에서 직접 열어도 됩니다). 결과지를 보내면 학생은 7일 안에 등록합니다.\n4) 입금이 확인되면 첫 정규 수업이 잡히고 Class Agreement와 함께 축하 메일이 갑니다. 학생의 교재를 바로 올려 주세요(다음 질문 참고).'
     },
     {
+      g: 'books',
+      k: 'textbook materials upload assign download library',
       q: 'How do I upload the class textbook for each student so they can download it?',
-      a: '1) Open 📁 Teaching materials → 📚 My teaching materials (library) and upload the textbook once (PDF, image, document or audio; up to 2MB — for bigger files paste a Google Drive link).\n2) Press [👥 Assign] on that item and tick your student(s) — the file is not uploaded again. Or use [📤 Upload for this student] on a student card.\n3) Linked materials appear at once in the student’s My Classroom → 📎 Materials and in the classroom 📚 button (PDF annotation, image preview, external link).\n4) When a first regular class is confirmed, link that student’s textbook before the first class.\nOur own books (Wow! Phonics · Annyeong, Hangeul!) are assigned with [📚 Assign] as view-only on screen — download and print stay blocked.'
+      qKo: '학생이 내려받을 수 있도록 학생별 수업 교재는 어떻게 올리나요?',
+      a: '1) Open 📁 Teaching materials → 📚 My teaching materials (library) and upload the textbook once (PDF, image, document or audio; up to 2MB — for bigger files paste a Google Drive link).\n2) Press [👥 Assign] on that item and tick your student(s) — the file is not uploaded again. Or use [📤 Upload for this student] on a student card.\n3) Linked materials appear at once in the student’s My Classroom → 📎 Materials and in the classroom 📚 button (PDF annotation, image preview, external link).\n4) When a first regular class is confirmed, link that student’s textbook before the first class.\nOur own books (Wow! Phonics · Annyeong, Hangeul!) are assigned with [📚 Assign] as view-only on screen — download and print stay blocked.',
+      aKo: '1) 📁 Teaching materials → 📚 My teaching materials (library)를 열고 교재를 한 번 올립니다(PDF·이미지·문서·음원, 2MB까지 — 더 큰 파일은 구글 드라이브 링크).\n2) 그 자료의 [👥 Assign]을 누르고 학생을 체크하세요 — 파일을 다시 올리지 않습니다. 또는 학생 카드의 [📤 Upload for this student]를 써도 됩니다.\n3) 연결된 자료는 학생의 My Classroom → 📎 Materials와 수업방 📚 버튼에 바로 뜹니다(PDF 판서, 이미지 미리보기, 외부 링크).\n4) 첫 정규 수업이 확정되면 첫 수업 전까지 그 학생의 교재를 연결해 주세요.\n자사 교재(와우파닉스 · 안녕, 한글!)는 [📚 Assign]으로 화면 열람 전용으로 배정하며, 다운로드·인쇄는 막혀 있습니다.'
     },
     {
+      g: 'result',
+      k: 'result sheet schedule not decided blank time empty',
       q: 'The student has not decided the regular schedule yet. What do I put in the result sheet?',
-      a: 'Choose “Not decided yet (leave blank)” for the confirmed days and time. Leave both fields as they are and send the result. The director fills the schedule in after payment. Never write a made-up time — the time in the result sheet is what the student sees.'
+      qKo: '학생이 아직 정규 시간표를 정하지 않았어요. 결과지에는 무엇을 적나요?',
+      a: 'Choose “Not decided yet (leave blank)” for the confirmed days and time. Leave both fields as they are and send the result. The director fills the schedule in after payment. Never write a made-up time — the time in the result sheet is what the student sees.',
+      aKo: '확정 요일과 시간은 “아직 미정(비워 두기)”을 고르세요. 두 칸을 그대로 두고 결과지를 보내면 됩니다. 원장님이 입금 후 시간표를 채웁니다. 지어낸 시간은 절대 적지 마세요 — 결과지에 적은 시간이 학생에게 보입니다.'
     },
     {
+      g: 'pay',
+      k: 'payday pay payout salary 5th gcash maya bdo 30000',
       q: 'How and when am I paid?',
-      a: 'Pay is settled on classes completed from the 1st to the last day of each month, and sent on the 5th of the following month to the GCash/Maya/BDO account in your profile. Check the [💰 Pay] tab any time — it shows the month’s completed classes and the amount.\nTo save on international wire transfer fees, if a monthly payout is KRW 30,000 or less, it will be combined with the following month\'s pay and sent together on the 5th of the month after that. (Example: a December payout of KRW 30,000 or less → combined with January classes → paid on 5 February.)'
+      qKo: '페이는 언제, 어떻게 받나요?',
+      a: 'Pay is settled on classes completed from the 1st to the last day of each month, and sent on the 5th of the following month to the GCash/Maya/BDO account in your profile. Check the [💰 Pay] tab any time — it shows the month’s completed classes and the amount.\nTo save on international wire transfer fees, if a monthly payout is KRW 30,000 or less, it will be combined with the following month\'s pay and sent together on the 5th of the month after that. (Example: a December payout of KRW 30,000 or less → combined with January classes → paid on 5 February.)',
+      aKo: '매월 1일~말일 완료한 수업을 정산해 다음 달 5일에 프로필에 등록한 GCash/Maya/BDO 계좌로 보냅니다. [💰 Pay] 탭에서 언제든 그 달의 완료 수업과 금액을 확인할 수 있습니다.\n해외송금수수료를 아끼기 위해 월 정산 강사료가 30,000원 이하이면 다음 달 페이와 합산해 그 다음 달 5일에 함께 보냅니다. (예: 12월 페이 30,000원 이하 → 1월 수업과 합산 → 2월 5일 지급)'
     },
     {
+      g: 'pay',
+      k: 'late no-show absent 10 minutes 90 percent',
       q: 'What if the student is late or does not come?',
-      a: 'If the student does not join within 10 minutes after the start, it is a no-show: you are paid the normal class fee for that class. A class counts as held when at least 90% of the time is taught (27 of 30 minutes, 45 of 50 minutes). If the student steps away for more than 10 minutes during class, the class still counts.'
+      qKo: '학생이 늦거나 오지 않으면 어떻게 되나요?',
+      a: 'If the student does not join within 10 minutes after the start, it is a no-show: you are paid the normal class fee for that class. A class counts as held when at least 90% of the time is taught (27 of 30 minutes, 45 of 50 minutes). If the student steps away for more than 10 minutes during class, the class still counts.',
+      aKo: '수업 시작 후 10분이 지나도 학생이 들어오지 않으면 노쇼로 보고 그 수업의 정상 수업료를 지급합니다. 수업 시간의 90% 이상(30분 중 27분, 50분 중 45분)을 진행하면 수업으로 인정합니다. 수업 중 학생이 10분 이상 자리를 비워도 수업으로 인정합니다.'
     },
     {
+      g: 'pay',
+      k: 'stop handover 2 weeks notice quit',
       q: 'Can I stop or hand over a class I have started?',
-      a: 'No — never stop a booked class on your own. If you really must, tell the director at least 2 weeks ahead and hand the student over to the next teacher. Leaving without notice holds your unpaid pay.'
+      qKo: '맡은 수업을 중지하거나 인수인계할 수 있나요?',
+      a: 'No — never stop a booked class on your own. If you really must, tell the director at least 2 weeks ahead and hand the student over to the next teacher. Leaving without notice holds your unpaid pay.',
+      aKo: '아니요 — 예약된 수업을 임의로 중지하지 마세요. 꼭 필요한 경우에는 최소 2주 전에 원장님께 알리고 다음 선생님께 학생을 인수인계합니다. 예고 없이 나가면 미지급 페이가 보류됩니다.'
     },
     {
+      g: 'pay',
+      k: 'private message kakao talk facebook whatsapp direct contact poaching',
       q: 'May I message my student privately (KakaoTalk, Facebook, WhatsApp)?',
-      a: 'No. Do not collect a student’s personal contact, do not contact them privately and never teach them outside ShaOn. The built-in classroom and the website are the only channels. A direct deal ends the contract immediately and unpaid pay is held.'
+      qKo: '학생에게 카카오톡·페이스북·왓츠앱으로 개인 연락을 해도 되나요?',
+      a: 'No. Do not collect a student’s personal contact, do not contact them privately and never teach them outside ShaOn. The built-in classroom and the website are the only channels. A direct deal ends the contract immediately and unpaid pay is held.',
+      aKo: '아니요. 학생의 개인 연락처를 수집하거나, 개인적으로 연락하거나, 샤온 밖에서 수업하지 마세요. 사이트 수업방과 웹사이트만 사용합니다. 직접 거래가 확인되면 계약이 즉시 종료되고 미지급 페이가 보류됩니다.'
     },
     {
+      g: 'result',
+      k: 'class report comment end class monthly report feedback',
       q: 'Where do I leave the class report?',
-      a: 'Right after every class, press [✓ End class] and submit the class comment — it is required. In a regular class room [✓ End class] opens this class comment window; in a free level test room it opens the [📝 Write & send result] sheet automatically instead. The class cannot be marked complete until you write what you covered today (15+ characters). Attendance and feedback are required for the class to be counted and paid. A month of comments becomes the Monthly Report for the student and parents.'
+      qKo: '수업 리포트는 어디에 남기나요?',
+      a: 'Right after every class, press [✓ End class] and submit the class comment — it is required. In a regular class room [✓ End class] opens this class comment window; in a free level test room it opens the [📝 Write & send result] sheet automatically instead. The class cannot be marked complete until you write what you covered today (15+ characters). Attendance and feedback are required for the class to be counted and paid. A month of comments becomes the Monthly Report for the student and parents.',
+      aKo: '매 수업 직후 [✓ End class]를 누르고 수업 커멘트를 제출하세요 — 필수입니다. 정규 수업방에서는 [✓ End class]가 이 수업 커멘트 창을 엽니다. 무료 레벨테스트 수업방에서는 같은 버튼으로 [📝 Write & send result] 결과지 창이 자동으로 열립니다. 오늘 다룬 내용(15자 이상)을 적어야 수업이 완료 처리됩니다. 출석과 피드백은 수업 인정·페이 지급에 필요합니다. 한 달 치 커멘트는 학생·학부모용 Monthly Report가 됩니다.'
     }
   ];
+  /* ❓ 강사 FAQ — 검색 + 4묶음 아코디언 + 답변마다 ‘Ask the director about this’ (2026-12-29 P0-1/P1-9).
+     한글 모드(lang === 'ko')에서는 한국어 문항·답변을 보여 줍니다(강사 포털 기본은 English). */
   function teacherFaqHtml() {
-    return `<div class="panel panel-pad">
-      <div class="tp-sec-head"><div><h2>❓ Teacher FAQ</h2><p>Level test, result sheet, payday and class rules — the answers to what teachers ask most.</p></div></div>
-      <figure class="guide-map tp-guide-map">
-        <a href="assets/teacher-guide-map.png?v=20261218b" target="_blank" rel="noopener" aria-label="Open the teacher quick-start map full size">
-          <img src="assets/teacher-guide-map.png?v=20261218b" alt="ShaOn English teacher quick-start map — free level test (trial), level test flow, regular classes, payout &amp; schedule rules, 1:1 inquiry" width="2400" height="5316" loading="lazy" decoding="async" />
-        </a>
-        <figcaption>Tap the image to open it full size.</figcaption>
-      </figure>
-      <div class="faq tp-faq">${TEACHER_FAQ.map(f => `
-        <details><summary>${esc(f.q)}</summary><p style="white-space:pre-line">${esc(f.a)}</p></details>`).join('')}</div>
+    const ko = lang === 'ko';
+    const T2 = (en, kr) => (ko ? kr : en);
+    const items = TEACHER_FAQ.map((f, i) => ({ ...f, i }));
+    return `<div class="panel panel-pad tp-faq-panel">
+      <div class="tp-sec-head"><div><h2>❓ ${T2('Teacher FAQ', '강사 FAQ')}</h2><p>${T2('Level test, result sheet, payday and class rules — the answers to what teachers ask most. Search below or ask the director directly.', '레벨테스트·결과지·페이·수업 규칙 — 강사가 가장 많이 묻는 내용입니다. 아래에서 검색하거나 원장님께 바로 문의하세요.')}</p></div></div>
+      <div class="tp-faq-search">
+        <input id="tp-faq-search" type="search" autocomplete="off" placeholder="${T2('Search: e.g. level test, payday, textbook', '검색: 예) level test, payday, textbook')}" aria-label="${T2('Search the teacher FAQ', '강사 FAQ 검색')}" />
+        <span class="tp-faq-count" id="tp-faq-count">${items.length} Q&amp;A</span>
+      </div>
+      <div class="faq tp-faq" id="tp-faq">
+        ${TEACHER_FAQ_GROUPS.map(g => {
+          const list = items.filter(f => f.g === g.id);
+          if (!list.length) return '';
+          return `<details class="tp-faq-group" data-faq-group="${g.id}" open>
+            <summary>${g.icon} ${esc(T2(g.t.en, g.t.ko))} <span class="tfg-n">${list.length}</span></summary>
+            ${list.map(f => `<details class="tp-faq-item" data-faq-idx="${f.i}" data-k="${esc(f.k || '')}">
+              <summary>${esc(T2(f.q, f.qKo || f.q))}</summary>
+              <p style="white-space:pre-line">${esc(T2(f.a, f.aKo || f.a))}</p>
+              <div class="tp-faq-ask"><button type="button" data-faq-ask="${f.i}">💬 ${T2('Ask the director about this', '원장님께 이 내용에 대해 문의하기')}</button></div>
+            </details>`).join('')}
+          </details>`;
+        }).join('')}
+      </div>
+      <p class="tp-faq-empty" id="tp-faq-empty" hidden>${T2('Not found — ask the director directly.', '찾는 내용이 없습니다 — 원장님께 직접 문의해 보세요.')} <button type="button" data-ttab-go="ask">💬 ${T2('Ask the director', '1:1 문의하기')}</button></p>
+      <details class="tp-faq-map">
+        <summary>🗺️ ${T2('Quick-Start Map (open full size)', '퀵스타트 맵 (전체 크기로 열기)')}</summary>
+        <figure class="guide-map tp-guide-map">
+          <a href="assets/teacher-guide-map.png?v=20261218b" target="_blank" rel="noopener" aria-label="${T2('Open the teacher quick-start map full size', '강사 퀵스타트 맵 전체 크기로 열기')}">
+            <img src="assets/teacher-guide-map.png?v=20261218b" alt="ShaOn English teacher quick-start map — free level test (trial), level test flow, regular classes, payout &amp; schedule rules, 1:1 inquiry" width="2400" height="5316" loading="lazy" decoding="async" />
+          </a>
+          <figcaption>${T2('Tap the image to open it full size.', '이미지를 누르면 전체 크기로 열립니다.')}</figcaption>
+        </figure>
+      </details>
     </div>`;
   }
 
@@ -12694,18 +12963,49 @@
     });
   }
 
+  /* 💬 1:1 문의 탭 — 문의 폼을 처음부터 바로 보여 주고, 아래에 보낸 문의 목록(상태 배지·답변 미리보기)을 둡니다.
+     주제 칩을 누르면 제목 템플릿이 자동으로 들어갑니다 (2026-12-29 P0-1). */
   function teacherAskTab(t) {
-    if (qnaState.kind !== 'teacher') { qnaState.kind = 'teacher'; qnaState.at = 0; qnaState.list = []; }
-    const box = `<div id="tq-board">${withTeacherEn(() => qnaBoardHtml(t))}</div>`;
-    return `<div class="panel panel-pad">
-      <div class="tp-sec-head"><div><h2>💬 1:1 inquiry to the director</h2><p>Ask about your schedule, pay or a student. The director answers here — nobody else sees your message.</p></div></div>
-      ${box}</div>`;
+    if (qnaState.kind !== 'teacher') { qnaState.kind = 'teacher'; qnaState.at = 0; qnaState.list = []; qnaState.mode = 'form'; qnaState.view = null; }
+    const q = qnaState;
+    if (q.mode === 'open') {
+      return `<div class="panel panel-pad" id="tq-panel">
+        <div class="tp-sec-head"><div><h2>💬 1:1 inquiry to the director</h2><p>Ask about your schedule, pay or a student. The director answers here — nobody else sees your message.</p></div></div>
+        <div id="tq-board">
+          <button type="button" class="btn btn-line btn-sm" data-qna-close style="margin-bottom:12px">← Back to list</button>
+          ${withTeacherEn(() => qnaDetailHtml())}
+        </div>
+      </div>`;
+    }
+    q.newReply = false;
+    if (q.seenDone == null) q.seenDone = (q.list || []).filter(r => r.status === 'done').map(r => r.inquiryId);
+    const rows = q.list || [];
+    const wait = rows.filter(r => r.status !== 'done').length;
+    const listHtml = rows.length ? `<ul class="qna-list tq-list">${rows.map(r => `
+        <li class="qna-item">
+          ${qnaStatusBadge(r.status)}
+          <span class="qna-title">${esc(r.title || '')}</span>
+          <span class="qna-meta">${esc(qnaDateText(r.createdAt))}</span>
+          <button type="button" class="qna-open" data-qna-open="${esc(r.inquiryId)}">🔒 ${L('열기', 'Open')}</button>
+          ${r.reply ? `<span class="sub" style="display:block;flex-basis:100%;font-size:12.5px;color:#0a7a67;margin-top:2px">💬 ${esc(String(r.reply || '').replace(/\s+/g, ' ').slice(0, 120))}</span>` : ''}
+        </li>`).join('')}</ul>`
+      : `<p class="qna-empty tq-list">${q.busy ? L('불러오는 중…', 'Loading…') : 'No inquiry yet — send your first question above.'}</p>`;
+    return `<div class="panel panel-pad" id="tq-panel">
+      <div class="tp-sec-head"><div><h2>💬 1:1 inquiry to the director</h2><p>Questions about schedule, pay or a student — only the director sees it. Usually answered within 24h.</p></div>
+        <span class="badge ${wait ? 'badge-yellow' : 'badge-mint'}">Waiting ${wait} · All ${rows.length}</span></div>
+      <div id="tq-board">
+        ${withTeacherEn(() => qnaFormHtml(t))}
+        ${q.msg ? `<p class="qna-flash" style="margin-top:12px">${esc(q.msg)}</p>` : ''}
+        ${q.error ? `<p class="qna-flash err" style="margin-top:12px">${esc(q.error)}</p>` : ''}
+        ${listHtml}
+      </div>
+    </div>`;
   }
   function wireTeacherAsk(t) {
     const board = $('#tq-board');
     if (!board) return;
     wireQnaBoard(board, t);
-    if (liveOn() && Date.now() - qnaState.at > 20000) liveLoadInquiries();
+    if (qnaState.mode !== 'open' && liveOn() && Date.now() - qnaState.at > 20000) liveLoadInquiries();
   }
   function openTeacherInquiry(id) {
     qnaState.openId = id;
@@ -13078,8 +13378,11 @@
     } catch (err) { return null; }
   }
 
-  function liveMatchBox(e) {
+  function liveMatchBox(e, opts) {
     if (!e || !e.live) return '';
+    /* 입금 대기 학생에게도 수업방은 열어 둡니다(대표님 지시 ‘입금대기여도 수업방은 운영되게해두고’).
+       대신 ‘입금 확인 후 정규 확정’ 상태를 문구로 분명히 적어 혼란을 없앱니다 (2026-12-29 P1-5). */
+    const pendingPay = !!(opts && opts.pending);
     const ok = e.live.status !== 'waiting' && e.live.matchedTeacherName;
     if (!ok) {
       return `<div class="live-match-box waiting">
@@ -13088,8 +13391,11 @@
       </div>`;
     }
     const wd = e.live.days ? e.live.days : '';
-    return `<div class="live-match-box">
-      <h3>✅ ${L('담당 강사가 배정되었습니다', 'Your teacher is assigned')}</h3>
+    return `<div class="live-match-box${pendingPay ? ' pending-pay' : ''}">
+      <h3>${pendingPay
+        ? `⏳ ${L('담당 강사가 배정되었습니다 — 입금 확인 후 정규 확정', 'Your teacher is assigned — confirmed once payment is received')}`
+        : `✅ ${L('담당 강사가 배정되었습니다', 'Your teacher is assigned')}`}</h3>
+      ${pendingPay ? `<p class="note-line" style="margin:8px 0 0;color:#8a6410;font-weight:800">⏳ ${L('지금은 <b>입금 대기</b> 상태입니다. 입금이 확인되면 이 선생님·시간으로 정규 수업이 확정됩니다. 수업방은 미리 열어 볼 수 있습니다.', '<b>Payment is still pending.</b> Once your transfer is confirmed, the regular class is locked in with this teacher and time. The classroom is already open to look around.')}</p>` : ''}
       <div class="receipt" style="margin-top:8px">
         <div class="sum-row"><span>${L('담당 강사', 'Teacher')}</span><b>${esc(e.live.matchedTeacherName)}</b></div>
         <div class="sum-row"><span>${L('수업 시간', 'Class time')}</span><b>${esc(wd)} ${esc(e.live.time || '')} <span style="color:#6b768c;font-weight:600">(KST)</span></b></div>
@@ -13168,17 +13474,14 @@
     /* Open room 은 수업방 모달의 [새 탭에서 수업방 열기] 와 같은 해시 URL —
        prejoin 대기화면을 건너뛰고 화면공유(desktop) 버튼을 켭니다 (2026-12-24). */
     const url = roomJoinUrlOfName(room, t ? teacherDisplayName(t) : '');
-    return `<div class="panel panel-pad tp-room-bar" style="margin-bottom:16px" role="note">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-        <div>
-          <h2 style="font-size:15px;margin-bottom:4px">🎥 My fixed classroom link</h2>
-          <p style="font-size:12.5px;color:var(--muted);margin:0">The same room for all your classes — free level tests, interviews and regular classes.</p>
-        </div>
+    return `<div class="panel tp-room-bar" role="note">
+      <div class="tp-room-row">
+        <strong class="tp-room-title">🎥 My fixed classroom</strong>
+        <span class="tp-room-url">${esc(plainUrl)}</span>
         <a class="btn btn-line btn-sm" id="tp-open-room" href="${esc(url)}" target="_blank" rel="noopener">Open room</a>
         <button type="button" class="btn btn-primary btn-sm" data-copy-text="${esc(plainUrl)}">📋 Copy link</button>
       </div>
-      <p class="note-line" style="margin-top:8px;word-break:break-all"><b>${esc(plainUrl)}</b></p>
-      <p class="note-line" style="margin-top:6px;color:#8a6410"><b>⏰ ${esc(ROOM_OVERLAP_EN)}</b></p>
+      <p class="tp-room-note">⏰ ${esc(ROOM_OVERLAP_EN)} <span>· The same room for free level tests, interviews and regular classes.</span></p>
     </div>`;
   }
   function teacherLiveTab(t) { return withTeacherEn(() => teacherLiveTabHTML(t)); }
@@ -13259,7 +13562,7 @@
             <h2 style="font-size:16px">${L('자동 배정된 수업', 'Classes assigned to me')}</h2>
             <p style="font-size:13px;color:var(--muted)">${L('학생이 신청하면 조건에 맞는 대기 강사 중 배정이 가장 적은 강사에게 바로 배정됩니다.', 'A new request goes straight to the matching teacher with the fewest classes.')}</p>
           </div>
-          <span class="live-pill ${liveOn() && me ? '' : 'off'}"><span class="dot"></span>${liveOn() && me ? L('실시간 연결됨', 'Live') : L('서버 미연결 · 이 브라우저에 저장', 'Offline — saved in this browser')}</span>
+          <span class="live-pill ${teacherLivePill(t).cls === 'on' ? '' : 'off'}"><span class="dot"></span>${esc(teacherLivePill(t).label)}</span>
         </div>
         <div class="tp-lt-cheer" role="note">
           <strong>💡 ${L('무료 레벨테스트에 대한 한마디', 'A note on free level tests')}</strong>
@@ -13281,6 +13584,7 @@
               <div>
                 <strong style="font-size:14.5px">${esc(b.studentName)} <span class="badge badge-teal kind-badge" style="margin-left:6px">📘 ${L('정규 수업', 'Regular class')}</span></strong>
                 <span class="sub" style="display:block;font-size:12px;color:var(--muted);margin-top:3px">${esc(b.subject || b.program || '')} · ${Number(b.duration) || 30}${L('분', ' min')} · ${esc(b.days || '')} ${esc(b.time || '')} <b>(KST)</b> · ${esc(b.studentContact || '')}</span>
+                ${b.note ? `<span class="tp-note-line" title="${esc(b.note)}">📝 ${esc(b.note)}</span>` : ''}
                 ${roomLinkRow(b.roomName)}
               </div>
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
@@ -13377,9 +13681,10 @@
         <strong style="font-size:14.5px">${esc(l.name)} <span class="badge badge-yellow kind-badge" style="margin-left:6px">🎫 Free level test</span>${dupRest ? ` <span class="badge badge-gray">${dupRest + 1} duplicate requests merged</span>` : ''}</strong>
         <span class="sub" style="display:block;font-size:12px;color:var(--muted);margin-top:3px">${esc(l.program || '')} · ${l.hasEmail ? '✉️ Result email on file' : '✉️ No student email'}</span>
         ${ltLearnerLabel(l, true) ? `<span class="lt-learn-tag" style="display:inline-block;margin-top:5px">👤 Learner: ${esc(ltLearnerLabel(l, true))}</span>` : ''}
-        ${confirmed ? `<span class="lt-confirmed">✅ Confirmed: <b>${esc(confirmedWhen)}</b>${pickRank && !(l.reportSentAt && confSchedEn) ? `<span class="lt-confirmed-rank">${esc(ltRankChip(pickRank - 1))}</span>` : ''}</span>` : ''}
+        ${confirmed ? `<span class="lt-confirmed">✅ Confirmed: <b>${esc(confirmedWhen)}</b>${pickRank && !(l.reportSentAt && confSchedEn) ? ` <span class="lt-confirmed-rank">${esc(ltRankChip(pickRank - 1))}</span>` : ''}</span>` : ''}
         ${choices}
         ${regularLine}
+        ${l.note ? `<span class="tp-note-line" title="${esc(l.note)}">📝 ${esc(l.note)}</span>` : ''}
         ${reportLine}
         ${roomLinkRow(l.roomName)}
       </div>
@@ -13480,7 +13785,7 @@
           <button type="button" class="btn btn-line" data-close>${L('닫기', 'Close')}</button>
           <button type="submit" class="btn btn-primary">✉️ ${L('결과지 이메일 전송', 'Send the result by email')}</button>
         </div>
-      </form>`, { center: true, wide: true });
+      </form>`, { center: true, wide: true, cls: 'rpt' });
 
     /* 파닉스 과정을 고르면 ‘와우파닉스 권’을 반드시 고르게 — 다른 파닉스 교재는 쓰지 않습니다. */
     const rptCourse = $('[data-rpt-course]', root);
@@ -13906,7 +14211,7 @@
     const initial = String(t.name || '?').trim().slice(0, 1);
     const photo = String(t.photo || '').trim();
     const subjects = (t.subjects || []).map(sid => ((CFG.subjects.find(s => s.id === sid) || {}).name || sid)).join(' · ');
-    return `<article class="tcard ${approved ? '' : 'pending'}" data-teacher-card="${id}">
+    return `<article class="tcard ${approved ? '' : 'pending'}" data-teacher-card="${id}" data-adm-row="teacher" data-adm-status="${approved ? 'approved' : 'pending'}${t.standby === 'ON' ? ' standby' : ''}">
       <div class="tcard-photo">${photo ? `<img src="${esc(photo)}" alt="" loading="lazy" />` : `<span>${esc(initial)}</span>`}</div>
       <div class="tcard-main">
         <div class="tcard-top">
@@ -13943,6 +14248,44 @@
         <button type="button" class="btn btn-line btn-sm tcard-more-btn" data-tcard-more="${id}">⚙️ ${L('더보기', 'More')}</button>
       </div>
     </article>`;
+  }
+
+  /* 🧑‍🏫 강사 등재·대기 라이브 탭 — 클라이언트 검색·상태 필터 (2026-12-29 P1-6) */
+  let adminLiveQ = '';
+  let adminLiveStatus = '';
+  function admFilterHtml() {
+    return `<div class="panel panel-pad adm-filter" style="margin-bottom:16px">
+      <div class="adm-filter-row">
+        <input id="adm-q" type="search" value="${esc(adminLiveQ)}" autocomplete="off" placeholder="🔍 이름 · 연락처 · 메모 · 예약번호 검색" aria-label="검색" />
+        <select id="adm-status" aria-label="상태 필터">
+          <option value="">상태 전체</option>
+          <option value="waiting">매칭 대기</option>
+          <option value="matched">배정됨</option>
+          <option value="confirmed">확정</option>
+          <option value="pending">승인 · 입금 대기</option>
+          <option value="sent">결과지 전송</option>
+          <option value="closed">자동 정리 · 취소</option>
+        </select>
+        <span class="adm-count" id="adm-count"></span>
+      </div>
+      <p class="note-line" style="margin:8px 0 0">표시된 행은 위 검색어·상태로 바로 걸러집니다. 검색어가 비어 있으면 전체가 보입니다.</p>
+    </div>`;
+  }
+  function applyAdminLiveFilter() {
+    const rows = $$('[data-adm-row]');
+    const q = String(adminLiveQ || '').trim().toLowerCase();
+    let shown = 0;
+    rows.forEach(el => {
+      const text = String(el.textContent || '').toLowerCase();
+      const st = String(el.dataset.admStatus || '').split(' ');
+      const okQ = !q || text.indexOf(q) >= 0;
+      const okS = !adminLiveStatus || st.indexOf(adminLiveStatus) >= 0;
+      const ok = okQ && okS;
+      el.hidden = !ok;
+      if (ok) shown += 1;
+    });
+    const c = $('#adm-count');
+    if (c) c.textContent = `Showing ${shown} / ${rows.length}`;
   }
 
   function liveAdminTab() {
@@ -13993,6 +14336,7 @@
 
     return `
       ${adminFocus ? rosterPanel : invite}
+      ${admFilterHtml()}
       <div class="kpi-grid" id="live-kpis">
         <div class="kpi"><span>정식 등재 강사</span><strong>${st.approved || 0}<small> 명</small></strong></div>
         <div class="kpi"><span>승인 대기</span><strong>${teachers.filter(t => !t.approved).length}<small> 명</small></strong></div>
@@ -14039,10 +14383,11 @@
           ${bookings.length ? bookings.map(b => {
             const tt = (CFG.teacherTypes.find(x => x.id === b.teacherType) || {}).short || b.teacherType;
             const cands = teachers.filter(t => t.type === b.teacherType && t.approved);
-            return `<div class="live-row" style="grid-template-columns:1.5fr 1fr 1fr auto" data-booking-row="${esc(b.bookingId)}">
+            return `<div class="live-row" style="grid-template-columns:1.5fr 1fr 1fr auto" data-booking-row="${esc(b.bookingId)}" data-adm-row="booking" data-adm-status="${esc([b.status, b.status === 'waiting' ? 'waiting' : 'matched'].filter(Boolean).join(' '))}">
               <div>
                 <b>${esc(b.studentName)}</b> <span class="sub">${esc(b.studentContact)} · ${esc(b.subject || b.program)} · ${b.duration}분 · ${esc(tt)}</span>
                 <span class="sub" style="display:block">희망 ${(b.prefs || []).map(p => `${CFG.weekdays.find(w => w.value === Number(p.weekday)) ? CFG.weekdays.find(w => w.value === Number(p.weekday)).label : p.weekday} ${p.time}`).join(' / ')} (KST)</span>
+                ${b.note ? `<span class="sub" style="display:block;color:#7a4a00;font-weight:700">📝 ${esc(b.note)}</span>` : ''}
                 ${b.price ? `<span class="sub" style="display:block">💳 ${won(b.price)}${b.couponCode ? ` · 🎟️ ${esc(b.couponCode)} (-${won(b.couponDiscount || 0)})` : ''}${b.ownCouponDiscount ? ` · ${L('보유 쿠폰', 'my coupon')} (-${won(b.ownCouponDiscount)})` : ''}</span>` : ''}
               </div>
               <div>${b.status === 'waiting' ? '<span class="badge badge-yellow">매칭 대기</span>' : `<span class="badge badge-mint">${esc(b.matchedTeacherName)}</span>`}<span class="sub" style="display:block">${esc(b.days || '')} ${esc(b.time || '')}</span></div>
@@ -14063,7 +14408,7 @@
         <div class="panel-head"><div><h2>무료 레벨테스트 · 자동 매칭</h2><p>레벨테스트도 같은 규칙으로 대기 강사에게 배정됩니다.</p></div></div>
         <div class="panel-pad" style="padding-top:12px">
           ${tests.length ? tests.map(l => `
-            <div class="live-row" style="grid-template-columns:1.5fr 1fr 1fr auto${l.status === 'merged' || l.status === 'auto_cleared' || l.status === 'cancelled' ? ';opacity:.55' : ''}" data-test-row="${esc(l.testId)}">
+            <div class="live-row" style="grid-template-columns:1.5fr 1fr 1fr auto${l.status === 'merged' || l.status === 'auto_cleared' || l.status === 'cancelled' ? ';opacity:.55' : ''}" data-test-row="${esc(l.testId)}" data-adm-row="test" data-adm-status="${esc([l.status, ['merged', 'auto_cleared', 'cancelled'].includes(l.status) ? 'closed' : '', l.reportSentAt ? 'sent' : ''].filter(Boolean).join(' '))}">
               <div><b>${esc(l.name)}</b> ${ltLearnerTag(l)} <span class="sub">📞 ${esc(l.contact)}</span>
                 <button type="button" class="btn btn-line btn-sm" data-copy-text="${esc(l.contact)}">📋</button>
                 <span class="sub">✉️ ${esc(l.email || L('없음', 'none'))}</span>
@@ -14304,6 +14649,12 @@
   }
 
   function wireLiveAdmin() {
+    /* 검색·상태 필터 (2026-12-29 P1-6) — 값은 변수에 남겨 두어 자동 새로고침 뒤에도 유지합니다. */
+    const admQ = $('#adm-q');
+    if (admQ) admQ.addEventListener('input', () => { adminLiveQ = admQ.value; applyAdminLiveFilter(); });
+    const admS = $('#adm-status');
+    if (admS) { admS.value = adminLiveStatus; admS.addEventListener('change', () => { adminLiveStatus = admS.value; applyAdminLiveFilter(); }); }
+    applyAdminLiveFilter();
     const form = $('#live-teacher-form');
     if (form) {
       const newSubs = () => $$('#live-new-subjects [data-new-subject]').filter(b => b.classList.contains('on')).map(b => b.dataset.newSubject);
@@ -14520,14 +14871,23 @@
     if (session && session.role === 'teacher') {
       if (!liveCache.cred && session.liveLogin && session.livePin) liveCache.cred = { login: session.liveLogin, pin: session.livePin };
       if (liveCache.cred) {
-        try {
-          const res = await liveCall('teacherStatus', { login: liveCache.cred.login, pin: liveCache.cred.pin });
-          if (res && res.ok) {
-            setLiveMe(res);
-            liveUpsertTeacher(res.teacher);
-            if (currentRoute() === 'teacher') renderTeacher();
-          }
-        } catch (err) { /* 조용히 무시 */ }
+        /* 2026-12-29 P1-7 — 첫 teacherStatus 가 실패하면 2초 뒤 한 번 더 시도하고,
+           그래도 실패하면 포털 상태 배지가 ‘Connecting… · tap to retry’로 남습니다. */
+        const fetchStatus = async (retry) => {
+          let ok = false;
+          try {
+            const res = await liveCall('teacherStatus', { login: liveCache.cred.login, pin: liveCache.cred.pin });
+            if (res && res.ok) {
+              ok = true;
+              setLiveMe(res);
+              liveUpsertTeacher(res.teacher);
+            }
+          } catch (err) { ok = false; }
+          if (ok) { if (currentRoute() === 'teacher') renderTeacher(); return; }
+          if (retry) setTimeout(() => fetchStatus(false), 2000);
+          else if (currentRoute() === 'teacher') renderTeacher();
+        };
+        await fetchStatus(true);
       }
     }
     if (session && session.role === 'student') {
@@ -14551,6 +14911,7 @@
         const res = await liveCall('teacherStatus', { login: liveCache.cred.login, pin: liveCache.cred.pin });
         if (res && res.ok) {
           const prev = liveCache.me || {};
+          const hadMe = !!liveCache.me;
           const before = JSON.stringify(prev.bookings || []);
           const beforeC = JSON.stringify(prev.comments || []);
           const wasPending = !!prev.pending || (prev.teacher && prev.teacher.approved === false);
@@ -14564,6 +14925,8 @@
             return;
           }
           if (wasPending !== nowPending) { renderTeacher(); return; }
+          /* Connecting… 배지 → Live 로 바로 바꿔 줍니다. */
+          if (!hadMe) { renderTeacher(); return; }
           if ((JSON.stringify(liveCache.me.bookings) !== before || JSON.stringify(liveCache.me.comments) !== beforeC) && (teacherTab === 'live' || teacherTab === 'today')) renderTeacher();
         }
       } catch (err) { }

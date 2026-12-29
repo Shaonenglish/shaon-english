@@ -49,6 +49,8 @@ ul,ol{margin:0;padding:0;list-style:none}
 .center{text-align:center;margin-top:28px}
 .hide-sm{display:inline-flex}
 .hide-md{display:inline-flex}
+/* hidden 속성이 display 규칙(.field 등)에 덮이지 않게 — 2026-12-29 P0-3 */
+[hidden]{display:none!important}
 
 /* ---------------- 버튼 ---------------- */
 .btn{
@@ -793,6 +795,13 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px;min-width:720px}
 .modal-form{display:grid;gap:13px}
 .modal-foot{display:flex;gap:8px;justify-content:flex-end;margin-top:20px;flex-wrap:wrap}
 .modal-foot .btn{flex:0 0 auto}
+/* 레벨테스트 결과지 — ‘결과지 전송’ 버튼을 모달 하단에 고정 (2026-12-29 P1-1) */
+.modal.rpt{padding-bottom:0}
+.modal.rpt .modal-foot{position:sticky;bottom:0;z-index:3;background:#fff;margin:8px -26px 0;padding:12px 26px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);border-radius:0 0 22px 22px}
+@media (max-width:560px){
+  .modal.rpt{padding:22px 18px 0}
+  .modal.rpt .modal-foot{margin-left:-18px;margin-right:-18px;padding:10px 18px calc(10px + env(safe-area-inset-bottom,0px))}
+}
 @media (max-width:560px){
   .modal{padding:22px 18px calc(22px + env(safe-area-inset-bottom,0px))}
   .modal-foot .btn{flex:1}
@@ -829,6 +838,10 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px;min-width:720px}
 .toast{background:var(--ink);color:#fff;padding:12px 18px;border-radius:14px;font-size:13.5px;font-weight:600;text-align:center;box-shadow:0 18px 40px -20px rgba(0,0,0,.7);animation:toastin .25s ease}
 .toast.ok{background:#0e8f78}
 .toast.err{background:#c8342f}
+/* 토스트는 클릭을 가로막지 않게, 모달이 떠 있으면 화면 위쪽으로 (2026-12-29 P0-4) */
+.toast-wrap{pointer-events:none}
+.toast{pointer-events:auto}
+body.has-modal .toast-wrap{top:calc(env(safe-area-inset-top,0px) + 14px);bottom:auto}
 @keyframes toastin{from{transform:translateY(12px);opacity:0}to{transform:translateY(0);opacity:1}}
 
 /* ---------------- 반응형 ---------------- */
@@ -1165,6 +1178,12 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px;min-width:720px}
 @media (max-width:1360px){
   .nav-link{padding:8px 7px;font-size:13px}
   .logo-txt em{display:none}
+}
+/* 1251~1360px — 헤더의 1:1 카톡 버튼을 잠시 접어 로고·수강 신청 잘림 0 (2026-12-29 P1-2) */
+@media (min-width:1251px) and (max-width:1360px){
+  .hdr-actions .btn-kakao{display:none}
+  .hdr-inner.wrap{min-width:0}
+  .logo{min-width:0}
 }
 
 /* ---------------- 헤더 폭 정리 (언어 버튼 추가 후) ---------------- */
@@ -2623,4 +2642,148 @@ button.bt-more:hover{text-decoration:underline}
   .hero-notes li{font-size:12.5px}
   .lt-trust-steps{flex-direction:column;gap:2px}
   .lt-trust-steps li+li::before{content:none}
+}
+
+/* =========================================================================
+   2026-12-29 — 프로 웹 P0·P1 개선
+   · 강사 포털: FAQ·Ask 상단 고정 버튼, 공지 접힘, 모바일 4버튼 바
+   · 강사 포털(#/teacher)에서 학생용 헤더·CTA 바 숨김
+   ========================================================================= */
+body.is-teacher .hdr,
+body.is-teacher .promo-top{display:none!important}
+body.is-teacher .cta-bar,
+body.is-teacher .kakao-fab{display:none!important}
+
+/* 강사 포털 상단 도움말 버튼 (FAQ · Ask the director) — 항상 노출 */
+.tp-help-btn{position:relative;white-space:nowrap}
+.tp-help-btn.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.tp-help-dot{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;margin-left:5px;border-radius:999px;background:#ff4d4d;color:#fff;font-size:11px;font-weight:900;line-height:1;vertical-align:middle}
+.tp-help-dot.arrived{background:#0e8f78}
+
+/* 강사 포털 실시간 상태 배지 (Live / Offline / Connecting) */
+.tp-live-pill{display:inline-flex;align-items:center;gap:4px;margin-left:6px;padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:800;vertical-align:middle;white-space:nowrap}
+.tp-live-pill.on{background:rgba(15,191,160,.22);color:#a9f7e6;border:1px solid rgba(15,191,160,.55)}
+.tp-live-pill.off{background:rgba(255,196,0,.18);color:#ffe09a;border:1px solid rgba(255,196,0,.5)}
+.tp-live-pill.wait{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.45);cursor:pointer;text-decoration:underline}
+
+/* 강사용 모바일 하단 바 — [Standby][Today][FAQ][Ask] */
+.tp-mobile-bar{display:none}
+@media (max-width:960px){
+  body.is-teacher{padding-bottom:calc(66px + env(safe-area-inset-bottom,0px))}
+  body.is-teacher .tp-mobile-bar{position:fixed;left:0;right:0;bottom:0;z-index:58;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:rgba(255,255,255,.97);backdrop-filter:blur(12px);border-top:1px solid var(--line);box-shadow:0 -14px 30px -26px rgba(15,27,51,.7)}
+  .tp-mobile-bar button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:7px 4px;border-radius:12px;font-size:11.5px;font-weight:800;color:var(--ink2);background:#f7f8fc;border:1px solid var(--line);line-height:1.1;position:relative}
+  .tp-mobile-bar button span{font-size:16px;line-height:1}
+  .tp-mobile-bar button.on{background:var(--brand);border-color:var(--brand);color:#fff}
+  .tp-mb-dot{position:absolute;top:4px;right:10px;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:#ff4d4d;color:#fff;font-size:10px;font-style:normal;font-weight:900;display:inline-grid;place-items:center;line-height:1}
+  /* 강사 모바일 FAB — 하단 바 위로 올리고 아이콘만 남겨 본문 버튼을 가리지 않게 */
+  body.is-teacher .ai-help-fab{right:max(12px,env(safe-area-inset-right,0px));bottom:calc(78px + env(safe-area-inset-bottom,0px));padding:6px;border-radius:50%}
+  body.is-teacher .ai-help-fab .ahf-txt{display:none}
+  body.is-teacher .ai-help-fab .ahf-ico{width:30px;height:30px}
+}
+
+/* tp-tabs — 작업 탭 9개: 데스크톱 한 줄(필요시 줄바꿈), 모바일 3열 그리드 */
+.tp-tabs{flex-wrap:wrap;gap:4px}
+.tp-tabs button{padding:11px 14px;font-size:13px}
+@media (max-width:1320px){ .tp-tabs button{padding:10px 10px;font-size:12.5px} }
+@media (max-width:600px){
+  .tp-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;border-bottom:0;margin-top:14px;padding-bottom:10px}
+  .tp-tabs button{justify-content:center;text-align:center;border-radius:10px;background:rgba(255,255,255,.07);border-bottom:0;margin:0;padding:10px 4px;font-size:12px;white-space:normal;line-height:1.25}
+  .tp-tabs button.on{background:var(--brand);color:#fff}
+}
+
+/* 공지 접힘 — <details class="tp-notices"> */
+.tp-notices{background:#fff;border:1px solid var(--line);border-radius:14px;margin:0 0 14px;box-shadow:var(--shadow-sm);overflow:hidden}
+.tp-notices>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:13px 16px;font-size:13.5px;font-weight:800;color:var(--ink2);background:linear-gradient(180deg,#fff8f1,#fff)}
+.tp-notices>summary::-webkit-details-marker{display:none}
+.tp-notices>summary::after{content:'▾';margin-left:auto;font-size:15px;color:var(--brand);transition:transform .2s}
+.tp-notices[open]>summary::after{transform:rotate(180deg)}
+.tp-notices>summary em{font-style:normal;font-weight:700;color:var(--muted);font-size:12px}
+.tp-notices-body{padding:12px 12px 2px;border-top:1px solid var(--line);background:#fbfcfe}
+.tp-notices-body .panel{box-shadow:none;margin-bottom:12px}
+.tp-notices-body .tp-agree-banner{margin-bottom:12px}
+
+/* 강사 포털 — 학생 메모(영문 번역) 한 줄 */
+.tp-note-line{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:11.5px;font-weight:700;color:#7a4a00;margin-top:4px;line-height:1.45;word-break:break-word}
+
+/* 강사 FAQ — 검색 + 4묶음 아코디언 + 문의 버튼 */
+.tp-faq-search{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0 4px}
+.tp-faq-search input{flex:1 1 240px;min-width:0;padding:11px 14px;border:1.5px solid var(--line);border-radius:12px;font-size:14px;font-weight:600;background:#fff}
+.tp-faq-search input:focus{outline:0;border-color:#ffb6a2;box-shadow:0 0 0 4px rgba(255,106,77,.12)}
+.tp-faq-count{font-size:12.5px;font-weight:800;color:var(--muted)}
+.tp-faq-groups{margin-top:10px}
+.tp-faq .tp-faq-group{background:#fff;border:1px solid var(--line);border-radius:14px;margin-bottom:10px;padding:0 16px}
+.tp-faq .tp-faq-group>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:13px 0;font-weight:900;font-size:14.5px;color:#0f2547}
+.tp-faq .tp-faq-group>summary::-webkit-details-marker{display:none}
+.tp-faq .tp-faq-group>summary::after{content:'▾';margin-left:auto;color:var(--brand);font-size:16px;transform:none}
+.tp-faq .tp-faq-group[open]>summary::after{transform:rotate(180deg)}
+.tp-faq .tp-faq-group>summary .tfg-n{background:var(--brand-soft);color:var(--brand-d);border-radius:999px;padding:1px 8px;font-size:11.5px;font-weight:900;font-style:normal}
+.tp-faq .tp-faq-item{background:#fbfcfe;border:1px solid #eef1f7;border-radius:12px;padding:0 14px;margin:0 0 8px}
+.tp-faq .tp-faq-item[open]{border-color:#ffd9cc}
+.tp-faq .tp-faq-item>summary{padding:12px 0;font-size:14px;font-weight:800;display:flex;justify-content:space-between;gap:10px;align-items:center}
+.tp-faq .tp-faq-item p{padding:0 0 10px;font-size:13.5px;color:var(--ink2);max-width:100%;line-height:1.75}
+.tp-faq-ask{margin:0 0 12px}
+.tp-faq-ask button{border:1px solid #ffcdbf;background:#fff5f1;color:var(--brand-d);font-size:12.5px;font-weight:800;padding:7px 12px;border-radius:999px}
+.tp-faq-ask button:hover{background:#ffe7de}
+.tp-faq-empty{margin:10px 0;padding:14px;border:1px dashed var(--line);border-radius:12px;text-align:center;color:var(--muted);font-size:13.5px}
+.tp-faq-empty button{color:var(--brand-d);font-weight:900;text-decoration:underline}
+.tp-faq-map{margin-top:14px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:0 16px}
+.tp-faq-map>summary{cursor:pointer;padding:13px 0;font-weight:800;font-size:13.5px;color:var(--ink2)}
+.tp-faq-map .guide-map{margin:4px 0 14px;box-shadow:none}
+
+/* 1:1 Ask — 문의 폼 바로 노출 + 주제 선택 템플릿 */
+.qna-topics{display:flex;gap:6px;flex-wrap:wrap;grid-column:1/-1}
+.qna-topic{padding:7px 12px;border:1px solid var(--line);border-radius:999px;background:#fff;font-size:12.5px;font-weight:800;color:var(--ink2)}
+.qna-topic.on{border-color:var(--brand);background:var(--brand-soft);color:var(--brand-d)}
+.tq-list{margin-top:14px}
+
+/* 관리자 — 검색·필터 + 모바일 탭 3열 그리드 */
+.adm-filter .adm-filter-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.adm-filter input{flex:1 1 240px;min-width:0;padding:10px 14px;border:1.5px solid var(--line);border-radius:12px;font-size:14px;font-weight:600}
+.adm-filter select{padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;font-size:13.5px;font-weight:700;background:#fff}
+.adm-count{font-size:12.5px;font-weight:800;color:var(--muted)}
+@media (max-width:700px){
+  .admin-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;border-radius:16px;overflow:visible}
+  .admin-tabs button{padding:9px 4px;font-size:11.5px;justify-content:center;white-space:normal;line-height:1.25;border-radius:12px;text-align:center;gap:4px}
+}
+
+/* 학생 내 강의실 — Must-Read 접힘(details) */
+details.must-read .must-read-head{position:relative;padding-right:96px}
+details.must-read>summary{list-style:none;cursor:pointer}
+details.must-read>summary::-webkit-details-marker{display:none}
+.must-read-more{position:absolute;right:0;top:2px;font-size:12px;font-weight:900;color:var(--brand-d);background:#fff;border:1px solid #ffcdbf;border-radius:999px;padding:4px 10px;white-space:nowrap}
+details.must-read[open] .must-read-more{display:none}
+@media (max-width:600px){
+  details.must-read .must-read-head{padding-right:82px}
+  .must-read img{max-height:220px;object-fit:cover;object-position:top}
+}
+
+/* 결과지 모달 — 하단 고정 전송 버튼과 스크롤 여유 */
+.modal.rpt .modal-form{padding-bottom:2px}
+
+/* 강사 포털 — 고정 수업방 링크 한 줄 바 (2026-12-29) */
+.tp-room-bar{padding:10px 14px;margin:0 0 12px;border:1px solid var(--line);border-radius:12px;background:#fff;box-shadow:var(--shadow-sm)}
+.tp-room-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tp-room-title{font-size:13px;white-space:nowrap}
+.tp-room-url{font-size:12px;color:var(--muted);word-break:break-all;flex:1 1 180px;min-width:0}
+.tp-room-note{margin:5px 0 0;font-size:11.5px;line-height:1.5;color:#8a6410;font-weight:700}
+.tp-room-note span{color:var(--muted);font-weight:600}
+@media (max-width:600px){
+  .tp-room-bar{padding:8px 10px;margin-bottom:10px}
+  .tp-room-row{gap:6px}
+  .tp-room-url{display:none}
+  .tp-room-title{flex:1 1 auto;font-size:12.5px}
+  .tp-room-note{font-size:10.5px;margin-top:3px}
+  .tp-room-note span{display:none}
+  .tp-head{margin-bottom:12px}
+  .tp-notices>summary{padding:11px 12px;font-size:12.5px}
+  .tp-notices>summary em{display:none}
+}
+
+/* 강사 포털에서는 24h 도우미 FAB을 작은 아이콘 버튼으로 — Today 수업 카드 버튼을 가리지 않게 (2026-12-29) */
+body.is-teacher .ai-help-fab{padding:6px;border-radius:50%;bottom:18px;right:16px;gap:0}
+body.is-teacher .ai-help-fab .ahf-txt{display:none}
+body.is-teacher .ai-help-fab .ahf-ico{width:32px;height:32px;font-size:18px}
+@media (max-width:960px){
+  body.is-teacher .ai-help-fab{bottom:calc(76px + env(safe-area-inset-bottom,0px));right:12px}
+  body.is-teacher .ai-help-fab .ahf-ico{width:30px;height:30px;font-size:17px}
 }
