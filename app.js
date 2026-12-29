@@ -7430,7 +7430,7 @@
       <ul class="tp-lt-steps">
         <li><b>1. ${L('연령별 질문지', 'Age-band questions')}</b>${L('📁 수업 자료의 ‘Free Level Test Guide & Question Bank (10–15 min)’에서 학생 나이에 맞는 질문과 체크 포인트를 열어 쓰세요. (유아 5~7 · 초등 1~3 · 4~6 · 중등 · 고등 · 성인)', 'Open “Free Level Test Guide & Question Bank (10–15 min)” in 📁 Teaching materials and use the band for the student’s age (Pre-K 5–7 · Grades 1–3 · 4–6 · Middle · High · Adult).')}</li>
         <li><b>2. ${L('마칠 때 꼭 확인', 'Before you say goodbye')}</b>${L('희망 시작일 · 주당 횟수(1~7회)와 수업 길이(30·50분) · 선호 요일·시간대 1·2순위(KST)를 확인하고 [✅ 시간 확정]으로 바로 잡아 주세요.', 'Agree the start date, classes per week (1–7) and length (30/50 min), and the first and second choice of days and times (KST), then lock it in with [✅ Confirm time].')}</li>
-        <li><b>3. ${L('통화 후 15분 안에 결과지', 'Result within 15 minutes')}</b>${L('[📝 결과지 작성 및 전송]에서 영역별 평가·추천 과정·수업시간·확정 요일·시작 시간을 골라 보내 주세요. 학생은 결과지를 받은 뒤 7일 안에 결제합니다.', 'Send the result sheet ([📝 Write & send result]) with the areas, course, length, days and start time. The student enrols within 7 days of receiving it.')}</li>
+        <li><b>3. ${L('통화 후 15분 안에 결과지', 'Result within 15 minutes')}</b>${L('테스트가 끝나면 수업방에서 [✓ End class]를 누르면 [📝 결과지 작성 및 전송] 창이 자동으로 바로 열립니다([대기·매칭]에서 직접 열어도 됩니다). 영역별 평가·추천 과정·수업시간·확정 요일·시작 시간을 골라 보내 주세요. 학생은 결과지를 받은 뒤 7일 안에 결제합니다.', 'When the test ends, [✓ End class] in the classroom opens the [📝 Write & send result] sheet automatically right away ([Standby & matches] still opens it too). Send it with the areas, course, length, days and start time. The student enrols within 7 days of receiving it.')}</li>
       </ul>
       <p class="tp-lt-cheerline">💡 <b>${L('무료 레벨테스트에 대한 한마디', 'A note on free level tests')}</b> — ${L('무료 레벨테스트가 바로 등록으로 이어지지 않을 수 있지만, 모든 학생은 소중한 예상 고객입니다. 따뜻하고 좋은 첫인상을 남길 수 있도록 최선을 다해 주세요!', 'A free level test may not always lead to immediate enrollment, but every student is a potential regular student. Please do your very best to make a warm, great first impression!')}</p>
       <div class="tp-lt-actions">
@@ -8642,8 +8642,8 @@
       },
       {
         t: L('3) 결과지 즉시 전송 — 7일 내 결제 안내', '3) Send the result at once — payment within 7 days'),
-        b: L('테스트 직후 [📝 결과지 작성 및 전송]에서 영역별 평가·추천 과정·추천 수업시간·한줄 코멘트를 골라 보내 주세요. 학생은 결과지를 받은 뒤 7일 이내에 결제해야 하고, 그 뒤 다시 신청하면 유료 테스트(5,000원)가 붙습니다.',
-          'Right after the test, press [📝 Write & send result] and send the area scores, recommended course, class length and one-line comment. The student must enrol within 7 days of receiving it; a later re-application carries a paid test fee (KRW 5,000).')
+        b: L('테스트가 끝나면 수업방에서 [✓ End class]를 누르세요 — [📝 결과지 작성 및 전송] 창이 자동으로 바로 열립니다([대기·매칭]에서 직접 열어도 됩니다). 영역별 평가·추천 과정·추천 수업시간·한줄 코멘트를 골라 보내 주세요. 학생은 결과지를 받은 뒤 7일 이내에 결제해야 하고, 그 뒤 다시 신청하면 유료 테스트(5,000원)가 붙습니다.',
+          'When the test ends, press [✓ End class] in the classroom — the [📝 Write & send result] sheet opens automatically right away ([Standby & matches] still opens it too). Send the area scores, recommended course, class length and one-line comment. The student must enrol within 7 days of receiving it; a later re-application carries a paid test fee (KRW 5,000).')
       },
       {
         t: L('4) 수업 5분 전 입장 · 학생 노쇼 기준', '4) Join 5 minutes early · student no-show rule'),
@@ -8667,8 +8667,8 @@
       },
       {
         t: L('8) 매시간 수업 기록 → 월말평가서 자동 생성', '8) Log every class → the monthly report builds itself'),
-        b: L('수업이 끝나면 [✓ End class] → 수업 커멘트를 남겨야 합니다(필수). 오늘 다룬 내용을 15자 이상 쓰지 않으면 수업을 완료 처리할 수 없습니다. 한 달 치 기록이 모이면 월말 종합 평가서(Monthly Report)로 자동 취합되고, 원장님 확인을 거쳐 학생·학부모에게 전달됩니다. 따로 파일을 만들지 않으셔도 됩니다.',
-          'When class ends, press [✓ End class] and submit the class comment — it is required. The class cannot be marked complete until you describe what you covered today (15+ characters). A month of comments is compiled automatically into the Monthly Report and sent to the student and parents — you do not need to build any file yourself.')
+        b: L('수업이 끝나면 [✓ End class] → 수업 커멘트를 남겨야 합니다(필수). 정규 수업방에서 [✓ End class]를 누르면 이 수업 커멘트 창이 열리고, 무료 레벨테스트 수업방에서는 같은 버튼으로 [📝 결과지 작성 및 전송] 창이 자동으로 바로 열립니다. 오늘 다룬 내용을 15자 이상 쓰지 않으면 수업을 완료 처리할 수 없습니다. 한 달 치 기록이 모이면 월말 종합 평가서(Monthly Report)로 자동 취합되고, 원장님 확인을 거쳐 학생·학부모에게 전달됩니다. 따로 파일을 만들지 않으셔도 됩니다.',
+          'When class ends, press [✓ End class] and submit the class comment — it is required. In a regular class room [✓ End class] opens this class comment window; in a free level test room the same button opens the [📝 Write & send result] sheet automatically. The class cannot be marked complete until you describe what you covered today (15+ characters). A month of comments is compiled automatically into the Monthly Report and sent to the student and parents — you do not need to build any file yourself.')
       },
       {
         t: L('9) 수업 시간 엄수 · 하루 전 변경 안내', '9) Be on time · give a day’s notice for changes'),
@@ -12582,7 +12582,7 @@
     },
     {
       q: 'What are the four steps from level test to the first regular class?',
-      a: '1) A student books a free level test with you — an email arrives, confirm the time within 6 hours in [Standby & matches].\n2) Run the test for 10–15 minutes using the Free Level Test Guide.\n3) Send the result sheet right after the test ([📝 Write & send result]) — the student enrols within 7 days.\n4) Once payment is confirmed, the first regular class is booked and you receive a congratulations email with the Class Agreement. Upload the student’s textbook right away (see the next question).'
+      a: '1) A student books a free level test with you — an email arrives, confirm the time within 6 hours in [Standby & matches].\n2) Run the test for 10–15 minutes using the Free Level Test Guide.\n3) When the test ends, press [✓ End class] in the classroom — the result sheet window ([📝 Write & send result]) opens automatically right away (or open it in [Standby & matches]). Send it — the student enrols within 7 days.\n4) Once payment is confirmed, the first regular class is booked and you receive a congratulations email with the Class Agreement. Upload the student’s textbook right away (see the next question).'
     },
     {
       q: 'How do I upload the class textbook for each student so they can download it?',
@@ -12610,7 +12610,7 @@
     },
     {
       q: 'Where do I leave the class report?',
-      a: 'Right after every class, press [✓ End class] and submit the class comment — it is required. The class cannot be marked complete until you write what you covered today (15+ characters). Attendance and feedback are required for the class to be counted and paid. A month of comments becomes the Monthly Report for the student and parents.'
+      a: 'Right after every class, press [✓ End class] and submit the class comment — it is required. In a regular class room [✓ End class] opens this class comment window; in a free level test room it opens the [📝 Write & send result] sheet automatically instead. The class cannot be marked complete until you write what you covered today (15+ characters). Attendance and feedback are required for the class to be counted and paid. A month of comments becomes the Monthly Report for the student and parents.'
     }
   ];
   function teacherFaqHtml() {
@@ -14690,13 +14690,19 @@
       id: 't-result',
       t: { ko: '레벨테스트 직후에는 무엇을 하나요? (결과지·등록)', en: 'What do I do right after a level test? (Result sheet)' },
       k: ['result sheet', 'result', 'results', 'write result', 'send result', 'after level test', 'after the test', 'right after',
+        'end class', 'end class button', 'finish class', 'room end', 'test end',
         'report', 'feedback', 'enrollment', 'enrolment', 'enrol', 'enroll', 'register student', 'not decided yet', 'leave blank',
-        '결과지', '결과지 작성', '결과지 전송', '레벨테스트 후', '레테 후', '수업 후', '등록', '수강', '미정', '비워', '작성'],
+        '결과지', '결과지 작성', '결과지 전송', '레벨테스트 후', '레테 후', '수업 후', '등록', '수강', '미정', '비워', '작성',
+        '수업 종료', '수업종료', '종료 버튼', '레테 종료', '레벨테스트 종료'],
       a: {
-        ko: ['테스트가 끝나면 바로 **[📝 Write & send result]**를 눌러 영역별 평가·추천 과정·수업시간·한 줄 코멘트를 보내 주세요. **15분 안에** 보내는 것을 권장합니다.',
-          '정규 스케줄이 아직 정해지지 않았으면 **“Not decided yet (leave blank)”**를 고르세요. 학생은 결과지를 받은 뒤 **7일 이내** 스스로 결정해 등록하므로, 강사님이 따로 등록을 재촉하거나 수강료를 안내하지 않으셔도 됩니다.'],
-        en: ['Right after the test, press **[📝 Write & send result]** and send the area scores, recommended course, class length and a one-line comment — within **15 minutes** is recommended.',
-          'If the regular schedule is not decided yet, choose **“Not decided yet (leave blank)”**. The student decides and enrols by themselves **within 7 days** of receiving it, so you do not need to push enrolment or quote tuition.']
+        ko: ['테스트가 끝나면 수업방에서 **[✓ End class]**를 누르세요. 그러면 **[📝 Write & send result]** 결과지 작성 창이 자동으로 바로 열립니다. (예전처럼 **🎯 Standby & matches**에서 [📝 Write & send result]를 눌러 열어도 됩니다.)',
+          '결과지 작성 창에서 영역별 평가·추천 과정·수업시간·한 줄 코멘트를 보내 주세요. **15분 안에** 보내는 것을 권장합니다.',
+          '정규 스케줄이 아직 정해지지 않았으면 **“Not decided yet (leave blank)”**를 고르세요. 학생은 결과지를 받은 뒤 **7일 이내** 스스로 결정해 등록하므로, 강사님이 따로 등록을 재촉하거나 수강료를 안내하지 않으셔도 됩니다.',
+          '정규 수업방에서 **[✓ End class]**를 누르면 기존대로 필수 수업 코멘트 창이 열립니다. 결과지 작성 창이 자동으로 열리는 것은 무료 레벨테스트 수업방뿐입니다.'],
+        en: ['When the test ends, press **[✓ End class]** in the classroom. The **[📝 Write & send result]** sheet opens automatically right away. (You can still open it in **🎯 Standby & matches** by pressing [📝 Write & send result], as before.)',
+          'In the result sheet, send the area scores, recommended course, class length and a one-line comment — within **15 minutes** is recommended.',
+          'If the regular schedule is not decided yet, choose **“Not decided yet (leave blank)”**. The student decides and enrols by themselves **within 7 days** of receiving it, so you do not need to push enrolment or quote tuition.',
+          'In a regular class room, **[✓ End class]** still opens the mandatory class comment window. The result sheet opens automatically only in a free level test room.']
       },
       acts: [{ type: 'tab', v: 'live', primary: true, label: { ko: '🎯 Standby & matches에서 결과지 쓰기', en: '🎯 Write it in Standby & matches' } }]
     },
