@@ -5097,12 +5097,18 @@
     const bookBtn = document.getElementById('room-book');
     if (bookBtn) bookBtn.addEventListener('click', () => openRoomTextbooks(e, role));
 
-    /* 수업 종료 — 필수 ‘수업 커멘트’ 입력 창으로 이동합니다(실시간 예약·로컬 예약 모두). */
+    /* 수업 종료 — 레벨테스트 수업방(강사)이면 그 테스트의 결과지 작성 창으로, 정규 수업이면 필수 ‘수업 커멘트’ 입력 창으로 이동합니다. */
     const endBtn = $('#room-end');
     if (endBtn) endBtn.addEventListener('click', () => {
       const t = currentTeacher();
       const endTid = clsTeacherId(e) || (t && t.id) || '';
       if (liveOn() && endTid) liveCall('classEnd', { teacherId: endTid, key: clsKeyOf(e) }, { timeout: 8000 }).catch(() => {});
+      /* 레벨테스트 수업방 종료(강사 화면에서만) → 내게 배정된 이 테스트의 결과지 작성·전송 창으로 바로 연결 (2026-12-29).
+         학생 화면에는 #room-end 버튼 자체가 없고, 여기서도 role === 'teacher' 를 확인합니다. 정규 수업(bookings) 흐름은 아래 그대로. */
+      if (leveltest && role === 'teacher') {
+        const lt = ((liveMe() && liveMe().levelTests) || []).find(x => String(x.testId) === String(e.id));
+        if (lt) { closeModal(); openReportSheet(t, lt); return; }
+      }
       /* 실시간 서버 예약으로 연 수업방이면 그 예약의 오늘 커멘트를 받습니다(필수). */
       const liveB = ((liveMe() && liveMe().bookings) || []).find(x => String(x.bookingId) === String(e.id));
       closeModal();
