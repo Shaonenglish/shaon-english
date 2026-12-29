@@ -4619,6 +4619,18 @@
     const m = CFG.media || {};
     return `https://${m.domain || 'jitsi.riot.im'}/${encodeURIComponent(room)}`;
   }
+  /* 고정 수업방 링크 한 줄 — 강사 포털·관리자 보드·학생 내 강의실 카드가 같은 모양으로 씁니다(2026-12-29).
+     URL 을 그대로 보여 주고(누르면 새 탭에서 입장) [📋 복사] 로 카톡·문자에 붙여 넣을 수 있습니다. */
+  function roomLinkRow(room) {
+    room = String(room || '').trim();
+    if (!room) return '';
+    const url = roomUrlOfName(room);
+    return `<div class="room-link" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;padding:6px 9px;background:#eef4ff;border:1px solid #c9dafc;border-radius:8px;font-size:12px;line-height:1.5">
+      <span aria-hidden="true">🎥</span><span style="font-weight:800;color:#1d4f91">${L('고정 수업방', 'Classroom')}</span>
+      <a href="${esc(url)}" target="_blank" rel="noopener" style="color:#1d4f91;font-weight:800;text-decoration:underline;word-break:break-all">${esc(url)}</a>
+      <button type="button" class="btn btn-line btn-sm" data-copy-text="${esc(url)}">📋 ${L('링크 복사', 'Copy link')}</button>
+    </div>`;
+  }
   /* ---- 수업 중 대기 게이트 (무료 Jitsi 대기실 대체 · 2026-12-22) ----
      학생 입장 시 강사가 다른 수업 중이면 Jitsi 로 넘기지 않고 대기 화면을 띄우고,
      강사가 수업을 끝내거나(End class) 종료 시간이 되면 저절로 입장합니다. */
@@ -7695,8 +7707,10 @@
     const wds = liveLessonWeekdays(b);
     if (!wds.length) return [];
     const time = /^\d{2}:\d{2}$/.test(String(b.time || '')) ? String(b.time) : '';
-    const made = kstStampOf((b && (b.matchedAt || b.createdAt)) || '');
     const start = /^\d{4}-\d{2}-\d{2}$/.test(String(b.startDate || '')) ? String(b.startDate).slice(0, 10) : '';
+    /* 첫 수업 시작일이 정해진 정규 예약은 startDate 이전 날짜만 뺍니다 — 신청·배정 시각(made) 컷은
+       시작일이 없는 예전 예약에만 씁니다(2026-12-29: 아침에 배정된 오늘 수업이 빠지던 문제). */
+    const made = start ? '' : kstStampOf((b && (b.matchedAt || b.createdAt)) || '');
     const out = [];
     let d = parseDate(fromISO);
     const last = parseDate(toISO);
@@ -7840,6 +7854,7 @@
           <div class="tpl-main">
             <strong>${esc(b.studentName)}</strong>
             <span>${esc(b.subject || b.program || '')} · ${fmtDateLang(x.date)}</span>
+            ${roomLinkRow(b.roomName)}
           </div>
           <span class="badge ${b.status === 'confirmed' ? 'badge-mint' : 'badge-blue'}">${b.status === 'confirmed' ? L('확정', 'Confirmed') : L('자동 배정', 'Auto-matched')}</span>
           ${done ? `<span class="badge badge-mint">✅ ${L('커멘트 완료', 'Comment saved')}</span>`
@@ -11959,7 +11974,7 @@
             box.innerHTML = `<div class="live-match-box waiting"><h3>${L('이미 접수된 신청입니다', 'This request is already in')}</h3><p style="font-size:13px;color:#6b768c">${L('같은 시간으로 이미 신청이 들어와 있습니다. 담당 선생님이 시간을 확정하면 알려 드립니다.', 'The same request is already with us. We will let you know as soon as your teacher confirms a time.')}</p></div>`;
           } else if (res.ok && res.matched && res.levelTest) {
             const nm = esc(res.levelTest.matchedTeacherName || '');
-            box.innerHTML = `<div class="live-match-box"><h3>${L(`✅ ${nm} 선생님이 배정되었습니다`, `✅ Your teacher is ${nm}`)}</h3><p style="font-size:13px;color:#4a5568">${esc(preferredTimeLang(res.levelTest))} <b>(KST)</b> · ${L('원장님 확인 후 최종 확정됩니다.', 'Confirmed once the director reviews it.')}</p></div>`;
+            box.innerHTML = `<div class="live-match-box"><h3>${L(`✅ ${nm} 선생님이 배정되었습니다`, `✅ Your teacher is ${nm}`)}</h3><p style="font-size:13px;color:#4a5568">${esc(preferredTimeLang(res.levelTest))} <b>(KST)</b> · ${L('원장님 확인 후 최종 확정됩니다.', 'Confirmed once the director reviews it.')}</p>${roomLinkRow(res.levelTest.roomName)}</div>`;
           } else {
             box.innerHTML = `<div class="live-match-box waiting"><h3>${L('⏳ 매칭 대기', '⏳ Waiting for a teacher')}</h3><p style="font-size:13px;color:#6b768c">${L('지금은 조건에 맞는 대기 강사가 없습니다. 원장님이 담당 강사를 정해 연락드립니다.', 'No teacher is on standby for that time right now. The director will assign one and get in touch with you.')}</p></div>`;
           }
@@ -12935,6 +12950,7 @@
         <div class="sum-row"><span>${L('수업 시간', 'Class time')}</span><b>${esc(wd)} ${esc(e.live.time || '')} <span style="color:#6b768c;font-weight:600">(KST)</span></b></div>
         <div class="sum-row"><span>${L('수업방', 'Classroom')}</span><b>${esc(e.live.roomName || '-')}</b></div>
       </div>
+      ${roomLinkRow(e.live.roomName)}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
         <button type="button" class="btn btn-primary btn-sm" data-live-join="${esc(e.live.bookingId)}">🎥 ${L('수업방 입장', 'Join classroom')}</button>
         <a class="btn btn-line btn-sm" href="#/mypage">${L('내 강의실에서 보기', 'Open My Classroom')}</a>
@@ -13120,6 +13136,7 @@
               <div>
                 <strong style="font-size:14.5px">${esc(b.studentName)} <span class="badge badge-teal kind-badge" style="margin-left:6px">📘 ${L('정규 수업', 'Regular class')}</span></strong>
                 <span class="sub" style="display:block;font-size:12px;color:var(--muted);margin-top:3px">${esc(b.subject || b.program || '')} · ${Number(b.duration) || 30}${L('분', ' min')} · ${esc(b.days || '')} ${esc(b.time || '')} <b>(KST)</b> · ${esc(b.studentContact || '')}</span>
+                ${roomLinkRow(b.roomName)}
               </div>
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
                 <span class="badge ${b.status === 'confirmed' ? 'badge-mint' : 'badge-blue'}">${b.status === 'confirmed' ? L('확정', 'Confirmed') : L('자동 배정', 'Auto-matched')}</span>
@@ -13219,6 +13236,7 @@
         ${choices}
         ${regularLine}
         ${reportLine}
+        ${roomLinkRow(l.roomName)}
       </div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         <span class="badge ${confirmed ? 'badge-mint' : 'badge-blue'}">${confirmed ? 'Confirmed' : 'Auto-matched'}</span>
@@ -13883,7 +13901,7 @@
                 ${b.price ? `<span class="sub" style="display:block">💳 ${won(b.price)}${b.couponCode ? ` · 🎟️ ${esc(b.couponCode)} (-${won(b.couponDiscount || 0)})` : ''}${b.ownCouponDiscount ? ` · ${L('보유 쿠폰', 'my coupon')} (-${won(b.ownCouponDiscount)})` : ''}</span>` : ''}
               </div>
               <div>${b.status === 'waiting' ? '<span class="badge badge-yellow">매칭 대기</span>' : `<span class="badge badge-mint">${esc(b.matchedTeacherName)}</span>`}<span class="sub" style="display:block">${esc(b.days || '')} ${esc(b.time || '')}</span></div>
-              <div class="sub">${esc(b.roomName || '-')}</div>
+              <div class="sub">${b.roomName ? roomLinkRow(b.roomName) : '-'}</div>
               <div style="display:flex;gap:6px;flex-wrap:wrap">
                 <select data-live-assign="${esc(b.bookingId)}" data-kind="booking" style="font-size:12.5px;padding:6px">
                   <option value="">— 강사 선택 —</option>
@@ -13906,7 +13924,7 @@
                 <span class="sub">✉️ ${esc(l.email || L('없음', 'none'))}</span>
                 ${l.email ? `<button type="button" class="btn btn-line btn-sm" data-copy-text="${esc(l.email)}">📋</button>` : ''}
                 <span class="sub" style="display:block">${esc(l.program || '')}${l.reportSentAt ? ' · 📄 ' + L('결과지 전송', 'result sent') : ''}</span>
-                ${((l.prefDays || []).length || l.prefTime || l.prefStart || (l.confirmedDays || []).length || l.confirmedTime || l.confirmedStartDate) ? `<span class="sub" style="display:block;color:#41506b">${[((l.prefDays || []).length || l.prefTime) ? `${L('희망 정규 수업', 'Wanted regular')} <b>${esc(regularWhen(l.prefDays, l.prefTime))}</b>${l.prefWeekly ? ` · ${L(`주 ${l.prefWeekly}회`, `${l.prefWeekly}×/week`)}` : ''}${l.prefMinutes ? ` · ${L(`${l.prefMinutes}분`, `${l.prefMinutes} min`)}` : ''}` : '', l.prefStart ? `${L('희망 수업 시작일', 'start')} <b>${fmtDate(l.prefStart)}</b>` : '', ((l.confirmedDays || []).length || l.confirmedTime) ? `✅ ${L('확정 희망 시간', 'confirmed')} <b>${esc(regularWhen(l.confirmedDays, l.confirmedTime))}</b>` : '', l.confirmedStartDate ? `${L('확정 시작일', 'start')} <b>${fmtDate(l.confirmedStartDate)}</b>` : ''].filter(Boolean).join(' · ')}</span>` : ''}</div>
+                ${((l.prefDays || []).length || l.prefTime || l.prefStart || (l.confirmedDays || []).length || l.confirmedTime || l.confirmedStartDate) ? `<span class="sub" style="display:block;color:#41506b">${[((l.prefDays || []).length || l.prefTime) ? `${L('희망 정규 수업', 'Wanted regular')} <b>${esc(regularWhen(l.prefDays, l.prefTime))}</b>${l.prefWeekly ? ` · ${L(`주 ${l.prefWeekly}회`, `${l.prefWeekly}×/week`)}` : ''}${l.prefMinutes ? ` · ${L(`${l.prefMinutes}분`, `${l.prefMinutes} min`)}` : ''}` : '', l.prefStart ? `${L('희망 수업 시작일', 'start')} <b>${fmtDate(l.prefStart)}</b>` : '', ((l.confirmedDays || []).length || l.confirmedTime) ? `✅ ${L('확정 희망 시간', 'confirmed')} <b>${esc(regularWhen(l.confirmedDays, l.confirmedTime))}</b>` : '', l.confirmedStartDate ? `${L('확정 시작일', 'start')} <b>${fmtDate(l.confirmedStartDate)}</b>` : ''].filter(Boolean).join(' · ')}</span>` : ''}${roomLinkRow(l.roomName)}</div>
               <div>${l.status === 'merged' || l.status === 'auto_cleared'
                   ? `<span class="badge badge-blue">${L('자동 정리 · 시간 확정', 'Auto-cleared · time confirmed')}</span>`
                   : (l.status === 'cancelled'

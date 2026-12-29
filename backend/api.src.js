@@ -54,7 +54,7 @@ var LEGACY_LT_ROOM_ = {
 /* 무료 Jitsi 방에는 대기실이 없습니다 — 앞 수업과 겹치지 않게 정시 입장 안내. */
 var OVL_KO_ = '앞 수업이 진행 중일 수 있으니 정시(또는 1~2분 전)에 입장해 주세요.';
 var OVL_EN_ = 'Another class may be in session right before yours — please join right on time (or 1–2 minutes early).';
-var VERSION = '2026-12-29-live-47';
+var VERSION = '2026-12-29-live-48';
 /* 수강료 표 — config.js 의 teacherTypes.rate · termOptions · rules.monthlyWeeks 와 같은 값입니다.
    서버에서도 같은 금액을 계산합니다(클라이언트가 보낸 금액을 그대로 믿지 않음).
    config.js 의 단가·기간 할인을 고치면 이 표도 함께 고쳐 주세요. */
@@ -961,6 +961,8 @@ function publicBooking_(b) {
     roomName: teacherRoom_(b.matchedTeacherId) || b.roomName || '',
     status: b.status,
     createdAt: b.createdAt,
+    /* 배정된 시각 — app.js 가 ‘오늘 수업’을 가를 때 createdAt 대신 씁니다(2026-12-29). */
+    matchedAt: b.matchedAt || '',
     prefs: parsePrefs_(b.prefs),
     price: b.price === '' || b.price == null ? '' : Number(b.price),
     priceBase: b.priceBase ? Number(b.priceBase) : '',
@@ -2178,13 +2180,30 @@ var CLASS_RULES_EN_ = [
   ['6. Sign the agreement', 'Open Teacher Portal → 📝 Class agreement and tick “I agree” before your first class. Class cannot start before that.']
 ];
 
+/* 예약의 수업 요일 전체(영문 'Tue/Wed/Thu') — b.days('화,수,목'·'2,3,4')에 같은 시간의 희망 요일(prefs)을
+   더합니다. 2026-12-29: 화·수·목 주 3회 학생의 첫 수업 메일이 첫 요일(Tue)만 적던 것을 고침. */
+function classDaysEn_(b) {
+  var out = [], tm = hhmm_(b && b.time);
+  function add(n) { if (n >= 0 && n <= 6 && out.indexOf(n) < 0) out.push(n); }
+  String((b && b.days) || '').split(/[,\s\/·]+/).forEach(function (tok) {
+    if (!tok) return;
+    if (/^[0-6]$/.test(tok)) { add(Number(tok)); return; }
+    var i = '일월화수목금토'.indexOf(tok.charAt(0));
+    if (i >= 0) add(i);
+  });
+  parsePrefs_(b && b.prefs).forEach(function (p) {
+    if (p && hasDay_(p.weekday) && (!tm || hhmm_(p.time) === tm)) add(Number(p.weekday));
+  });
+  return out.map(function (n) { return DAY_LABEL_EN[n] || ''; }).filter(Boolean).join('/');
+}
+
 /* 첫 정규 수업이 배정·확정된 강사에게 — 축하 + 핵심 규정 + 협약서 링크. */
 function teacherClassMail_(b, t) {
   try {
     var to = eo_(t && t.email);
     if (!to) return { sent: false, reason: S_NEM_ };
     var name = String(t.name || '');
-    var when = (String(b.days || '') + ' ' + String(b.time || '')).trim();
+    var when = (classDaysEn_(b) + ' ' + String(b.time || '')).trim();
     var subject = '[샤온 수업] Congratulations on your first class — ' + String(b.studentName || '') + (when ? ' (' + when + ' KST)' : '');
     var rows = [
       ['Teacher', name],
