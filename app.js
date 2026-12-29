@@ -5149,6 +5149,11 @@
       <button class="modal-x" data-close aria-label="${L('닫기', 'Close')}">✕</button>
       <h2>📚 ${L('수업 교재·자료 열기', 'Open a textbook or material')}</h2>
       <p class="modal-sub">${L('교재와 자료는 이 화면 위에 펼쳐지고, 수업방은 뒤에서 그대로 이어집니다. PDF는 판서 툴바로, 이미지는 인라인 미리보기로, 외부 링크는 새 탭에서 열립니다. 선생님이 올린 자료(📕·🖼️·📎)는 ⬇ 다운로드로 내려받을 수 있고, 자사 교재(📚)는 화면 열람 전용입니다.', 'Books and materials open over this screen while the class keeps running. PDFs open with the annotation bar, images in a preview, and links in a new tab. Materials your teacher uploaded (📕·🖼️·📎) can be saved with ⬇ Download; our own textbooks (📚) are view-only.')}</p>
+      ${role === 'teacher' ? `<div class="room-mat-upload" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0 0;padding:10px 12px;border:1px dashed var(--line);border-radius:12px;background:#fbfcfe">
+        <button type="button" class="btn btn-primary btn-sm" id="rm-upload-btn">⬆ ${L('자료 올리기', 'Upload material')}</button>
+        <input type="file" id="rm-upload-file" accept="${FILE_ACCEPT}" tabindex="-1" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden" />
+        <span class="ff-hint" style="font-size:11.5px;color:var(--muted);margin:0">${L('지금 이 수업 학생에게 바로 올라가고, 아래 목록에 바로 나타납니다. (2MB까지 · PDF·이미지·문서·음원)', 'Uploads straight to this student and shows up in the list below right away. (up to 2MB · PDF, images, documents, audio)')}</span>
+      </div>` : ''}
       <ul class="file-list room-mat-list">
         ${items.map((it, i) => `<li class="file-item"><span class="fi-ico">${it.ico}</span>
           <span class="fi-main"><b>${esc(it.name)}</b><span class="fi-sub">${esc(it.sub)}</span></span>
@@ -5165,6 +5170,39 @@
       closeModal();
       if (it) openRoomItem(it, openBook, pdfOpt);
     }));
+    /* 강사 전용 ⬆ 자료 올리기 — 지금 수업 중인 이 학생에게 바로 올립니다(강사 포털과 같은 uploadStudentFile 경로).
+       학생 화면에는 버튼 자체가 그려지지 않습니다. 올린 뒤에는 수업방 📚 목록을 즉시 다시 불러와 갱신합니다. */
+    const upBtn = $('#rm-upload-btn', root), upFile = $('#rm-upload-file', root);
+    if (upBtn && upFile) {
+      upBtn.addEventListener('click', () => { if (!upBtn.disabled) upFile.click(); });
+      upFile.addEventListener('change', async () => {
+        const file = upFile.files && upFile.files[0] ? upFile.files[0] : null;
+        if (!file) return;
+        const t = currentTeacher();
+        upBtn.disabled = true;
+        upBtn.textContent = '⏳ ' + L('올리는 중…', 'Uploading…');
+        const ok = await addStudentFile({
+          phone: enr && enr.student ? enr.student.phone : '',
+          enrollmentId: (enr && enr.id) || '',
+          file, note: '', url: '',
+          uploadedBy: t ? teacherDisplayName(t) : '',
+          notify: false,
+          studentEmail: studentEmailOf(enr),
+          studentName: (enr && enr.student && enr.student.name) || '',
+          paid: isPaidEnrollment(enr),
+          includeCoupang: false
+        });
+        if (ok) {
+          if (liveOn() && tfCreds()) await liveLoadTeacherFiles(true, true);
+          closeModal();
+          openRoomTextbooks(e, role);
+        } else {
+          upBtn.disabled = false;
+          upBtn.textContent = '⬆ ' + L('자료 올리기', 'Upload material');
+          upFile.value = '';
+        }
+      });
+    }
   }
   function openRoomItem(it, openBook, pdfOpt) {
     if (it.kind === 'book') openBook(it.book);
