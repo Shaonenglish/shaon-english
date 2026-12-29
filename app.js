@@ -13786,6 +13786,7 @@
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         <span class="badge ${confirmed ? 'badge-mint' : 'badge-blue'}">${confirmed ? 'Confirmed' : 'Auto-matched'}</span>
         <button type="button" class="btn btn-primary btn-sm" data-lt-join="${esc(l.testId)}">🎥 Join classroom</button>
+        ${confirmed ? `<button type="button" class="btn btn-line btn-sm" data-lt-resched="${esc(l.testId)}">⏰ ${L('시간 변경', 'Reschedule')}</button>` : ''}
         ${ltLegacy ? '<span class="sub" style="font-size:11px;color:#8a6410">Existing link for this session (already emailed)</span>' : ''}
         <button type="button" class="btn ${l.reportSentAt ? 'btn-line' : 'btn-primary'} btn-sm" data-report-open="${esc(l.testId)}">${l.reportSentAt ? '📄 Result sheet' : '📝 Write & send result'}</button>
         ${l.reportSentAt ? `<button type="button" class="btn btn-line btn-sm" data-sched-edit="${esc(l.testId)}">✏️ Edit schedule</button>` : ''}
@@ -14135,6 +14136,107 @@
     });
   }
 
+  /* 확정 레벨테스트 시간 변경(2026-12-30) — 담당 강사·관리자 공용.
+     날짜·시간을 골라 confirmedSlot 을 바꿉니다. 이전 시간은 서버 ltBusyList_ 에서 바로 풀리고 새 시간이 잡힙니다.
+     체크박스(기본 켜짐)를 끄면 메일 없이 시간만 바꿉니다. */
+  function openLtReschedule(lt, mode, after) {
+    const curSlot = String(lt.confirmedSlot || '');
+    const dm = curSlot.match(/(\d{1,2})\/(\d{1,2})/);
+    const tm = curSlot.match(/([0-2][0-9]):([0-5][0-9])/);
+    const today = iso(new Date());
+    let curDate = '';
+    if (dm) {
+      const now = new Date();
+      let y = now.getFullYear();
+      const gapDays = (new Date(y, Number(dm[1]) - 1, Number(dm[2])) - now) / 86400000;
+      if (gapDays < -180) y += 1; else if (gapDays > 180) y -= 1;
+      const d = `${y}-${pad2(Number(dm[1]))}-${pad2(Number(dm[2]))}`;
+      curDate = d >= today ? d : '';
+    }
+    const curTime = tm ? `${tm[1]}:${tm[2]}` : '';
+    const times = [];
+    for (let mm = 7 * 60; mm <= 23 * 60 + 30; mm += 30) times.push(`${pad2(Math.floor(mm / 60))}:${pad2(mm % 60)}`);
+    if (curTime && times.indexOf(curTime) < 0) times.push(curTime);
+    const defDate = curDate || today;
+    const defTime = curTime || '';
+    const hasEmail = mode === 'admin' ? !!lt.email : !!lt.hasEmail;
+    const notifyHint = hasEmail
+      ? L('체크하면 학생에게 새 시간 안내 메일 1통이 가고 대표님께 사본이 갑니다. 관리자가 바꾸면 담당 강사도 참조합니다.', 'When checked, the student gets one change notice email with the director CC’d. If an admin makes the change, the teacher is CC’d too.')
+      : L('학생 이메일이 없어 메일은 보내지 않습니다.', 'No student email on file — no email will be sent.');
+    const root = openModal(`
+      <button class="modal-x" data-close aria-label="${L('닫기', 'Close')}">✕</button>
+      <h2>⏰ ${L('레벨테스트 시간 변경', 'Reschedule level test')} — ${esc(lt.name || '')}</h2>
+      <p class="modal-sub">${L('확정된 레벨테스트 날짜·시간을 바꿉니다. 저장하면 이전 시간은 다른 학생에게 열리고, 새 시간은 다른 레벨테스트와 겹치지 않을 때만 저장됩니다.', 'Change the confirmed date and time of this level test. The old time is released and the new time is locked — it is saved only if no other level test holds it.')}</p>
+      <p class="sched-tip">⏰ ${L('지금 확정', 'Current')}: <b>${esc(curSlot || lt.preferredTime || '-')} (KST)</b></p>
+      <form class="modal-form" id="ltr-form">
+        <div class="field">
+          <label for="ltr-date">${L('새 날짜 (KST)', 'New date (KST)')}</label>
+          <input type="date" id="ltr-date" class="lt-date-input" value="${esc(defDate)}" min="${today}" />
+        </div>
+        <div class="field">
+          <label for="ltr-time">${L('새 시작 시간 (KST)', 'New start time (KST)')}</label>
+          <select id="ltr-time">
+            ${defTime ? '' : `<option value="">${L('— 선택 —', '— Select —')}</option>`}
+            ${times.map(t => `<option value="${t}" ${t === defTime ? 'selected' : ''}>${fmtTime(t)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field full">
+          <label class="check-line"${hasEmail ? '' : ' style="opacity:.65"'}>
+            <input type="checkbox" id="ltr-notify" ${hasEmail ? 'checked' : 'disabled'} />
+            <span><b>${L('변경 안내 메일 발송 (학생 + 대표님 참조)', 'Send change notice email (student + director CC)')}</b>
+            <span class="hint">${notifyHint}</span></span>
+          </label>
+        </div>
+        <div class="modal-foot" style="margin-top:6px">
+          <button type="button" class="btn btn-line" data-close>${L('취소', 'Cancel')}</button>
+          <button type="submit" class="btn btn-primary">💾 ${L('시간 변경 저장', 'Save new time')}</button>
+        </div>
+      </form>`, { center: true });
+    $('#ltr-form', root).addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const date = String(($('#ltr-date', root) || {}).value || '').trim();
+      const time = String(($('#ltr-time', root) || {}).value || '');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) { toast(L('새 날짜와 시간을 골라 주세요.', 'Please choose the new date and time.'), 'err'); return; }
+      const btn = $('#ltr-form button[type=submit]', root);
+      if (!btn || btn.disabled || btn.dataset.busy === '1') return;
+      if (!liveOn()) { toast(L('실시간 서버에 연결되지 않았습니다.', 'The live server is unreachable.'), 'err'); return; }
+      const label = btn.innerHTML;
+      btn.disabled = true; btn.dataset.busy = '1';
+      btn.innerHTML = '⏳ ' + L('변경 중…', 'Saving…');
+      const cred = mode === 'admin' ? { adminPin: String(adminPinNow()) } : { login: liveCache.cred.login, pin: liveCache.cred.pin };
+      const notifyEl = $('#ltr-notify', root);
+      const notify = !!(notifyEl && notifyEl.checked && !notifyEl.disabled);
+      try {
+        const res = await liveCall('rescheduleTest', Object.assign({ testId: lt.testId, date, time, notify }, cred), { timeout: 30000 });
+        if (res && res.ok) {
+          const mail = res.mail || null;
+          const mailMsg = !notify ? '' : (mail && mail.sent
+            ? L(' 변경 안내 메일도 보냈습니다.', ' The change notice email was sent too.')
+            : (mail && mail.reason === 'no_email' ? L(' (학생 이메일이 없어 메일은 보내지 않았습니다.)', ' (No student email on file — the email was not sent.)')
+              : L(' (메일을 보내지 못했습니다.)', ' (The email could not be sent.)')));
+          toast(L(`레벨테스트 시간을 ${res.message || ''}(으)로 바꿨습니다. 이전 시간은 해제됩니다.`, `Level test rescheduled to ${res.message || ''}. The old time is released.`) + mailMsg, 'ok');
+          closeModal();
+          if (after) await after(res);
+        } else {
+          const er = String((res && res.error) || '');
+          const msg = er === 'slot_taken' ? L(`이미 다른 레벨테스트가 잡혀 있는 시간입니다.${res.slot ? ` (${res.slot} KST)` : ''}`, `Another level test is already booked at that time.${res.slot ? ` (${res.slot} KST)` : ''}`)
+            : er === 'same_slot' ? L('지금 확정된 시간과 같습니다.', 'That is the same time as now.')
+              : er === 'not_confirmed' ? L('확정된 레벨테스트만 시간을 바꿀 수 있습니다.', 'Only confirmed level tests can be rescheduled.')
+                : er === 'past_date' ? L('지난 날짜로는 바꿀 수 없습니다.', 'The new date cannot be in the past.')
+                  : er === 'slot_required' ? L('새 날짜와 시간을 골라 주세요.', 'Please choose the new date and time.')
+                    : er === 'not_your_test' ? L('내게 배정된 레벨테스트가 아닙니다.', 'This level test is not assigned to you.')
+                      : er === 'not_found' ? L('레벨테스트 신청을 찾지 못했습니다.', 'Could not find that level test.')
+                        : ((res && res.message) || er || L('시간을 바꾸지 못했습니다.', 'Could not reschedule.'));
+          toast(msg, 'err');
+          btn.disabled = false; btn.dataset.busy = ''; btn.innerHTML = label;
+        }
+      } catch (err) {
+        toast(L('서버에 연결하지 못했습니다.', 'Could not reach the server.'), 'err');
+        btn.disabled = false; btn.dataset.busy = ''; btn.innerHTML = label;
+      }
+    });
+  }
+
   function wireTeacherLive(t) {
     /* 확정 일정 변경 — 결과지 재발송 없이 요일·시간만 수정합니다. */
     $$('[data-sched-edit]').forEach(b => b.addEventListener('click', () => {
@@ -14142,6 +14244,20 @@
       const lt = ((me && me.levelTests) || []).find(x => String(x.testId) === String(b.dataset.schedEdit));
       if (!lt) { toast(L('레벨테스트 신청을 찾지 못했습니다.', 'Could not find that level test.'), 'err'); return; }
       withTeacherEn(() => openScheduleEdit(lt, 'teacher', async () => {
+        const st = await liveCall('teacherStatus', { login: liveCache.cred.login, pin: liveCache.cred.pin }).catch(() => null);
+        if (st && st.ok) {
+          setLiveMe(st);
+          liveUpsertTeacher(st.teacher);
+        }
+        renderTeacher();
+      }));
+    }));
+    /* 확정 레벨테스트 시간 변경 — 확정된 카드의 ⏰ Reschedule 버튼. */
+    $$('[data-lt-resched]').forEach(b => b.addEventListener('click', () => {
+      const me = liveMe();
+      const lt = ((me && me.levelTests) || []).find(x => String(x.testId) === String(b.dataset.ltResched));
+      if (!lt) { toast(L('레벨테스트 신청을 찾지 못했습니다.', 'Could not find that level test.'), 'err'); return; }
+      withTeacherEn(() => openLtReschedule(lt, 'teacher', async () => {
         const st = await liveCall('teacherStatus', { login: liveCache.cred.login, pin: liveCache.cred.pin }).catch(() => null);
         if (st && st.ok) {
           setLiveMe(st);
@@ -14522,6 +14638,7 @@
                   <option value="">— 강사 선택 —</option>
                   ${teachers.filter(t => t.approved).map(t => `<option value="${esc(t.teacherId)}" ${l.matchedTeacherId === t.teacherId ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}
                 </select>
+                ${l.status === 'confirmed' ? `<button type="button" class="btn btn-line btn-sm" data-lt-resched="${esc(l.testId)}">⏰ ${L('레테 시간 변경', 'Reschedule test')}</button>` : ''}
                 ${(l.status === 'merged' || l.status === 'auto_cleared' || l.status === 'cancelled') ? '' : `<button type="button" class="btn btn-line btn-sm" data-sched-edit="${esc(l.testId)}">🗓️ ${L('일정 변경', 'Edit schedule')}</button>`}
                 <button type="button" class="btn btn-line btn-sm" data-live-del-test="${esc(l.testId)}">삭제</button>
               </div>
@@ -14938,6 +15055,13 @@
       const lt = ((liveCache.admin && liveCache.admin.levelTests) || []).find(x => String(x.testId) === String(btn.dataset.schedEdit));
       if (!lt) return;
       openScheduleEdit(lt, 'admin', () => liveLoadAdmin(true));
+    }));
+
+    /* 확정 레벨테스트 시간 변경 — 관리자 화면의 ⏰ 레테 시간 변경 버튼. */
+    $$('[data-lt-resched]').forEach(btn => btn.addEventListener('click', () => {
+      const lt = ((liveCache.admin && liveCache.admin.levelTests) || []).find(x => String(x.testId) === String(btn.dataset.ltResched));
+      if (!lt) return;
+      openLtReschedule(lt, 'admin', () => liveLoadAdmin(true));
     }));
 
     $$('[data-live-del-test]').forEach(btn => btn.addEventListener('click', async () => {

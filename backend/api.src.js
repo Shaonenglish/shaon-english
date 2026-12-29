@@ -54,7 +54,7 @@ var LEGACY_LT_ROOM_ = {
 /* 무료 Jitsi 방에는 대기실이 없습니다 — 앞 수업과 겹치지 않게 정시 입장 안내. */
 var OVL_KO_ = '앞 수업이 진행 중일 수 있으니 정시(또는 1~2분 전)에 입장해 주세요.';
 var OVL_EN_ = 'Another class may be in session right before yours — please join right on time (or 1–2 minutes early).';
-var VERSION = '2026-12-29-live-50';
+var VERSION = '2026-12-30-live-51';
 /* 수강료 표 — config.js 의 teacherTypes.rate · termOptions · rules.monthlyWeeks 와 같은 값입니다.
    서버에서도 같은 금액을 계산합니다(클라이언트가 보낸 금액을 그대로 믿지 않음).
    config.js 의 단가·기간 할인을 고치면 이 표도 함께 고쳐 주세요. */
@@ -261,6 +261,7 @@ var ROUTES_ = {
   sendLevelTestReport: sendLevelTestReport_,
   updateConfirmedSchedule: updateConfirmedSchedule_,
   teacherConfirmTest: teacherConfirmTest_,
+  rescheduleTest: rescheduleTest_,
   sendStudentWelcome: sendStudentWelcome_,
   saveLessonComment: saveLessonComment_,
   monthComments: monthComments_,
@@ -1785,12 +1786,43 @@ function teacherConfirmTest_(p) {
   return { ok: true, merged: merged, levelTest: publicTest_(saved), mail: mail, message: '레벨테스트 시간을 확정했습니다.' + (merged ? ' 같은 학생의 다른 미확정 신청 ' + merged + '건 자동 정리(취소 아님)' : '') };
 }
 
+/* 확정된 레벨테스트 시간 변경 — 담당 강사 또는 관리자(2026-12-30).
+   confirmedSlot·updatedAt 만 바꾸고 이전 시간은 note 에 남깁니다.
+   ltBusyList_ 는 시트 행에서 바로 계산하므로 이전 시간은 풀리고 새 시간이 잡힙니다.
+   notify=true 이면 학생에게 변경 안내 메일 1통(대표님 참조, 관리자가 바꾼 경우 담당 강사도 참조). */
+function rescheduleTest_(p) {
+  var t = teacherAuth_(p), a = ck_(p);
+  if (!t && !a) return lp_();
+  var id = String(p.testId || ''), lt = findRow_(S_LT_, 'testId', id);
+  if (!lt) return NF_('not_found');
+  if (!a && String(lt.matchedTeacherId) !== String(t.teacherId)) return NF_(S_NYT_);
+  if (String(lt.status) !== 'confirmed') return NFM_('not_confirmed', '확정된 레벨테스트만 시간을 바꿀 수 있습니다.');
+  var sd = String(p.date || '').slice(0, 10), tm = hhmm_(p.time), own = ltWhens_(lt)[0];
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(sd) || !tm) return NF_('slot_required');
+  if (sd < kstNow_('yyyy-MM-dd')) return NFM_('past_date', '지난 날짜로는 바꿀 수 없습니다.');
+  if (own && own.date === sd && own.time === tm) return NFM_('same_slot', '지금 확정된 시간과 같습니다.');
+  var clash = ltHit_(ltBusyList_().filter(function (x) { return !own || x.date !== own.date || x.time !== own.time; }), { date: sd, time: tm });
+  if (clash) {
+    var cl = clash.date.slice(5).replace('-', '/') + ' ' + clash.time;
+    return { ok: false, error: 'slot_taken', slot: cl, message: '이미 다른 레벨테스트가 잡혀 있는 시간입니다. (' + cl + ' KST)' };
+  }
+  var slot = Number(sd.slice(5, 7)) + '/' + Number(sd.slice(8, 10)) + ' (' + DAY_LABEL_EN[new Date(sd + 'T00:00:00Z').getUTCDay()] + ') ' + tm;
+  var old = String(lt.confirmedSlot || ''), note = String(lt.note || '');
+  var saved = updateById_(S_LT_, 'testId', id, { confirmedSlot: slot, note: (note ? note + ' ' : '') + '[시간 변경: ' + (old || '미정') + ' → ' + slot + ']' }) || lt;
+  var mail = null;
+  if (p.notify) {
+    var to = eo_(saved.email), tt = t || findTeacherById_(lt.matchedTeacherId);
+    mail = to ? levelTestConfirmMail_(saved, tt, to, old, t ? '' : String((tt && tt.email) || '')) : { sent: false, reason: S_NEM_ };
+  }
+  return { ok: true, levelTest: publicTest_(saved), mail: mail, message: slot, prevSlot: old };
+}
+
 /* 레벨테스트 확정 안내 — 학생에게, 대표님 두 주소에 사본. */
-function levelTestConfirmMail_(lt, t, to) {
+function levelTestConfirmMail_(lt, t, to, prev, tcc) {
   try {
     var name = String(lt.name || '');
-    var when = String(lt.confirmedSlot || lt.preferredTime || '');
-    var subject = MAIL_TAG.lt + ' ' + name + ' 님 레벨테스트 시간이 확정되었습니다 — ' + when + ' (KST)';
+    var when = String(lt.confirmedSlot || lt.preferredTime || ''), vrb = prev === undefined ? '확정' : '변경';
+    var subject = MAIL_TAG.lt + ' ' + name + ' 님 레벨테스트 시간이 ' + vrb + '되었습니다 — ' + when + ' (KST)';
     var rows = [
       ['이름', name],
       ['일시', when + ' (KST)'],
@@ -1799,14 +1831,15 @@ function levelTestConfirmMail_(lt, t, to) {
       ['결과지', '테스트 직후 담당 강사가 이메일로 보내 드립니다.'],
       ['안내', '결과지 수령 후 7일 이내에 등록해 주세요. 이후 재신청은 유료 테스트(5,000원)입니다.']
     ];
+    if (prev) rows.splice(2, 0, ['이전 시간', prev + ' (KST)']);
     var room = testRoom_(lt) || teacherRoom_(t && t.teacherId);
-    var bodyHtml = S_P12B_ + esc_(name) + '</b> 님, 레벨테스트 시간이 확정되었습니다.</p>' +
+    var bodyHtml = S_P12B_ + esc_(name) + '</b> 님, 레벨테스트 시간이 ' + vrb + '되었습니다.</p>' +
       tbRows_(rows) +
       (room ? '<p'+S_F01_+'14px 0 0"><b>수업방 링크</b> <a href="' + roomUrl_(room) + S_STY_ + roomUrl_(room) + '</a></p>' : '') +
       overlapHtml_(1) +
       '<p'+S_F01_+'14px 0 0;' + N48S_ + '">' + REPORT_48H_KO + '</p>';
     var text = subject + '\n\n' + plainOf_(bodyHtml) + '\n\n' + SITE_URL;
-    return sendNoticeMail_(to, subject, text, bodyHtml, '사이트 열기', TEACHER_NOTIFY_TO + ',' + NOTIFY_CC);
+    return sendNoticeMail_(to, subject, text, bodyHtml, '사이트 열기', TEACHER_NOTIFY_TO + ',' + NOTIFY_CC + (tcc ? ',' + tcc : ''));
   } catch (err) {
     return mailErr_(err);
   }

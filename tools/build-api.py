@@ -25,6 +25,12 @@
   · 줄 끝이 } 이고 다음 줄이 문장 시작이면 줄바꿈을 지웁니다(}function …).
   · 세미콜론(;) 토큰은 비교에서 빼고 토큰 목록이 같은지 확인하며, esprima 로 파싱해 문법도 확인합니다.
 
+2026-12-30: 99.5KB → 98KB 대. 확정 레테 시간 변경(rescheduleTest_)을 넣기 위해
+  · string_fragments 가 글자 수가 아니라 UTF-8 바이트 수로 이득을 계산합니다(한글 3바이트).
+  · drop_semis — 닫는 } 바로 앞의 ; 를 지웁니다(a();} → a()}).
+  · join_gaps — 줄바꿈 뒤 첫 토큰이 } ) ] , ; : ? . 비교연산자일 때만 줄바꿈을 지웁니다.
+  두 단계 모두 뒤에 토큰 목록이 그대로인지 확인하고 esprima 로 파싱합니다.
+
 사용법:  python3 tools/build-api.py
   · 소스는 api.src.js 입니다. api.js 는 손으로 고치지 마세요(다음 빌드에서 덮어씁니다).
 """
@@ -413,7 +419,7 @@ def string_fragments(text: str) -> str:
                 seen.add(x)
                 if SAFE.match(x):
                     ng[x] += 1
-    items = sorted(ng.items(), key=lambda kv: -((kv[1]-1)*(len(kv[0])-5) - (len(kv[0]) + 12)))
+    items = sorted(ng.items(), key=lambda kv: -((kv[1]-1)*(len(kv[0].encode())-5) - (len(kv[0].encode()) + 12)))
     chosen = []
     assigned = {}
     for x, c in items:
@@ -438,14 +444,14 @@ def string_fragments(text: str) -> str:
                 st = p + 1
         if len(occ) < 2:
             continue
-        net = len(occ) * (len(x) - 5) - (len(x) + 14)
-        if net <= 12:
+        net = len(occ) * (len(x.encode()) - 5) - (len(x.encode()) + 14)
+        if net <= 2:
             continue
         idx = len(chosen)
         chosen.append(x)
         for si, p in occ:
             assigned.setdefault(si, []).append((p, p + len(x), idx))
-        if len(chosen) >= 180:
+        if len(chosen) >= 600:
             break
     if not chosen:
         return text
@@ -812,6 +818,66 @@ def merge_vars(text: str) -> str:
     return res
 
 
+def drop_semis(text: str) -> str:
+    """닫는 중괄호 바로 앞의 세미콜론을 지웁니다 (2026-12-30).
+    a();} → a()} · 지운 ; 빼고 토큰 목록이 같은지 보고 esprima 로 파싱해 확인합니다."""
+    import esprima
+    toks = esprima.tokenize(text, {"range": True, "comment": True})
+    edits = []
+    for i in range(len(toks) - 1):
+        a, b = toks[i], toks[i + 1]
+        if a.type == "Punctuator" and a.value == ";" and b.type == "Punctuator" and b.value == "}":
+            edits.append(a.range)
+    if not edits:
+        return text
+    out = []
+    pos = 0
+    for s0, e0 in edits:
+        out.append(text[pos:s0])
+        pos = e0
+    out.append(text[pos:])
+    res = "".join(out)
+
+    def ct(t):
+        return [(x.type, x.value) for x in esprima.tokenize(t, {"comment": True})
+                if not (x.type == "Punctuator" and x.value == ";")]
+    if ct(text) != ct(res):
+        raise SystemExit("FAIL: ;} 정리가 토큰을 바꿨습니다 — 빌드를 멈춥니다.")
+    esprima.parseScript("var __API=(" + res + ");")
+    return res
+
+
+def join_gaps(text: str) -> str:
+    """줄바꿈 뒤 첫 토큰이 문장을 새로 시작할 수 없는 기호(} ) ] , ; : ? . 비교연산자)일 때만
+    줄바꿈을 지웁니다 (2026-12-30 · ASI 가 바뀌지 않는 자리만 · 토큰 목록과 파싱으로 확인)."""
+    import esprima
+    SAFE = {"}", ")", "]", ",", ";", ":", "?", ".", "&&", "||", "==", "===", "!=", "!==", "<", ">", "<=", ">="}
+    NO_PREV = {"return", "throw", "break", "continue"}
+    toks = esprima.tokenize(text, {"range": True, "comment": True})
+    gaps = []
+    for i in range(1, len(toks)):
+        prev, cur = toks[i - 1], toks[i]
+        gap = text[prev.range[1]:cur.range[0]]
+        if "\n" in gap and cur.value in SAFE and prev.value not in NO_PREV:
+            gaps.append((prev.range[1], cur.range[0]))
+    if not gaps:
+        return text
+    out = []
+    pos = 0
+    for s0, e0 in gaps:
+        out.append(text[pos:s0])
+        pos = e0
+    out.append(text[pos:])
+    res = "".join(out)
+
+    def ct(t):
+        return [(x.type, x.value) for x in esprima.tokenize(t, {"comment": True})]
+    if ct(text) != ct(res):
+        raise SystemExit("FAIL: 줄바꿈 정리가 토큰을 바꿨습니다 — 빌드를 멈춥니다.")
+    esprima.parseScript("var __API=(" + res + ");")
+    return res
+
+
 def build(src_text: str) -> str:
     body = strip_comments(src_text)
     try:
@@ -839,6 +905,8 @@ def build(src_text: str) -> str:
             raise SystemExit("FAIL: 줄 정리가 토큰을 바꿨습니다 — 빌드를 멈춥니다.")
         esprima.parseScript("var __API=(" + squeezed + ");")   # 문법(ASI 경계 포함) 확인
         body = squeezed
+        body = drop_semis(body)
+        body = join_gaps(body)
     except ImportError:
         pass
     return BANNER + body
