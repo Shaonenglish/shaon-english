@@ -54,7 +54,7 @@ var LEGACY_LT_ROOM_ = {
 /* 무료 Jitsi 방에는 대기실이 없습니다 — 앞 수업과 겹치지 않게 정시 입장 안내. */
 var OVL_KO_ = '앞 수업이 진행 중일 수 있으니 정시(또는 1~2분 전)에 입장해 주세요.';
 var OVL_EN_ = 'Another class may be in session right before yours — please join right on time (or 1–2 minutes early).';
-var VERSION = '2026-12-30-live-51';
+var VERSION = '2026-12-30-live-52';
 /* 수강료 표 — config.js 의 teacherTypes.rate · termOptions · rules.monthlyWeeks 와 같은 값입니다.
    서버에서도 같은 금액을 계산합니다(클라이언트가 보낸 금액을 그대로 믿지 않음).
    config.js 의 단가·기간 할인을 고치면 이 표도 함께 고쳐 주세요. */
@@ -806,7 +806,8 @@ function teacherRoom_(teacherId) {
   var who = id.replace(/[^a-zA-Z0-9]/g, '').slice(-6).toLowerCase() || 'teacher';
   return ROOM_PREFIX + '-t-' + who + '-' + hash_('teacher|' + id + '|' + ROOM_SECRET).slice(0, 8);
 }
-function roomUrl_(room) { return ROOM_DOMAIN + room; }
+/* 메일 고정 수업방 링크 — 모바일에서 Jitsi 앱으로 튕기지 않게 disableDeepLinking, 앱 설치 배너를 끄게 MOBILE_APP_PROMO=false 를 해시로 붙입니다(2026-12-30 · app.js roomJoinParams 와 같은 값). */
+function roomUrl_(room) { return ROOM_DOMAIN + room + '#config.disableDeepLinking=true&interfaceConfig.MOBILE_APP_PROMO=false'; }
 /* 레벨테스트 방 — 이미 안내된 4건은 예전 링크, 나머지는 강사 고정 방. */
 function testRoom_(lt) {
   return LEGACY_LT_ROOM_[String((lt && lt.testId) || '')] || teacherRoom_(lt && lt.matchedTeacherId);
