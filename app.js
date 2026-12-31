@@ -8060,10 +8060,18 @@
     const me = liveCache.me;
     return (me && Array.isArray(me.comments)) ? me.comments : [];
   }
+  /* 시트 날짜·시간 직렬화 값 정규화 — "2026-12-30T00:00:00" → "2026-12-30", "1899-12-30T10:00:00" → "10:00", "9:05" → "09:05" */
+  function normCommentDate(v) {
+    return String(v || '').trim().slice(0, 10);
+  }
+  function normCommentTime(v) {
+    const m = /(\d{1,2}):(\d{2})/.exec(String(v || '').trim());
+    return m ? (String(Number(m[1])).padStart(2, '0') + ':' + m[2]) : '';
+  }
   function commentForClass(bookingId, date, time) {
-    const bid = String(bookingId || ''), d = String(date || '').slice(0, 10), tm = String(time || '').slice(0, 5);
-    return liveComments().find(c => String(c.bookingId) === bid && String(c.date || '').slice(0, 10) === d
-      && (!c.classTime || !tm || String(c.classTime) === tm)) || null;
+    const bid = String(bookingId || ''), d = normCommentDate(date), tm = normCommentTime(time);
+    return liveComments().find(c => String(c.bookingId) === bid && normCommentDate(c.date) === d
+      && ((!normCommentTime(c.classTime)) || !tm || normCommentTime(c.classTime) === tm)) || null;
   }
   /* 그 날짜 수업의 종료 시각(ms) — 수업 시작 + 분(minutes) */
   function liveClassEndMs(b, date) {
@@ -10709,8 +10717,8 @@
   function commentsInMonth(month) {
     const m = month || commentMonthNow();
     return (state.lessonComments || [])
-      .filter(c => String(c.date || '').slice(0, 7) === m)
-      .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+      .filter(c => normCommentDate(c.date).slice(0, 7) === m)
+      .sort((a, b) => normCommentDate(a.date).localeCompare(normCommentDate(b.date)));
   }
 
   function monthCommentStudents(month) {
@@ -10743,7 +10751,7 @@
     lines.push(`· 이번 달 코멘트 ${row.comments.length}회`);
     lines.push('');
     row.comments.forEach(c => {
-      const d = String(c.date || '').slice(5).replace('-', '/');
+      const d = normCommentDate(c.date).slice(5).replace('-', '/');
       lines.push(`${d} 수업`);
       if (c.summary) {
         lines.push(`· 오늘 다룬 내용: ${c.summary}`);
@@ -10813,15 +10821,15 @@
     });
     const uniq = arr => Array.from(new Set(arr.map(s => String(s || '').replace(/\s+/g, ' ').trim()).filter(Boolean)));
     return Array.from(groups.entries()).map(([key, list]) => {
-      list.sort((a, b) => (String(a.date || '') + ' ' + String(a.classTime || '')).localeCompare(String(b.date || '') + ' ' + String(b.classTime || '')));
+      list.sort((a, b) => (normCommentDate(a.date) + ' ' + normCommentTime(a.classTime)).localeCompare(normCommentDate(b.date) + ' ' + normCommentTime(b.classTime)));
       const items = list.map(c => ({
-        d: String(c.date || ''), t: String(c.classTime || ''),
+        d: normCommentDate(c.date), t: normCommentTime(c.classTime),
         su: String(c.summary || c.line1 || ''), st: String(c.strength || ''),
         co: String(c.correction || c.line2 || ''), hw: String(c.homework || '')
       }));
       return {
         key, name: list[0].studentName || '', teacher: uniq(list.map(c => c.teacherName)).join(' / '),
-        count: list.length, dates: list.map(c => String(c.date || '')), items,
+        count: list.length, dates: list.map(c => normCommentDate(c.date)), items,
         learned: uniq(items.map(x => x.su)), strengths: uniq(items.map(x => x.st)),
         focus: uniq(items.map(x => x.co)), next: uniq(items.map(x => x.hw))
       };
