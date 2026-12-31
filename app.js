@@ -3114,7 +3114,13 @@
             <div class="field"><label>${L('수강생 이름', 'Student name')} <span class="req">*</span></label><input id="f-name" type="text" placeholder="${L('예) 김민준', 'e.g. Maria Santos')}" value="${esc(s.name || '')}" /></div>
             <div class="field"><label>${L('연락처', 'Phone')} <span class="req">*</span></label><input id="f-phone" type="tel" placeholder="010-0000-0000" value="${esc(s.phone || '')}" /></div>
             <div class="field"><label>${L('이메일 (수업 리뷰·학습자료 받기)', 'Email (for class reviews and materials)')}</label><input id="f-email" type="email" inputmode="email" autocomplete="email" placeholder="${L('예) minjun@example.com', 'e.g. minjun@example.com')}" value="${esc(s.email || '')}" /><span class="hint">${L('비워 두셔도 됩니다. 적어 두시면 수업 리뷰와 학습자료·교재를 메일로도 받으실 수 있어요.', 'Optional. With an email you also receive class reviews and materials by mail.')}</span></div>
-            <div class="field"><label>${L('연령 · 학년', 'Age · level')}</label><input id="f-age" type="text" placeholder="${L('예) 초등 4학년 / 성인', 'e.g. 28 / adult')}" value="${esc(s.age || '')}" /></div>
+            <div class="field"><label for="f-age">${L('학생 나이 · 학년', 'Student’s age · grade')} <span class="req">*</span></label>
+              <div class="lt-agechips" role="group" aria-label="${L('나이 빠른 선택', 'Quick pick age group')}">
+                ${[['유아', 'Preschool'], ['초등', 'Elementary'], ['중·고등', 'Middle·High'], ['성인', 'Adult']].map(([k, e]) => { const lab = L(k, e); return `<button type="button" class="lt-agechip" data-f-age-chip="${esc(lab)}">${esc(lab)}</button>`; }).join('')}
+              </div>
+              <input id="f-age" type="text" placeholder="${L('예) 초등 5학년 / 18세 / 성인', 'e.g. Grade 5 / 18 / adult')}" value="${esc(s.age || '')}" />
+              <span class="hint">${L('담당 선생님이 수업을 준비하는 데 꼭 필요해요. 위 칩을 누르거나 학년·나이 중 편한 것만 적어 주세요.', 'Your teacher needs this to prepare the lesson. Tap a chip above, or write a grade or an age.')}</span>
+            </div>
             <div class="field"><label>${L('입금자명', 'Sender name on transfer')} <span class="req">*</span></label><input id="f-payer" type="text" placeholder="${L('계좌이체에 표시될 이름', 'Name shown on the transfer')}" value="${esc(s.payerName || '')}" /></div>
             <div class="field"><label>${L('현재 레벨 (아시는 경우)', 'Current level (if you know)')}</label>
               <select id="f-level">
@@ -3199,6 +3205,18 @@
         tSel.addEventListener('change', commit);
         paintPrefAvail(i);
       });
+      const fAgeEl = $('#f-age');
+      const paintFAge = () => {
+        const v = fAgeEl ? fAgeEl.value.trim() : '';
+        $$('[data-f-age-chip]').forEach(x => x.classList.toggle('on', !!v && v.indexOf(x.dataset.fAgeChip || '') === 0));
+      };
+      $$('[data-f-age-chip]').forEach(c => c.addEventListener('click', () => {
+        if (!fAgeEl) return;
+        fAgeEl.value = c.dataset.fAgeChip || '';
+        fAgeEl.focus();
+        paintFAge();
+      }));
+      if (fAgeEl) { fAgeEl.addEventListener('input', paintFAge); paintFAge(); }
       bindApplyStart();
       $('#apply-prev2').addEventListener('click', () => { collectStudent(); applyState.step = 1; renderApply(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
       $('#apply-next2').addEventListener('click', () => {
@@ -3317,6 +3335,8 @@
     mark('f-phone', /^[0-9()+\-\s]{9,}$/.test(s.phone));
     if (s.email && !validEmail(s.email)) { mark('f-email', false); toast(L('이메일 주소를 확인해 주세요.', 'Please check the email address.'), 'err'); return false; }
     mark('f-payer', s.payerName.length >= 1);
+    mark('f-age', s.age.length >= 1);
+    if (!s.age) { toast(L('학생 나이·학년을 적어 주세요. (예: 초등 5학년 / 18세 / 성인)', 'Please enter the student’s age or grade (e.g. Grade 5, 18, adult).'), 'err'); const ageEl = $('#f-age'); if (ageEl) ageEl.focus(); return false; }
     if (!applyState.agreed) { toast(L('개인정보 수집·이용에 동의해 주세요.', 'Please agree to the collection and use of your details.'), 'err'); return false; }
     const changeAgreeEl = $('#f-agree-change');
     if (changeAgreeEl) {
@@ -3618,7 +3638,8 @@
     const fxPrefs = fx ? fx.days.map(d => ({ weekday: Number(d), time: fx.time })) : [];
     while (fxPrefs.length < 3) fxPrefs.push({ weekday: '', time: '' });
     applyState.prefs = fx ? fxPrefs.slice(0, 3) : ptPrefs(p);
-    applyState.student = {};
+    /* 레벨테스트 신청 때 적은 학생 나이·학년을 수강신청 폼에 그대로 채웁니다(2026-12-31). */
+    applyState.student = { age: String(r.ag || '').trim() };
     applyState.agreed = false;
     applyState.agreedChange = false;
     applyState.done = false;
@@ -5370,6 +5391,7 @@
       source: 'live', bookingId: b.bookingId, enrollmentId: b.bookingId,
       date: date || todayISO(), time: String(b.time || '').slice(0, 5),
       minutes: Number(b.duration) || 30, studentName: b.studentName,
+      studentAge: b.studentAge || '',
       studentContact: b.studentContact || ''
     });
   }
@@ -5383,7 +5405,7 @@
     openClassComment({
       source: 'local', bookingId: b ? b.id : '', enrollmentId: e.id,
       date: b ? b.date : todayISO(), time: b ? b.time : '', minutes: minutesOf(e),
-      studentName: e.student.name, studentContact: phoneKey(e.student.phone), localBooking: b
+      studentName: e.student.name, studentAge: e.student.age || '', studentContact: phoneKey(e.student.phone), localBooking: b
     });
   }
 
@@ -5402,7 +5424,7 @@
       <div class="lc-head">
         <span class="lc-tag tpc-tag">📝 ${L('수업 커멘트 작성 (필수)', 'Class comment · required')}</span>
         <h2>${esc(c.studentName || '')} ${L('님 수업', '(class)')}</h2>
-        <p>${esc(when)} · ${Number(c.minutes) || 30}${L('분', ' min')} · ${L('커멘트는 월말 학생 리포트로 자동 집계됩니다.', 'Your comment becomes part of the monthly student report.')}</p>
+        <p>${esc(when)} · ${Number(c.minutes) || 30}${L('분', ' min')}${formatAgeForTeacher(c.studentAge) ? ` · 🎂 Age: ${esc(formatAgeForTeacher(c.studentAge))}` : ''} · ${L('커멘트는 월말 학생 리포트로 자동 집계됩니다.', 'Your comment becomes part of the monthly student report.')}</p>
       </div>
       <div class="tpc-chips" role="group" aria-label="Quick templates">
         <span class="tpc-chips-label">⚡ ${L('빠른 템플릿', 'Quick templates')}</span>
@@ -8165,6 +8187,7 @@
           <div class="tpl-time"><strong>${fmtTimeLang(b.time)}</strong><span>${Number(b.duration) || 30}min</span></div>
           <div class="tpl-main">
             <strong>${esc(b.studentName)}</strong>
+            ${formatAgeForTeacher(b.studentAge) ? `<span style="display:block;font-size:12px;font-weight:800;color:#8a3b00">🎂 Age: ${esc(formatAgeForTeacher(b.studentAge))}</span>` : ''}
             <span>${esc(b.subject || b.program || '')} · ${fmtDateLang(x.date)}</span>
             ${b.note ? `<span class="tp-note-line" title="${esc(b.note)}">📝 ${esc(b.note)}</span>` : ''}
             ${roomLinkRow(b.roomName)}
@@ -8240,6 +8263,7 @@
               <div class="tpl-time"><strong>${fmtTimeLang(x.b.time)}</strong><span>${Number(x.b.duration) || 30}min</span></div>
               <div class="tpl-main">
                 <strong>${esc(x.b.studentName)}</strong>
+                ${formatAgeForTeacher(x.b.studentAge) ? `<span style="display:block;font-size:12px;font-weight:800;color:#8a3b00">🎂 Age: ${esc(formatAgeForTeacher(x.b.studentAge))}</span>` : ''}
                 <span>${esc(x.b.subject || x.b.program || '')} · ${fmtDateLang(x.date)}</span>
               </div>
               <span class="badge badge-red">⚠ ${L('커멘트 미작성 · 필수', 'Comment missing · required')}</span>
@@ -11054,13 +11078,31 @@
     const rel = String(l.learnerRelation || '').trim();
     return { same, age, name, rel, has: !!(String(l.learnerSame || '').trim() || age || name || rel) };
   }
-  function ltLearnerLabel(l, en) {
+  /* 나이·학년 영문 변환 — 강사 포털 전용(2026-12-31 대표님 지시: 강사에게는 영어로).
+     초등5 → 5th grade (Elem) · 중2 → 8th grade (Middle) · 고1 → 10th grade (High)
+     성인 → Adult · 18세 → 18 yrs old · 유치원 → Preschool. 영문은 그대로 둡니다. */
+  function formatAgeForTeacher(raw) {
+    const s = String(raw == null ? '' : raw).trim();
+    if (!s) return '';
+    const o = n => n + (['th', 'st', 'nd', 'rd'][n] || 'th');
+    return s.replace(/(?:만\s*)?(\d{1,2})\s*[세살]/g, '$1 yrs old')
+      .replace(/중\s*[·,/]?\s*고등?|중고등/g, 'Middle & High')
+      .replace(/([초중고])(?:등(?:학교)?|학교)?\s*([1-6])?(?:\s*학년?)?/g, (m, a, n) => {
+        const i = '초중고'.indexOf(a);
+        return n ? o(Number(n) + [0, 6, 9][i]) + ' grade (' + ['Elem', 'Middle', 'High'][i] + ')' : ['Elementary', 'Middle school', 'High school'][i];
+      })
+      .replace(/유치원|유아/g, 'Preschool')
+      .replace(/성인/g, 'Adult').replace(/\s+/g, ' ').trim();
+  }
+  function ltLearnerLabel(l, en, omitAge) {
     const o = ltLearnerInfo(l);
     if (!o.has) return '';
-    if (o.same) return en ? ('Applicant (self)' + (o.age ? ' · ' + o.age : '')) : ('본인' + (o.age ? ' (' + o.age + ')' : ''));
+    const age = o.age ? (en ? formatAgeForTeacher(o.age) : o.age) : '';
+    const showAge = age && !omitAge;
+    if (o.same) return en ? ('Applicant (self)' + (showAge ? ' · ' + age : '')) : ('본인' + (showAge ? ' (' + age + ')' : ''));
     const relEn = { '자녀': 'Child', '배우자': 'Spouse', '부모님': 'Parent', '기타': 'Other' };
-    if (en) return (relEn[o.rel] || o.rel || 'Family') + (o.name ? ' — ' + o.name : '') + (o.age ? ' (' + o.age + ')' : '');
-    return (o.rel || '가족') + (o.name ? ': ' + o.name : '') + (o.age ? ' (' + o.age + ')' : '');
+    if (en) return (relEn[o.rel] || o.rel || 'Family') + (o.name ? ' — ' + o.name : '') + (showAge ? ' (' + age + ')' : '');
+    return (o.rel || '가족') + (o.name ? ': ' + o.name : '') + (showAge ? ' (' + age + ')' : '');
   }
   function ltLearnerTag(l) {
     const txt = ltLearnerLabel(l, isEn());
@@ -12048,11 +12090,12 @@
               </div>
             </div>
             <div class="field lt-age-block">
-              <label for="lt-age">${L('학습자 나이 · 학년', 'Learner’s age · grade')} <span class="lt-opt-mark">${L('선택', 'optional')}</span></label>
+              <label for="lt-age">${L('학생 나이 · 학년', 'Student’s age · grade')} <span class="req">*</span></label>
               <div class="lt-agechips" role="group" aria-label="${L('나이 빠른 선택', 'Quick pick age group')}">
                 ${[['유아', 'Preschool'], ['초등', 'Elementary'], ['중·고등', 'Middle·High'], ['성인', 'Adult']].map(([k, e]) => { const lab = L(k, e); return `<button type="button" class="lt-agechip" data-lt-age-chip="${esc(lab)}">${esc(lab)}</button>`; }).join('')}
               </div>
-              <input id="lt-age" type="text" placeholder="${L('예: 초등 2학년 / 9세 / 성인', 'e.g. Grade 2 · age 9 · adult')}" value="${esc(preset.age || '')}" />
+              <input id="lt-age" type="text" placeholder="${L('예: 초등 5학년 / 18세 / 성인', 'e.g. Grade 5 · age 18 · adult')}" value="${esc(preset.age || '')}" />
+              <span class="hint">${L('담당 선생님이 수업을 준비하는 데 꼭 필요해요. 위 칩을 누르거나 학년·나이 중 편한 것만 적어 주세요.', 'Your teacher needs this to prepare the lesson. Tap a chip above, or write a grade or an age.')}</span>
             </div>
           </div>
           <div class="field full"><label>${L('관심 분야', 'Subject you want')}</label>
@@ -12264,6 +12307,11 @@
         return;
       }
       const learnerAgeVal = ($('#lt-age', root) ? $('#lt-age', root).value.trim() : '');
+      if (!learnerAgeVal) {
+        toast(L('학생 나이·학년을 적어 주세요. (예: 초등 5학년 / 18세 / 성인)', 'Please enter the student’s age or grade (e.g. Grade 5, 18, adult).'), 'err');
+        const ai = $('#lt-age', root); if (ai) ai.focus();
+        return;
+      }
       const learnerRelVal = learnerSame ? '' : (($('#lt-learner-rel', root) || {}).value || '자녀');
       const focusId = focusSel.value;
       const subject = CFG.subjects.find(s => s.id === focusId) || visibleSubjects()[0] || CFG.subjects[0];
@@ -13687,6 +13735,7 @@
               <div>
                 <strong style="font-size:14.5px">${esc(b.studentName)} <span class="badge badge-teal kind-badge" style="margin-left:6px">📘 ${L('정규 수업', 'Regular class')}</span></strong>
                 <span class="sub" style="display:block;font-size:12px;color:var(--muted);margin-top:3px">${esc(b.subject || b.program || '')} · ${Number(b.duration) || 30}${L('분', ' min')} · ${esc(b.days || '')} ${esc(b.time || '')} <b>(KST)</b> · ${esc(b.studentContact || '')}</span>
+                ${formatAgeForTeacher(b.studentAge) ? `<span class="sub" style="display:block;font-size:12px;font-weight:800;color:#8a3b00;margin-top:2px">🎂 Age: ${esc(formatAgeForTeacher(b.studentAge))}</span>` : ''}
                 ${b.note ? `<span class="tp-note-line" title="${esc(b.note)}">📝 ${esc(b.note)}</span>` : ''}
                 ${roomLinkRow(b.roomName)}
               </div>
@@ -13779,11 +13828,14 @@
         </div>`
           : `<span class="sub" style="display:block;font-size:12px;color:#8a6410;margin-top:5px">No preferred time was recorded — please check with the student.</span>`);
       const ltLegacy = !!LT_LEGACY_ROOMS[l.testId];
+      /* 2026-12-31 — 학생 나이·학년을 강사 카드에 영문으로 눈에 띄게(Age: ...). 영문 입력은 그대로, 한글은 영문으로 바꿉니다. */
+      const learnerAgeEn = formatAgeForTeacher(ltLearnerInfo(l).age);
       return `<div class="live-class-card lt-card${confirmed ? ' done' : ''}">
       <div style="flex:1 1 260px;min-width:0">
         <strong style="font-size:14.5px">${esc(l.name)} <span class="badge badge-yellow kind-badge" style="margin-left:6px">🎫 Free level test</span>${dupRest ? ` <span class="badge badge-gray">${dupRest + 1} duplicate requests merged</span>` : ''}</strong>
         <span class="sub" style="display:block;font-size:12px;color:var(--muted);margin-top:3px">${esc(l.program || '')} · ${l.hasEmail ? '✉️ Result email on file' : '✉️ No student email'}</span>
-        ${ltLearnerLabel(l, true) ? `<span class="lt-learn-tag" style="display:inline-block;margin-top:5px">👤 Learner: ${esc(ltLearnerLabel(l, true))}</span>` : ''}
+        ${ltLearnerLabel(l, true, true) ? `<span class="lt-learn-tag" style="display:inline-block;margin-top:5px">👤 Learner: ${esc(ltLearnerLabel(l, true, true))}</span>` : ''}
+        ${learnerAgeEn ? `<span class="lt-learn-tag lt-age-tag" style="display:inline-block;margin-top:5px;background:#fff3e0;border:1px solid #f0a04b;color:#8a3b00;font-weight:800">🎂 Age: ${esc(learnerAgeEn)}</span>` : ''}
         ${confirmed ? `<span class="lt-confirmed">✅ Confirmed: <b>${esc(confirmedWhen)}</b>${pickRank && !(l.reportSentAt && confSchedEn) ? ` <span class="lt-confirmed-rank">${esc(ltRankChip(pickRank - 1))}</span>` : ''}</span>` : ''}
         ${choices}
         ${regularLine}
@@ -14606,6 +14658,7 @@
             return `<div class="live-row" style="grid-template-columns:1.5fr 1fr 1fr auto" data-booking-row="${esc(b.bookingId)}" data-adm-row="booking" data-adm-status="${esc([b.status, b.status === 'waiting' ? 'waiting' : 'matched'].filter(Boolean).join(' '))}">
               <div>
                 <b>${esc(b.studentName)}</b> <span class="sub">${esc(b.studentContact)} · ${esc(b.subject || b.program)} · ${b.duration}분 · ${esc(tt)}</span>
+                <span class="sub" style="display:block;margin-top:2px">🎂 학생 나이: ${b.studentAge ? esc(b.studentAge) : '<b style="color:#c0392b">미입력</b>'} <input type="text" data-age-input="booking" data-age-id="${esc(b.bookingId)}" value="${esc(b.studentAge || '')}" placeholder="예: 초등5 / 성인 / 18세" maxlength="40" style="font-size:12px;padding:3px 6px;width:130px" /> <button type="button" class="btn btn-line btn-sm" data-age-save="booking" data-age-id="${esc(b.bookingId)}">나이 저장</button></span>
                 <span class="sub" style="display:block">희망 ${(b.prefs || []).map(p => `${CFG.weekdays.find(w => w.value === Number(p.weekday)) ? CFG.weekdays.find(w => w.value === Number(p.weekday)).label : p.weekday} ${p.time}`).join(' / ')} (KST)</span>
                 ${b.note ? `<span class="sub" style="display:block;color:#7a4a00;font-weight:700">📝 ${esc(b.note)}</span>` : ''}
                 ${b.price ? `<span class="sub" style="display:block">💳 ${won(b.price)}${b.couponCode ? ` · 🎟️ ${esc(b.couponCode)} (-${won(b.couponDiscount || 0)})` : ''}${b.ownCouponDiscount ? ` · ${L('보유 쿠폰', 'my coupon')} (-${won(b.ownCouponDiscount)})` : ''}</span>` : ''}
@@ -14633,6 +14686,7 @@
                 <button type="button" class="btn btn-line btn-sm" data-copy-text="${esc(l.contact)}">📋</button>
                 <span class="sub">✉️ ${esc(l.email || L('없음', 'none'))}</span>
                 ${l.email ? `<button type="button" class="btn btn-line btn-sm" data-copy-text="${esc(l.email)}">📋</button>` : ''}
+                <span class="sub" style="display:block;margin-top:2px">🎂 학생 나이: ${l.learnerAge ? esc(l.learnerAge) : '<b style="color:#c0392b">미입력</b>'} <input type="text" data-age-input="leveltest" data-age-id="${esc(l.testId)}" value="${esc(l.learnerAge || '')}" placeholder="예: 초등5 / 성인 / 18세" maxlength="40" style="font-size:12px;padding:3px 6px;width:130px" /> <button type="button" class="btn btn-line btn-sm" data-age-save="leveltest" data-age-id="${esc(l.testId)}">나이 저장</button></span>
                 <span class="sub" style="display:block">${esc(l.program || '')}${l.reportSentAt ? ' · 📄 ' + L('결과지 전송', 'result sent') : ''}</span>
                 ${((l.prefDays || []).length || l.prefTime || l.prefStart || (l.confirmedDays || []).length || l.confirmedTime || l.confirmedStartDate) ? `<span class="sub" style="display:block;color:#41506b">${[((l.prefDays || []).length || l.prefTime) ? `${L('희망 정규 수업', 'Wanted regular')} <b>${esc(regularWhen(l.prefDays, l.prefTime))}</b>${l.prefWeekly ? ` · ${L(`주 ${l.prefWeekly}회`, `${l.prefWeekly}×/week`)}` : ''}${l.prefMinutes ? ` · ${L(`${l.prefMinutes}분`, `${l.prefMinutes} min`)}` : ''}` : '', l.prefStart ? `${L('희망 수업 시작일', 'start')} <b>${fmtDate(l.prefStart)}</b>` : '', ((l.confirmedDays || []).length || l.confirmedTime) ? `✅ ${L('확정 희망 시간', 'confirmed')} <b>${esc(regularWhen(l.confirmedDays, l.confirmedTime))}</b>` : '', l.confirmedStartDate ? `${L('확정 시작일', 'start')} <b>${fmtDate(l.confirmedStartDate)}</b>` : ''].filter(Boolean).join(' · ')}</span>` : ''}${roomLinkRow(l.roomName)}</div>
               <div>${l.status === 'merged' || l.status === 'auto_cleared'
@@ -15070,6 +15124,19 @@
       const lt = ((liveCache.admin && liveCache.admin.levelTests) || []).find(x => String(x.testId) === String(btn.dataset.ltResched));
       if (!lt) return;
       openLtReschedule(lt, 'admin', () => liveLoadAdmin(true));
+    }));
+
+    /* 학생 나이·학년 저장(2026-12-31) — 관리자만, 그 칸 하나만 바꿉니다. */
+    $$('[data-age-save]').forEach(btn => btn.addEventListener('click', async () => {
+      const kind = btn.dataset.ageSave, id = btn.dataset.ageId;
+      const inp = $$('[data-age-input="' + kind + '"]').find(x => x.dataset.ageId === id);
+      const age = inp ? String(inp.value || '').trim() : '';
+      const sheet = kind === 'leveltest' ? 'LevelTests' : 'Bookings';
+      try {
+        const res = await liveCall('adminSetAge', { adminPin: String(adminPinNow()), sheet, id, age });
+        if (res && res.ok) { toast(`학생 나이를 저장했습니다: ${age || '(비움)'}`, 'ok'); await liveLoadAdmin(true); }
+        else toast((res && res.error) || '저장하지 못했습니다.', 'err');
+      } catch (err) { toast('서버에 연결하지 못했습니다.', 'err'); }
     }));
 
     $$('[data-live-del-test]').forEach(btn => btn.addEventListener('click', async () => {

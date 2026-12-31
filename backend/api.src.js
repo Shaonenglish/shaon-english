@@ -54,7 +54,7 @@ var LEGACY_LT_ROOM_ = {
 /* 무료 Jitsi 방에는 대기실이 없습니다 — 앞 수업과 겹치지 않게 정시 입장 안내. */
 var OVL_KO_ = '앞 수업이 진행 중일 수 있으니 정시(또는 1~2분 전)에 입장해 주세요.';
 var OVL_EN_ = 'Another class may be in session right before yours — please join right on time (or 1–2 minutes early).';
-var VERSION = '2026-12-30-live-52';
+var VERSION = '2026-12-31-live-53';
 /* 수강료 표 — config.js 의 teacherTypes.rate · termOptions · rules.monthlyWeeks 와 같은 값입니다.
    서버에서도 같은 금액을 계산합니다(클라이언트가 보낸 금액을 그대로 믿지 않음).
    config.js 의 단가·기간 할인을 고치면 이 표도 함께 고쳐 주세요. */
@@ -269,6 +269,7 @@ var ROUTES_ = {
   warmup: warmup_,
   adminCheck: adminCheck_,
   adminSetStatus: adminSetStatus_,
+  adminSetAge: adminSetAge_,
   adminSetAdminPin: adminSetAdminPin_,
   adminState: adminState_,
   adminRegisterTeacher: adminRegisterTeacher_,
@@ -956,6 +957,8 @@ function publicBooking_(b) {
   return {
     bookingId: b.bookingId,
     studentName: b.studentName,
+    /* 학생 나이·학년 — 강사 포털·관리자 화면에 영문/한글로 표시(2026-12-31). */
+    studentAge: b.studentAge || '',
     program: b.program,
     subject: b.subject || '',
     duration: Number(b.duration) || 30,
@@ -1013,6 +1016,21 @@ function publicTest_(l) {
   };
 }
 
+/* 나이·학년 영문 변환 — 강사 메일용(2026-12-31). 초등5 → 5th grade (Elem) · 성인 → Adult ·
+   18세 → 18 yrs old · 중2 → 8th grade (Middle) · 고1 → 10th grade (High). 영문은 그대로 둡니다. */
+function ageEn_(v) {
+  var s = String(v || '').trim();
+  var o = function (n) { return n + (['th', 'st', 'nd', 'rd'][n] || 'th'); };
+  return s.replace(/(?:만\s*)?(\d{1,2})\s*[세살]/g, '$1 yrs old')
+    .replace(/중\s*[·,/]?\s*고등?|중고등/g, 'Middle & High')
+    .replace(/([초중고])(?:등(?:학교)?|학교)?\s*([1-6])?(?:\s*학년?)?/g, function (m, a, n) {
+      var i = '초중고'.indexOf(a);
+      return n ? o(Number(n) + [0, 6, 9][i]) + ' grade (' + ['Elem', 'Middle', 'High'][i] + ')' : ['Elementary', 'Middle school', 'High school'][i];
+    })
+    .replace(/유치원|유아/g, 'Preschool')
+    .replace(/성인/g, 'Adult').replace(/\s+/g, ' ').trim();
+}
+
 /* 수업 대상(학습자) 한 줄 — ‘본인 (성인)’ 또는 ‘자녀: 강민수 (초등 2학년)’.
    칸이 모두 빈 예전 신청은 빈 문자열 → 메일·화면에 아무것도 넣지 않습니다. */
 function whoText_(l, en) {
@@ -1021,10 +1039,10 @@ function whoText_(l, en) {
   var nm = String(l.learnerName || '').trim();
   var rel = String(l.learnerRelation || '').trim();
   if (!l.learnerSame && !age && !nm && !rel) return '';
-  if (s) return en ? ('Applicant (self)' + (age ? ' · ' + age : '')) : ('본인' + (age ? ' (' + age + ')' : ''));
+  if (s) return en ? ('Applicant (self)' + (age ? ' · ' + ageEn_(age) : '')) : ('본인' + (age ? ' (' + age + ')' : ''));
   if (en) {
     var r = ({ '자녀': 'Child', '배우자': 'Spouse', '부모님': 'Parent', '기타': 'Other' })[rel] || rel || 'Family';
-    return r + (nm ? ' — ' + nm : '') + (age ? ' (' + age + ')' : '');
+    return r + (nm ? ' — ' + nm : '') + (age ? ' (' + ageEn_(age) + ')' : '');
   }
   return (rel || '가족') + (nm ? ': ' + nm : '') + (age ? ' (' + age + ')' : '');
 }
@@ -1093,7 +1111,7 @@ function postTestLookup_(p) {
   return {
     ok: true, found: true, n: ptMask_(l.name), pg: String(l.program || ''), due: due, t: ty,
     confirmedDays: cd, confirmedTime: ct, confirmedStartDate: cs, minutes: mi,
-    pfD: pd, pfT: ptm
+    pfD: pd, pfT: ptm, ag: l.learnerAge || ''
   };
 }
 
@@ -1329,7 +1347,7 @@ function teacherLevelTestNotifyMail_(row, prefs, teacher) {
     var whoEn = whoText_(row, true);
     var ageEn = String(row.learnerAge || '').trim();
     if (whoEn) rows.push(['Learner', whoEn]);
-    if (ageEn) rows.push(['Age / Grade', ageEn]);
+    if (ageEn) rows.push(['Age / Grade', ageEn_(ageEn)]);
     rows.push(['Subject', programName]);
     if (slots.length) {
       slots.forEach(function (s, i) { rows.push(['Preferred time ' + (i + 1), s]); });
@@ -3216,6 +3234,22 @@ function adminSetStatus_(p) {
     s.getRange(hit._row, col).setValue(st);
     return { ok: true, id: id, status: st, sheet: sh };
   });
+}
+
+/* 관리자 화면에서 학생 나이·학년 한 칸만 저장(2026-12-31) — LevelTests.learnerAge / Bookings.studentAge.
+   관리자 PIN 확인 필수 · 그 칸 하나만 setValue · 메일 0건. */
+function adminSetAge_(p) {
+  if (!ck_(p)) return NP_();
+  var sh = p.sheet || '', id = p.id || '', lt = sh === S_LT_;
+  var col = lt ? 'learnerAge' : (sh === S_BK_ ? 'studentAge' : '');
+  if (!col || !id) return NF_('b');
+  var age = String(p.age || '').slice(0, 40);
+  var hit = findRow_(sh, lt ? 'testId' : S_BID_, id);
+  if (!hit) return NF_('not found');
+  var s = sheet_(sh), c = headerOf_(s).indexOf(col) + 1;
+  if (!c) return NF_('c');
+  s.getRange(hit._row, c).setValue(age);
+  return { ok: true };
 }
 
 /* 관리자 비밀번호 변경 — 지금 비밀번호(adminPin)를 확인한 뒤 ScriptProperties 의 ADMIN_PIN 을
